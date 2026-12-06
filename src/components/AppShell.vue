@@ -27,7 +27,7 @@ const sections: { view: View; icon: string; label: string }[] = [
       <div class="flex-1" />
       <UButton variant="ghost" color="neutral" icon="i-lucide-log-out" :aria-label="t('signOut')" @click="emit('signOut')"><span data-label class="hidden sm:inline">{{ t('signOut') }}</span></UButton>
     </nav>
-    <main class="flex min-w-0 flex-1 flex-col">
+    <main class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <slot />
     </main>
   </div>

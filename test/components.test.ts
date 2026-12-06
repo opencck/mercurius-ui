@@ -71,4 +71,11 @@ describe('AppShell', () => {
     expect(nav.classes()).toContain('sm:w-56');
     expect(nav.classes()).not.toContain('w-56');
   });
+
+  it('lets the chat scroll inside the window instead of growing the page', () => {
+    const main = mount(AppShell, { props, ...plugins }).find('main');
+
+    // a flex child keeps the height of its content without min-h-0: the page grows, the message box leaves the window
+    expect(main.classes()).toEqual(expect.arrayContaining(['min-h-0', 'flex-1']));
+  });
 });
