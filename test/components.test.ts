@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { describe, expect, it } from 'vitest';
+import AppShell from '../src/components/AppShell.vue';
 import ChatView from '../src/components/ChatView.vue';
 import SignIn from '../src/components/SignIn.vue';
 import type { Line } from '../src/chat.js';
@@ -45,5 +46,29 @@ describe('SignIn', () => {
     await new Promise(r => setTimeout(r, 0));
 
     expect(view.find('[role="alert"]').exists()).toBe(true);
+  });
+});
+
+describe('AppShell', () => {
+  const props = { server: 'https://agent.example', state: 'online' as const, view: 'private' as const };
+
+  it('keeps the name of every section when a narrow window shows only icons', () => {
+    const view = mount(AppShell, { props, ...plugins });
+    const sections = view.findAll('nav button').slice(0, 3);
+
+    expect(sections).toHaveLength(3);
+    for (const b of sections) {
+      expect(b.attributes('aria-label')).toBe(b.find('[data-label]').text());
+    }
+    for (const b of sections) {
+      expect(b.find('[data-label]').classes()).toEqual(expect.arrayContaining(['hidden', 'sm:inline']));
+    }
+  });
+
+  it('gives the side panel its width only on a wide screen', () => {
+    const nav = mount(AppShell, { props, ...plugins }).find('nav');
+
+    expect(nav.classes()).toContain('sm:w-56');
+    expect(nav.classes()).not.toContain('w-56');
   });
 });

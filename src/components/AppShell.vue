@@ -18,13 +18,14 @@ const sections: { view: View; icon: string; label: string }[] = [
 </script>
 
 <template>
-  <div class="flex h-screen">
-    <nav class="flex w-56 shrink-0 flex-col gap-1 border-r border-default p-3">
-      <div class="mb-2 truncate text-sm text-muted" :title="server">{{ server }}</div>
-      <UBadge :color="color" variant="subtle" class="mb-3 self-start">{{ t('state.' + state) }}</UBadge>
-      <UButton v-for="s in sections" :key="s.view" :variant="view === s.view ? 'soft' : 'ghost'" :icon="s.icon" @click="emit('select', s.view)">{{ t(s.label) }}</UButton>
+  <!-- a narrow window (a phone, the Telegram Mini App) gets a top bar of icons; a wide one the side panel -->
+  <div class="flex h-dvh flex-col sm:flex-row">
+    <nav class="flex shrink-0 items-center gap-1 border-b border-default p-2 sm:w-56 sm:flex-col sm:items-stretch sm:border-r sm:border-b-0 sm:p-3">
+      <div class="mb-2 hidden truncate text-sm text-muted sm:block" :title="server">{{ server }}</div>
+      <UBadge :color="color" variant="subtle" class="me-1 sm:me-0 sm:mb-3 sm:self-start">{{ t('state.' + state) }}</UBadge>
+      <UButton v-for="s in sections" :key="s.view" :variant="view === s.view ? 'soft' : 'ghost'" :icon="s.icon" :aria-label="t(s.label)" @click="emit('select', s.view)"><span data-label class="hidden sm:inline">{{ t(s.label) }}</span></UButton>
       <div class="flex-1" />
-      <UButton variant="ghost" color="neutral" icon="i-lucide-log-out" @click="emit('signOut')">{{ t('signOut') }}</UButton>
+      <UButton variant="ghost" color="neutral" icon="i-lucide-log-out" :aria-label="t('signOut')" @click="emit('signOut')"><span data-label class="hidden sm:inline">{{ t('signOut') }}</span></UButton>
     </nav>
     <main class="flex min-w-0 flex-1 flex-col">
       <slot />
