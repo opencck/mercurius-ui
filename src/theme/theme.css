@@ -1,0 +1,90 @@
+/* The design system of the Mercurius clients: tokens from DESIGN.md (root of this repository), the same values as the
+   site implements. Imported by an application after "tailwindcss" and "@nuxt/ui"; with Nuxt UI colors set to
+   primary: mercury, secondary: gold, neutral: slate (see README). When a token changes in DESIGN.md, change it here
+   in the same commit. Fonts are bundled (Fontsource, OFL): the clients load nothing from other sites. */
+@import "@fontsource/onest/400.css";
+@import "@fontsource/onest/600.css";
+@import "@fontsource/unbounded/600.css";
+
+@theme static {
+  --color-mercury-50: #ecfdff;
+  --color-mercury-100: #cff8fe;
+  --color-mercury-200: #a5f0fc;
+  --color-mercury-300: #67e4f9;
+  --color-mercury-400: #2fd0ef;
+  --color-mercury-500: #12b3d4;
+  --color-mercury-600: #0e8eb2;
+  --color-mercury-700: #127190;
+  --color-mercury-800: #185c75;
+  --color-mercury-900: #194d63;
+  --color-mercury-950: #0a3244;
+
+  --color-gold-50: #fbf8eb;
+  --color-gold-100: #f6eecb;
+  --color-gold-200: #eedc9a;
+  --color-gold-300: #e4c35f;
+  --color-gold-400: #d9a935;
+  --color-gold-500: #c99127;
+  --color-gold-600: #ad7120;
+  --color-gold-700: #8a531d;
+  --color-gold-800: #73431f;
+  --color-gold-900: #63381f;
+  --color-gold-950: #391c0e;
+}
+
+@theme {
+  --font-sans: 'Onest', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+  --font-display: 'Unbounded', 'Onest', 'PingFang SC', 'Noto Sans SC', sans-serif;
+}
+
+/* DESIGN.md Colors — light: cool paper white, the darker glow (mercury-700) for contrast 5.5:1 */
+:root {
+  --ui-primary: var(--ui-color-primary-700);
+  --ui-secondary: var(--ui-color-secondary-700);
+  --ui-bg: #f6f9fc;
+  --ui-bg-muted: #eef3f8;
+  --ui-bg-elevated: #ffffff;
+  --ui-bg-accented: #e3ecf4;
+  --ui-text: #33445a;
+  --ui-text-highlighted: #0b1422;
+  --ui-text-muted: #55667b;
+  --ui-border: #d6e0ea;
+  --ui-border-accented: #b8c6d6;
+  --m-approve: #d9a935;
+  --m-on-approve: #1d1405;
+  --m-approve-text: #8a531d;
+  --m-approval-surface: #fbf8eb;
+  --m-bubble-in: #e3ecf4;
+  --m-bubble-out: #cff8fe;
+}
+
+/* DESIGN.md Colors — dark (the default): deep night blue, as on the banner */
+.dark {
+  --ui-primary: var(--ui-color-primary-400);
+  --ui-secondary: var(--ui-color-secondary-400);
+  --ui-text: #c3cfdb;
+  --ui-text-highlighted: #e8f1f7;
+  --ui-text-muted: #8796a8;
+  --ui-border: #22324a;
+  --ui-border-accented: #3a4a60;
+  --ui-bg: #070d18;
+  --ui-bg-muted: #0b1422;
+  --ui-bg-elevated: #0f1a2b;
+  --ui-bg-accented: #15233a;
+  --m-approve-text: #eedc9a;
+  --m-approval-surface: #1f1d17;
+  --m-bubble-in: #15233a;
+  --m-bubble-out: #12607a;
+}
+
+body {
+  min-width: 320px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

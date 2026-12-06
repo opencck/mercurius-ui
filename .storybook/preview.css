@@ -1,0 +1,5 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+@import "../src/theme/theme.css";
+
+@source "../src";
