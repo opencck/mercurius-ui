@@ -6,8 +6,8 @@
 
 ## 包含内容
 
-- **逻辑：** `parseServerFrame`（代理的帧，逐字段检查）、`applyFrame`、`sent`、`notSent`（私聊）、`t`、`addWords`、`useLang`（英文、俄文和中文文字）。
-- **组件：** `AppShell`、`SignIn`、`ChatView`、`ChatList`、`ProjectList`。代理的文本始终以纯文本显示，从不作为标记渲染。
+- **逻辑：** `parseServerFrame`（智能体的帧，逐字段检查）、`applyFrame`、`sent`、`notSent`（私聊）、`t`、`addWords`、`useLang`（英文、俄文和中文文字）。
+- **组件：** `AppShell`、`SignIn`、`ChatView`、`ChatList`、`ProjectList`。智能体的文本始终以纯文本显示，从不作为标记渲染。
 - **主题：** `@opencck/mercurius-ui/theme.css`——[DESIGN.md](DESIGN.md) 中的设计系统（默认深色，可选浅色），字体已打包：客户端不从其他网站加载任何内容。
 
 ## 使用
