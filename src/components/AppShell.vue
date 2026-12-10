@@ -21,9 +21,9 @@ const props = withDefaults(defineProps<{
   /** false — the sign-in screen: only the header with the settings, the slot below it */
   signedIn?: boolean;
   /** the view shown now (v-model:mode); without it the shell starts from the view at start of the settings */
-  mode?: ViewKind;
-  store?: SettingsStore;
-}>(), { server: '', state: 'idle', view: 'private', signedIn: true });
+  mode?: ViewKind | undefined;
+  store?: SettingsStore | undefined;
+}>(), { server: '', state: 'idle', view: 'private', signedIn: true, mode: undefined, store: undefined });
 const emit = defineEmits<{ select: [view: View]; signOut: []; 'update:mode': [mode: ViewKind] }>();
 
 const settings = props.store ?? useSettings();

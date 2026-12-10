@@ -10,8 +10,16 @@ callbacks to the components.
 
 - **Logic:** `parseServerFrame` (frames of the agent, every field checked), `applyFrame`, `sent`, `notSent` (the
   private chat), `t`, `addWords`, `useLang` (words in English, Russian and Chinese).
-- **Components:** `AppShell`, `SignIn`, `ChatView`, `ChatList`, `ProjectList`. Text from the agent is always shown as
-  text, never as markup.
+- **Settings:** `createSettings`, `provideSettings`, `useSettings` — language (English by default), theme (dark by
+  default) and the view at start (chat by default), remembered on the device through a `{get, set}` storage
+  (`localStorage` by default) and applied at start, before sign-in.
+- **Render:** `MessageText` and `provideRender` — Markdown of an answer drawn as components: no HTML from the answer,
+  links only `http(s)` and opened through the application's `openLink` (which asks first), images only when the
+  application's `resolveImage` knows the file, code highlighted without `eval`; a streaming answer re-parses only its
+  tail.
+- **Components:** `AppShell` (header with the chat/console switch and the settings menu, also on the sign-in screen),
+  `SettingsMenu`, `SettingsPanel`, `ViewSwitch`, `SignIn`, `ChatView`, `ChatList`, `ProjectList`. Text from the
+  agent is never shown as markup.
 - **Theme:** `@opencck/mercurius-ui/theme.css` — the design system of [DESIGN.md](DESIGN.md) (dark by default, light
   on request), fonts bundled: the clients load nothing from other sites.
 
@@ -36,6 +44,9 @@ ui({ router: false, ui: { colors: { primary: 'mercury', secondary: 'gold', neutr
 @import "@opencck/mercurius-ui/theme.css";
 @source "../node_modules/@opencck/mercurius-ui/src";
 ```
+
+Put `class="dark"` on `<html>` so the first paint is already in the default theme; `createSettings()` then applies
+the stored choice.
 
 ## Develop
 

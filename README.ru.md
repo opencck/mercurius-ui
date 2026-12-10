@@ -10,8 +10,15 @@
 
 - **Логика:** `parseServerFrame` (кадры агента, каждое поле проверено), `applyFrame`, `sent`, `notSent` (личный
   чат), `t`, `addWords`, `useLang` (слова на английском, русском и китайском).
-- **Компоненты:** `AppShell`, `SignIn`, `ChatView`, `ChatList`, `ProjectList`. Текст агента всегда показывается
-  текстом, а не разметкой.
+- **Настройки:** `createSettings`, `provideSettings`, `useSettings` — язык (по умолчанию английский), тема (по
+  умолчанию тёмная) и вид при запуске (по умолчанию «чат»); запоминаются на устройстве через хранилище `{get, set}`
+  (по умолчанию `localStorage`) и применяются при старте, до входа.
+- **Рендер:** `MessageText` и `provideRender` — Markdown ответа рисуется компонентами: никакого HTML из ответа, ссылки
+  только `http(s)` и открываются через `openLink` приложения (оно спрашивает), картинки — только если `resolveImage`
+  приложения узнал файл, подсветка кода без `eval`; при потоке заново разбирается только хвост.
+- **Компоненты:** `AppShell` (шапка с переключателем «чат»/«консоль» и меню настроек, в том числе на экране входа),
+  `SettingsMenu`, `SettingsPanel`, `ViewSwitch`, `SignIn`, `ChatView`, `ChatList`, `ProjectList`. Текст агента
+  никогда не показывается разметкой.
 - **Тема:** `@opencck/mercurius-ui/theme.css` — дизайн-система из [DESIGN.md](DESIGN.md) (по умолчанию тёмная,
   светлая — по выбору), шрифты в пакете: клиенты ничего не грузят с других сайтов.
 
@@ -36,6 +43,9 @@ ui({ router: false, ui: { colors: { primary: 'mercury', secondary: 'gold', neutr
 @import "@opencck/mercurius-ui/theme.css";
 @source "../node_modules/@opencck/mercurius-ui/src";
 ```
+
+Поставьте `class="dark"` на `<html>`, чтобы первая отрисовка уже была в теме по умолчанию; `createSettings()` затем
+применит сохранённый выбор.
 
 ## Разработка
 
