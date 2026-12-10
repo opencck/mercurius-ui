@@ -1,0 +1,268 @@
+// The answers of the methods of the client app (AppProtocol::call), checked field by field. A list keeps the items
+// that pass and drops the rest; an answer whose own shape is wrong is an error of the call.
+// spec: brief/client-app.md#устройство-протокола (main repository)
+import { decodeEvent, decodeMessage, MAX_ID, MAX_NAME, type ChatEvent, type ChatMessage } from './events.js';
+import { bool, int, isObj, optStr, str, type Obj } from './guard.js';
+
+export class BadAnswer extends Error {
+  constructor(readonly method: string) {
+    super(`${method}: an answer of a wrong shape`);
+    this.name = 'BadAnswer';
+  }
+}
+
+const MAX_ITEMS = 2000;
+const MAX_TITLE = 1000;
+
+export type Limits = { text: number; files: number; page: number; chats: number };
+export type Hello = {
+  protocol: number;
+  epoch: string;
+  member: { id: number; name: string };
+  messengers: string[];
+  limits: Limits;
+  rights: { agentOwner: boolean };
+};
+
+export type ChatKind = 'private' | 'shared' | 'place';
+export type ChatItem = {
+  id: string;
+  kind: ChatKind;
+  project: number | null;
+  title: string;
+  mentionOnly: boolean;
+  archived: boolean;
+  lastMessageAt: string | null;
+  canWrite: boolean;
+  /** the messenger of a place (telegram, slack); null — a chat of the client app */
+  messenger: string | null;
+};
+
+export type HistoryPage = { items: ChatMessage[]; next: number | null };
+export type Receipt = { ack: string; duplicate: boolean };
+export type Since = { snapshot: true } | { snapshot: false; events: ChatEvent[] };
+export type Layout = { layout: Obj; version: number; dropped: string[] };
+export type Command = { name: string; args: string; about: string };
+export type Device = { id: number; name: string; status: string; os: string; client: string; lastSeenAt: number | null; online: boolean; current: boolean };
+export type DeviceInvite = { line: string; code: string; server: string; serverKey: string };
+export type Setting = { key: string; group: string; kind: string; about: string; value: string; source: string };
+export type Project = { id: number; name: string; goal: string; status: string; access: string };
+/** a path of the server for one PUT or GET of a file: the carrier joins it to the server's address */
+export type FileTicket = { url: string };
+export type Upload = { file: string; url: string };
+
+const TICKET_PATH = /^\/api\/app\/files\/[A-Za-z0-9_-]{16,128}$/;
+
+function items<T>(v: unknown, decode: (item: unknown) => T | null): T[] | null {
+  const list = isObj(v) ? v.items : null;
+  if (!Array.isArray(list)) {
+    return null;
+  }
+  const out: T[] = [];
+  for (const item of list.slice(0, MAX_ITEMS)) {
+    const decoded = decode(item);
+    if (decoded !== null) {
+      out.push(decoded);
+    }
+  }
+  return out;
+}
+
+const strings = (v: unknown, max: number, count: number): string[] | null =>
+  Array.isArray(v) && v.length <= count && v.every(s => typeof s === 'string' && s.length <= max) ? (v as string[]) : null;
+
+export function decodeHello(v: unknown): Hello | null {
+  if (!isObj(v) || !isObj(v.member) || !isObj(v.limits) || !isObj(v.rights)) {
+    return null;
+  }
+  const protocol = int(v.protocol, 1);
+  const epoch = str(v.epoch, 128);
+  const memberId = int(v.member.id, 1);
+  const name = optStr(v.member.name, MAX_NAME);
+  const messengers = strings(v.messengers, 32, 32);
+  const l = v.limits;
+  const limits = { text: int(l.text, 1), files: int(l.files, 0), page: int(l.page, 1), chats: int(l.chats, 0) };
+  const agentOwner = bool(v.rights.agentOwner);
+  if (protocol === null || epoch === null || memberId === null || name === undefined || messengers === null || agentOwner === null
+    || limits.text === null || limits.files === null || limits.page === null || limits.chats === null) {
+    return null;
+  }
+  return { protocol, epoch, member: { id: memberId, name: name ?? '' }, messengers, limits: limits as Limits, rights: { agentOwner } };
+}
+
+export function decodeChat(v: unknown): ChatItem | null {
+  if (!isObj(v)) {
+    return null;
+  }
+  const chatId = str(v.id, 160);
+  const kind = v.kind === 'private' || v.kind === 'shared' || v.kind === 'place' ? v.kind : null;
+  const project = v.project === null || v.project === undefined ? null : int(v.project, 1);
+  const title = str(v.title, MAX_TITLE);
+  const mentionOnly = v.mentionOnly === undefined ? false : bool(v.mentionOnly);
+  const archived = bool(v.archived);
+  const lastMessageAt = optStr(v.lastMessageAt, 40);
+  const canWrite = bool(v.canWrite);
+  const messenger = optStr(v.messenger, 32);
+  if (chatId === null || chatId === '' || kind === null || (v.project !== null && v.project !== undefined && project === null) || title === null
+    || mentionOnly === null || archived === null || lastMessageAt === undefined || canWrite === null || messenger === undefined) {
+    return null;
+  }
+  return { id: chatId, kind, project, title, mentionOnly, archived, lastMessageAt, canWrite, messenger };
+}
+
+export function decodeChats(v: unknown): ChatItem[] | null {
+  return items(v, decodeChat);
+}
+
+export function decodePage(v: unknown, agentName = ''): HistoryPage | null {
+  const list = items(v, item => (isObj(item) ? decodeMessage(item, agentName) : null));
+  if (list === null || !isObj(v)) {
+    return null;
+  }
+  const next = v.next === null || v.next === undefined ? null : int(v.next, 1);
+  return v.next !== null && v.next !== undefined && next === null ? null : { items: list, next };
+}
+
+export function decodeReceipt(v: unknown): Receipt | null {
+  if (!isObj(v)) {
+    return null;
+  }
+  const ack = str(v.ack, MAX_ID);
+  const duplicate = bool(v.duplicate);
+  return ack === null || ack === '' || duplicate === null ? null : { ack, duplicate };
+}
+
+/** The answer of `chat.since`; an event of another chat or a malformed one in it asks for a snapshot instead. */
+export function decodeSince(v: unknown, chat: string): Since | null {
+  if (!isObj(v)) {
+    return null;
+  }
+  if (v.snapshot === true) {
+    return { snapshot: true };
+  }
+  if (!Array.isArray(v.events)) {
+    return null;
+  }
+  const events: ChatEvent[] = [];
+  for (const raw of v.events) {
+    const event = decodeEvent(raw);
+    if (event === null || event.chat !== chat || event.seq === null) {
+      // a hole in the replay cannot be shown as the gap: the page of the history is the truth then
+      if (isObj(raw) && typeof raw.type === 'string' && !KNOWN.has(raw.type) && raw.chat === chat && int(raw.seq, 1) !== null) {
+        continue; // an event of a type this client does not show (a location, a poll) leaves no hole in what it shows
+      }
+      return { snapshot: true };
+    }
+    events.push(event);
+  }
+  return { snapshot: false, events };
+}
+
+const KNOWN: ReadonlySet<string> = new Set(['message', 'edit', 'delete', 'file', 'stream.start', 'stream.delta', 'stream.step', 'stream.stop', 'status', 'usage']);
+
+export function decodeLayout(v: unknown): Layout | null {
+  if (!isObj(v) || !isObj(v.layout)) {
+    return null;
+  }
+  const version = int(v.version, 0);
+  const dropped = v.dropped === undefined ? [] : strings(v.dropped, 160, 64);
+  return version === null || dropped === null ? null : { layout: v.layout, version, dropped };
+}
+
+export function decodeVersion(v: unknown): number | null {
+  return isObj(v) ? int(v.version, 0) : null;
+}
+
+export function decodeOk(v: unknown): boolean {
+  return isObj(v) && v.ok === true;
+}
+
+export function decodeStopped(v: unknown): boolean | null {
+  return isObj(v) ? bool(v.stopped) : null;
+}
+
+export function decodeCommands(v: unknown): Command[] | null {
+  return items(v, c => {
+    if (!isObj(c)) {
+      return null;
+    }
+    const name = str(c.name, 64);
+    const args = c.args === undefined ? '' : str(c.args, 200);
+    const about = c.about === undefined ? '' : str(c.about, 2000);
+    return name === null || !name.startsWith('/') || args === null || about === null ? null : { name, args, about };
+  });
+}
+
+export function decodeDevices(v: unknown): Device[] | null {
+  return items(v, d => {
+    if (!isObj(d)) {
+      return null;
+    }
+    const deviceId = int(d.id, 1);
+    const name = str(d.name, 255);
+    const status = str(d.status, 32);
+    const os = d.os === undefined || d.os === null ? '' : str(d.os, 64);
+    const client = d.client === undefined || d.client === null ? '' : str(d.client, 128);
+    const lastSeenAt = d.lastSeenAt === null || d.lastSeenAt === undefined ? null : int(d.lastSeenAt, 0);
+    const online = bool(d.online);
+    const current = bool(d.current);
+    return deviceId === null || name === null || status === null || os === null || client === null || online === null || current === null
+      || (d.lastSeenAt !== null && d.lastSeenAt !== undefined && lastSeenAt === null)
+      ? null
+      : { id: deviceId, name, status, os, client, lastSeenAt, online, current };
+  });
+}
+
+export function decodeDeviceInvite(v: unknown): DeviceInvite | null {
+  if (!isObj(v)) {
+    return null;
+  }
+  const line = str(v.line, 2000);
+  const code = str(v.code, 64);
+  const server = str(v.server, 1000);
+  const serverKey = str(v.serverKey, 80);
+  return line === null || code === null || server === null || serverKey === null ? null : { line, code, server, serverKey };
+}
+
+export function decodeSettings(v: unknown): Setting[] | null {
+  return items(v, s => {
+    if (!isObj(s)) {
+      return null;
+    }
+    const fields = ['key', 'group', 'kind', 'about', 'value', 'source'] as const;
+    const out: Partial<Setting> = {};
+    for (const f of fields) {
+      const value = str(s[f], f === 'about' || f === 'value' ? 4000 : 128);
+      if (value === null) {
+        return null;
+      }
+      out[f] = value;
+    }
+    return out as Setting;
+  });
+}
+
+export function decodeProjects(v: unknown): Project[] | null {
+  return items(v, p => {
+    if (!isObj(p)) {
+      return null;
+    }
+    const projectId = int(p.id, 1);
+    const name = str(p.name, MAX_TITLE);
+    const goal = p.goal === undefined || p.goal === null ? '' : str(p.goal, 4000);
+    const status = str(p.status, 50);
+    const access = str(p.access, 20);
+    return projectId === null || name === null || goal === null || status === null || access === null ? null : { id: projectId, name, goal, status, access };
+  });
+}
+
+export function decodeTicket(v: unknown): FileTicket | null {
+  const url = isObj(v) ? str(v.url, 200) : null;
+  return url !== null && TICKET_PATH.test(url) ? { url } : null;
+}
+
+export function decodeUpload(v: unknown): Upload | null {
+  const ticket = decodeTicket(v);
+  const file = isObj(v) ? str(v.file, MAX_ID) : null;
+  return ticket === null || file === null || file === '' ? null : { file, url: ticket.url };
+}

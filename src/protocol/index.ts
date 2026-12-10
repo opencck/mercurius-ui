@@ -1,0 +1,11 @@
+// The protocol core of the client app: no Vue and no DOM types, so the page and the Electron main process share it.
+// spec: brief/client-app.md#носители-и-возможности (main repository)
+export * from './api.js';
+export * from './client.js';
+export * from './connection.js';
+export * from './events.js';
+export { bool, int, isObj, optStr, parseObject, str, utf8Length, type Obj } from './guard.js';
+export * from './handshake.js';
+export * from './invite.js';
+export * from './rpc.js';
+export * from './socket.js';

@@ -1,0 +1,275 @@
+// The events of a chat (`chat.event {chat, seq, type, payload}`) and the other notifications of the server, checked
+// field by field: a wrong type, a missing field or an oversize value drops the event, an unknown type is dropped too.
+// The shapes are those of the messenger ws (WebsocketMessenger), the members' messages it publishes, the places of
+// other messengers (AppPlaces) and the history (AppHistory); all three kinds of message become one ChatMessage.
+// spec: brief/client-app.md#протокол-клиентского-приложения (main repository)
+// spec: brief/client-app.md#досылка-и-квитанции (main repository) — ack, answer and typing carry no number
+import { bool, int, isObj, optStr, str, type Obj } from './guard.js';
+
+/** bounds of what the client keeps; the server's are smaller (a message is 65 536 letters, a name 255) */
+export const MAX_MESSAGE_TEXT = 140_000;
+export const MAX_NAME = 512;
+export const MAX_ID = 128;
+const MAX_CHAT = 160;
+const MAX_TIME = 40;
+const MAX_ROWS = 20;
+const MAX_IN_ROW = 20;
+const MAX_BUTTON = 512;
+const MAX_FILES = 10;
+/** a file event carries at most 256 KiB inline: base64 of it, with room for padding */
+const MAX_INLINE = 360_000;
+const MAX_USAGE_KEYS = 32;
+
+export type Button = { text: string; data: string };
+export type FileRef = { name: string; mime: string | null; size: number; file: string | null };
+export type Author = 'bot' | 'person';
+
+/** A message of a chat as the client shows it, from a live event, a replay or a page of the history. */
+export type ChatMessage = {
+  id: string;
+  author: Author;
+  member: number | null;
+  name: string;
+  text: string;
+  replyTo: string | null;
+  buttons: Button[][];
+  files: FileRef[];
+  /** ISO time; null — a live event, which carries no time */
+  at: string | null;
+  editedAt: string | null;
+};
+
+export type StepState = 'running' | 'done' | 'failed';
+
+export type ChatPayload =
+  | { type: 'message'; message: ChatMessage }
+  | { type: 'edit'; id: string; text: string; buttons: Button[][] | null }
+  | { type: 'delete'; id: string }
+  | { type: 'file'; id: string; kind: string; name: string; caption: string; contentBase64: string | null; file: string | null }
+  | { type: 'stream.start'; stream: string; text: string }
+  | { type: 'stream.delta'; stream: string; text: string }
+  | { type: 'stream.step'; stream: string; step: string; title: string; state: StepState }
+  | { type: 'stream.stop'; stream: string; text: string; message: string | null }
+  | { type: 'status'; status: string }
+  | { type: 'usage'; usage: Record<string, number | string> }
+  | { type: 'ack'; id: string; clientId: string | null }
+  | { type: 'answer'; callbackId: string; text: string | null; alert: boolean }
+  | { type: 'typing' };
+
+/** An event of a chat; `seq` — its number in the chat, null for those that carry none (ack, answer, typing). */
+export type ChatEvent = ChatPayload & { chat: string; seq: number | null };
+
+export type Notice =
+  | { type: 'chats.changed' }
+  | { type: 'layout.changed'; project: number | null; version: number };
+
+const id = (v: unknown): string | null => {
+  const s = str(v, MAX_ID);
+  return s === null || s === '' ? null : s;
+};
+
+export function decodeButtons(v: unknown): Button[][] | null {
+  if (v === undefined || v === null) {
+    return [];
+  }
+  if (!Array.isArray(v) || v.length > MAX_ROWS) {
+    return null;
+  }
+  const rows: Button[][] = [];
+  for (const row of v) {
+    if (!Array.isArray(row) || row.length > MAX_IN_ROW) {
+      return null;
+    }
+    const out: Button[] = [];
+    for (const b of row) {
+      const text = isObj(b) ? str(b.text, MAX_BUTTON) : null;
+      const data = isObj(b) ? str(b.data, MAX_BUTTON) : null;
+      if (text === null || data === null) {
+        return null;
+      }
+      out.push({ text, data });
+    }
+    rows.push(out);
+  }
+  return rows;
+}
+
+export function decodeFiles(v: unknown): FileRef[] | null {
+  if (v === undefined || v === null) {
+    return [];
+  }
+  if (!Array.isArray(v) || v.length > MAX_FILES) {
+    return null;
+  }
+  const out: FileRef[] = [];
+  for (const f of v) {
+    if (!isObj(f)) {
+      return null;
+    }
+    const name = str(f.name, MAX_NAME);
+    const mime = optStr(f.mime, 255);
+    const size = f.size === undefined || f.size === null ? 0 : int(f.size, 0);
+    const file = optStr(f.file, MAX_ID);
+    if (name === null || mime === undefined || size === null || file === undefined) {
+      return null;
+    }
+    out.push({ name, mime, size, file });
+  }
+  return out;
+}
+
+/**
+ * A message in any of its three shapes: the bot's live message (`reply_to`, `buttons`), a member's published one
+ * (`from`, `member`, `name`, `files`), and the item of a page of the history or a place (`author`, `replyTo`, `at`).
+ */
+export function decodeMessage(p: Obj, agentName = ''): ChatMessage | null {
+  const mid = id(p.id);
+  const text = p.text === undefined || p.text === null ? '' : str(p.text, MAX_MESSAGE_TEXT);
+  const replyTo = optStr(p.replyTo ?? p.reply_to, MAX_ID);
+  const buttons = decodeButtons(p.buttons);
+  const files = decodeFiles(p.files);
+  const at = optStr(p.at, MAX_TIME);
+  const editedAt = optStr(p.editedAt, MAX_TIME);
+  const member = p.member === undefined || p.member === null ? null : int(p.member, 1);
+  const name = p.name === undefined || p.name === null ? null : str(p.name, MAX_NAME);
+  if (mid === null || text === null || replyTo === undefined || buttons === null || files === null || at === undefined
+    || editedAt === undefined || (p.member !== undefined && p.member !== null && member === null)
+    || (p.name !== undefined && p.name !== null && name === null)) {
+    return null;
+  }
+  let author: Author;
+  if (p.author !== undefined) {
+    if (p.author !== 'bot' && p.author !== 'person') {
+      return null;
+    }
+    author = p.author;
+  } else {
+    // a live message: a member's carries who sent it, the bot's does not
+    author = p.from !== undefined ? 'person' : 'bot';
+  }
+  return { id: mid, author, member, name: name ?? (author === 'bot' ? agentName : ''), text, replyTo, buttons, files, at, editedAt };
+}
+
+const STEP_STATES: ReadonlySet<string> = new Set(['running', 'done', 'failed']);
+
+function decodePayload(type: string, p: Obj): ChatPayload | null {
+  switch (type) {
+    case 'message': {
+      const message = decodeMessage(p);
+      return message === null ? null : { type, message };
+    }
+    case 'edit': {
+      const mid = id(p.id);
+      const text = str(p.text, MAX_MESSAGE_TEXT);
+      const buttons = p.buttons === undefined ? null : decodeButtons(p.buttons);
+      return mid === null || text === null || (p.buttons !== undefined && buttons === null) ? null : { type, id: mid, text, buttons };
+    }
+    case 'delete': {
+      const mid = id(p.id);
+      return mid === null ? null : { type, id: mid };
+    }
+    case 'file': {
+      const mid = id(p.id);
+      const kind = p.kind === undefined ? 'document' : str(p.kind, 32);
+      const name = str(p.name, MAX_NAME);
+      const caption = optStr(p.caption, MAX_MESSAGE_TEXT);
+      const content = optStr(p.content_base64, MAX_INLINE);
+      const file = optStr(p.file, MAX_ID);
+      if (mid === null || kind === null || name === null || caption === undefined || content === undefined || file === undefined
+        || (content !== null && !/^[A-Za-z0-9+/]*={0,2}$/.test(content))) {
+        return null;
+      }
+      // a file too big for an event comes without its content: it is asked for by its id (files.get)
+      return { type, id: mid, kind, name, caption: caption ?? '', contentBase64: content, file: content === null ? file ?? mid : file };
+    }
+    case 'stream.start':
+    case 'stream.delta': {
+      const stream = id(p.stream);
+      const text = p.text === undefined ? '' : str(p.text, MAX_MESSAGE_TEXT);
+      return stream === null || text === null ? null : { type, stream, text };
+    }
+    case 'stream.step': {
+      const stream = id(p.stream);
+      const step = id(p.step);
+      const title = str(p.title, 2000);
+      const state = typeof p.state === 'string' && STEP_STATES.has(p.state) ? (p.state as StepState) : null;
+      return stream === null || step === null || title === null || state === null ? null : { type, stream, step, title, state };
+    }
+    case 'stream.stop': {
+      const stream = id(p.stream);
+      const text = p.text === undefined ? '' : str(p.text, MAX_MESSAGE_TEXT);
+      const message = optStr(p.message, MAX_ID);
+      return stream === null || text === null || message === undefined ? null : { type, stream, text, message };
+    }
+    case 'status': {
+      const status = str(p.status, 32);
+      return status === null || !/^[a-z_]+$/.test(status) ? null : { type, status };
+    }
+    case 'usage': {
+      const keys = Object.keys(p);
+      if (keys.length > MAX_USAGE_KEYS) {
+        return null;
+      }
+      const usage: Record<string, number | string> = {};
+      for (const key of keys) {
+        const value = p[key];
+        if (key.length > 64 || !(typeof value === 'number' && Number.isFinite(value)) && str(value, 200) === null) {
+          return null;
+        }
+        usage[key] = value as number | string;
+      }
+      return { type, usage };
+    }
+    case 'ack': {
+      const mid = id(p.id);
+      const clientId = optStr(p.clientId, 64);
+      return mid === null || clientId === undefined ? null : { type, id: mid, clientId };
+    }
+    case 'answer': {
+      const callbackId = id(p.callback_id);
+      const text = optStr(p.text, 2000);
+      const alert = p.alert === undefined ? false : bool(p.alert);
+      return callbackId === null || text === undefined || alert === null ? null : { type, callbackId, text, alert };
+    }
+    case 'typing':
+      return { type };
+    default:
+      return null;
+  }
+}
+
+/** The params of `chat.event`; null — not an event this client knows, or a field is wrong. */
+export function decodeEvent(params: unknown): ChatEvent | null {
+  if (!isObj(params) || !isObj(params.payload)) {
+    return null;
+  }
+  const chat = str(params.chat, MAX_CHAT);
+  const type = str(params.type, 32);
+  const seq = params.seq === undefined ? null : int(params.seq, 1);
+  if (chat === null || chat === '' || type === null || (params.seq !== undefined && seq === null)) {
+    return null;
+  }
+  const payload = decodePayload(type, params.payload);
+  if (payload === null) {
+    return null;
+  }
+  // numbered events are those of the ring; a receipt, an answer to a press and typing never are
+  const numbered = payload.type !== 'ack' && payload.type !== 'answer' && payload.type !== 'typing';
+  if (numbered !== (seq !== null)) {
+    return null;
+  }
+  return { ...payload, chat, seq };
+}
+
+/** A notification other than a chat event; null — unknown or malformed. */
+export function decodeNotice(method: string, params: unknown): Notice | null {
+  if (method === 'chats.changed') {
+    return { type: 'chats.changed' };
+  }
+  if (method === 'layout.changed' && isObj(params)) {
+    const project = params.project === null || params.project === undefined ? null : int(params.project, 1);
+    const version = int(params.version, 0);
+    return version === null || (params.project !== null && params.project !== undefined && project === null) ? null : { type: 'layout.changed', project, version };
+  }
+  return null;
+}

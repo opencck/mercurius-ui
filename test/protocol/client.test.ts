@@ -1,0 +1,297 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { AppClient, stripReplayed, type AppClientListener, type Outgoing } from '../../src/protocol/client.js';
+import type { Clock, Dial, LinkEvents } from '../../src/protocol/connection.js';
+import type { ChatEvent } from '../../src/protocol/events.js';
+import { RpcError } from '../../src/protocol/rpc.js';
+
+type Call = { id: number; method: string; params?: Record<string, unknown> };
+type Answer = { result?: unknown; error?: { code: number; message: string } } | 'hang';
+
+const HELLO = { protocol: 1, epoch: 'e1', member: { id: 3, name: 'Ann' }, messengers: ['ws'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: false } };
+const flush = () => new Promise(r => setTimeout(r, 0));
+
+function harness(answer: (call: Call) => Answer = () => ({ result: {} })) {
+  const links: { ev: LinkEvents; calls: Call[]; closed: boolean }[] = [];
+  const timers: { ms: number; fn: () => void; live: boolean }[] = [];
+  const clock: Clock = { later: (ms, fn) => { const t = { ms, fn, live: true }; timers.push(t); return () => { t.live = false; }; } };
+  const seen = { events: [] as [ChatEvent, boolean][], snapshots: [] as string[], states: [] as string[], sent: [] as string[], refused: [] as string[], ready: 0 };
+  const listener: AppClientListener = {
+    state: (s) => seen.states.push(s),
+    ready: () => { seen.ready++; },
+    event: (e, replayed) => seen.events.push([e, replayed]),
+    snapshot: (c) => seen.snapshots.push(c),
+    sent: (o, r) => seen.sent.push(`${o.clientId}:${r.ack}:${r.duplicate}`),
+    refused: (o, e) => seen.refused.push(`${o.clientId}:${e.code}`),
+  };
+  const dial: Dial = (_url, _key, ev) => {
+    const link = { ev, calls: [] as Call[], closed: false };
+    links.push(link);
+    return {
+      send: (text) => {
+        if (link.closed) {
+          return false;
+        }
+        const call = JSON.parse(text) as Call;
+        link.calls.push(call);
+        const a = answer(call);
+        if (a !== 'hang') {
+          setTimeout(() => { if (!link.closed) { ev.message(JSON.stringify({ jsonrpc: '2.0', id: call.id, ...a })); } }, 0);
+        }
+        return true;
+      },
+      close: () => { link.closed = true; },
+    };
+  };
+  let n = 0;
+  const client = new AppClient({ dial, listener, clock, newId: () => `id${++n}` });
+  const push = (link: number, params: unknown, method = 'chat.event') => links[link]!.ev.message(JSON.stringify({ jsonrpc: '2.0', method, params }));
+  /** the link breaks; the client dials again after the pause */
+  const breakLink = (link: number) => {
+    links[link]!.closed = true;
+    links[link]!.ev.closed();
+    timers.filter(t => t.live && t.ms === 1000).pop()!.fn();
+  };
+  return { client, links, timers, seen, push, breakLink };
+}
+
+const event = (seq: number | null, type: string, payload: Record<string, unknown>, chat = 'ws:c1') => ({ chat, ...(seq === null ? {} : { seq }), type, payload });
+const texts = (seen: { events: [ChatEvent, boolean][] }) => seen.events.map(([e]) => (e.type === 'stream.delta' ? `${e.seq}:${e.text}` : `${e.seq}:${e.type}`));
+
+describe('AppClient', () => {
+  it('says hello on every link, then hands over checked events of the followed chats once each', async () => {
+    const h = harness(c => (c.method === 'app.hello' ? { result: HELLO } : { result: {} }));
+    h.client.follow('ws:c1');
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    expect(h.links[0]!.calls.map(c => c.method)).toEqual(['app.hello']);
+    expect(h.client.hello).toEqual(HELLO);
+    h.push(0, event(1, 'stream.start', { stream: 's', text: '' }));
+    h.push(0, event(2, 'stream.delta', { stream: 's', text: 'a' }));
+    h.push(0, event(2, 'stream.delta', { stream: 's', text: 'a' }));
+    h.push(0, event(3, 'stream.delta', { stream: 's', text: 7 }));
+    h.push(0, event(null, 'typing', {}));
+    h.push(0, event(9, 'location', { id: 'm' }));
+    expect(texts(h.seen)).toEqual(['1:stream.start', '2:a', 'null:typing']);
+    expect(h.client.lastSeq('ws:c1')).toBe(2);
+  });
+
+  it('replays what a broken link missed, without a duplicate of a live event that raced the replay', async () => {
+    let link = 0;
+    const h = harness(c => {
+      if (c.method === 'app.hello') {
+        return { result: HELLO };
+      }
+      if (c.method === 'chat.since') {
+        expect(c.params).toEqual({ chat: 'ws:c1', seq: 2, epoch: 'e1' });
+        // a live event comes before the answer of the replay
+        h.push(link, event(4, 'stream.delta', { stream: 's', text: 'c' }));
+        return { result: { events: [event(3, 'stream.delta', { stream: 's', text: 'b' }), event(4, 'stream.delta', { stream: 's', text: 'c' })] } };
+      }
+      return { result: {} };
+    });
+    h.client.follow('ws:c1', 2);
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    link = 1;
+    h.breakLink(0);
+    h.links[1]!.ev.open();
+    await flush();
+    await flush();
+    h.push(1, event(5, 'stream.delta', { stream: 's', text: 'd' }));
+    expect(texts(h.seen)).toEqual(['3:b', '4:c', '5:d']);
+    expect(h.seen.events.map(([, r]) => r)).toEqual([true, true, false]);
+  });
+
+  it('strips from a joined live delta what the replay already gave', async () => {
+    const h = harness(c => {
+      if (c.method === 'app.hello') {
+        return { result: HELLO };
+      }
+      if (c.method === 'chat.since') {
+        return { result: { events: [event(3, 'stream.delta', { stream: 's', text: 'b' }), event(4, 'stream.delta', { stream: 's', text: 'c' })] } };
+      }
+      return { result: {} };
+    });
+    h.client.follow('ws:c1', 2);
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    h.breakLink(0);
+    h.links[1]!.ev.open();
+    await flush();
+    await flush();
+    // the delta that was pending in the outbox of the server while it answered the replay: 4 and 5 joined
+    h.push(1, event(5, 'stream.delta', { stream: 's', text: 'cd' }));
+    h.push(1, event(6, 'stream.delta', { stream: 's', text: 'ce' }));
+    expect(texts(h.seen)).toEqual(['3:b', '4:c', '5:d', '6:ce']);
+  });
+
+  it('asks for a snapshot when the server cannot replay, when its epoch changed, and for a chat with no number', async () => {
+    let epoch = 'e1';
+    const h = harness(c => {
+      if (c.method === 'app.hello') {
+        return { result: { ...HELLO, epoch } };
+      }
+      if (c.method === 'chat.since') {
+        return { result: { snapshot: true } };
+      }
+      return { result: {} };
+    });
+    h.client.follow('ws:c1', 5);
+    h.client.follow('ws:c2');
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    expect(h.seen.snapshots).toEqual([]);
+    h.breakLink(0);
+    h.links[1]!.ev.open();
+    await flush();
+    await flush();
+    expect(h.seen.snapshots.sort()).toEqual(['ws:c1', 'ws:c2']);
+    expect(h.client.lastSeq('ws:c1')).toBeNull();
+
+    h.client.follow('ws:c1', 9);
+    h.seen.snapshots.length = 0;
+    epoch = 'e2';
+    h.breakLink(1);
+    h.links[2]!.ev.open();
+    await flush();
+    expect(h.links[2]!.calls.map(c => c.method)).toEqual(['app.hello']);
+    expect(h.seen.snapshots.sort()).toEqual(['ws:c1', 'ws:c2']);
+  });
+
+  it('sends a draft again with the same clientId after a broken link, and the receipt ends it', async () => {
+    const submits: Record<string, unknown>[] = [];
+    let first = true;
+    const h = harness(c => {
+      if (c.method === 'app.hello') {
+        return { result: HELLO };
+      }
+      if (c.method === 'chat.submit') {
+        submits.push(c.params!);
+        if (first) {
+          first = false;
+          return 'hang';
+        }
+        return { result: { ack: 'c7', duplicate: true } };
+      }
+      return { result: {} };
+    });
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    const receipt = h.client.submit({ chat: 'ws:c1', text: 'hi', files: ['ws:u1'], replyTo: 'm1' });
+    expect(h.client.pending().map(o => o.clientId)).toEqual(['id1']);
+    h.breakLink(0);
+    h.links[1]!.ev.open();
+    await flush();
+    await flush();
+    await expect(receipt).resolves.toEqual({ ack: 'c7', duplicate: true });
+    expect(submits).toEqual([
+      { chat: 'ws:c1', text: 'hi', clientId: 'id1', files: [{ file: 'ws:u1' }], replyTo: 'm1' },
+      { chat: 'ws:c1', text: 'hi', clientId: 'id1', files: [{ file: 'ws:u1' }], replyTo: 'm1' },
+    ]);
+    expect(h.seen.sent).toEqual(['id1:c7:true']);
+    expect(h.client.pending()).toEqual([]);
+  });
+
+  it('keeps the clientId of a prepared draft, takes a receipt event, and ends a send the server refuses', async () => {
+    const h = harness(c => {
+      if (c.method === 'app.hello') {
+        return { result: HELLO };
+      }
+      if (c.method === 'chat.submit') {
+        return c.params!.chat === 'ws:c9' ? { error: { code: -32004, message: 'not_found' } } : 'hang';
+      }
+      return { result: {} };
+    });
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    const outgoing: Outgoing = h.client.prepare({ chat: 'ws:c1', text: 'x' });
+    const a = h.client.submit(outgoing);
+    const again = h.client.submit(outgoing);
+    expect(again).toBe(a);
+    h.push(0, event(null, 'ack', { id: 'c8', clientId: outgoing.clientId }));
+    await expect(a).resolves.toEqual({ ack: 'c8', duplicate: false });
+
+    const refused = h.client.submit({ chat: 'ws:c9', text: 'x' });
+    await expect(refused).rejects.toBeInstanceOf(RpcError);
+    expect(h.seen.refused).toEqual(['id2:-32004']);
+    expect(h.client.pending()).toEqual([]);
+  });
+
+  it('calls the typed methods and refuses an answer of a wrong shape', async () => {
+    const t = 'B'.repeat(43);
+    const h = harness(c => {
+      switch (c.method) {
+        case 'app.hello': return { result: HELLO };
+        case 'chats.list': return { result: { items: [{ id: 'ws:c1', kind: 'private', project: null, title: 'A', archived: false, canWrite: true }] } };
+        case 'chats.rename': return { result: { ok: true } };
+        case 'chat.stop': return { result: { stopped: 'yes' } };
+        case 'files.get': return { result: { url: `/api/app/files/${t}` } };
+        case 'layout.put': return { result: { version: 4 } };
+        default: return { result: {} };
+      }
+    });
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    await expect(h.client.chats(false)).resolves.toMatchObject([{ id: 'ws:c1', kind: 'private' }]);
+    await expect(h.client.renameChat('ws:c1', 'B')).resolves.toBeUndefined();
+    await expect(h.client.stopRun('ws:c1')).rejects.toThrow('chat.stop: an answer of a wrong shape');
+    await expect(h.client.fileUrl('ws:c1', 'm1')).resolves.toEqual({ url: `/api/app/files/${t}` });
+    await expect(h.client.putLayout(null, { schema: 1, panes: [], tree: {} })).resolves.toBe(4);
+    expect(h.links[0]!.calls.slice(1).map(c => [c.method, c.params])).toEqual([
+      ['chats.list', { archived: false }], ['chats.rename', { chat: 'ws:c1', title: 'B' }], ['chat.stop', { chat: 'ws:c1' }],
+      ['files.get', { chat: 'ws:c1', file: 'm1' }], ['layout.put', { project: null, layout: { schema: 1, panes: [], tree: {} } }],
+    ]);
+  });
+
+  it('reads the projects from the frame that answers chat.send', async () => {
+    const h = harness(c => {
+      if (c.method === 'app.hello') {
+        return { result: HELLO };
+      }
+      if (c.method === 'chat.send') {
+        setTimeout(() => h.push(0, { chat: '', type: 'projects', payload: { items: [{ id: 2, name: 'P', goal: '', status: 'active', access: 'own' }, { id: 'x' }] } }), 0);
+        return { result: true };
+      }
+      return { result: {} };
+    });
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    await expect(h.client.projects()).resolves.toEqual([{ id: 2, name: 'P', goal: '', status: 'active', access: 'own' }]);
+    expect(h.links[0]!.calls.at(-1)).toMatchObject({ method: 'chat.send', params: { type: 'projects' } });
+  });
+
+  it('drops a link whose server does not answer the hello', async () => {
+    const h = harness(c => (c.method === 'app.hello' ? { result: { protocol: 'x' } } : { result: {} }));
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    await flush();
+    expect(h.links[0]!.closed).toBe(true);
+    expect(h.seen.states.at(-1)).toBe('offline');
+  });
+});
+
+describe('stripReplayed', () => {
+  const d = (seq: number, text: string, stream = 's'): ChatEvent => ({ chat: 'c', seq, type: 'stream.delta', stream, text });
+  it('takes away exactly the replayed deltas after the last live event', () => {
+    expect(stripReplayed('bcd', 's', [d(3, 'b'), d(4, 'c')], 2)).toBe('d');
+    // the shapes disagree: nothing is taken
+    expect(stripReplayed('xyz', 's', [d(3, 'b'), d(4, 'c')], 2)).toBe('xyz');
+    expect(stripReplayed('bcd', 's', [{ chat: 'c', seq: 3, type: 'status', status: 'working' }, d(4, 'c')], 2)).toBe('bcd');
+  });
+  it('without a live event, takes the longest run at the end of the replay the text begins with', () => {
+    expect(stripReplayed('cd', 's', [d(3, 'b'), d(4, 'c')], null)).toBe('d');
+    expect(stripReplayed('bcd', 's', [d(3, 'b'), d(4, 'c')], null)).toBe('d');
+    expect(stripReplayed('d', 's', [d(3, 'b'), d(4, 'c')], null)).toBe('d');
+    expect(stripReplayed('cd', 's', [d(3, 'c', 'other'), d(4, 'x')], null)).toBe('cd');
+  });
+});
