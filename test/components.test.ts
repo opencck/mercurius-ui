@@ -54,7 +54,7 @@ describe('SignIn', () => {
     const view = mount(SignIn, { props: { signIn: () => Promise.resolve(null) }, ...plugins });
 
     expect(view.find('input[type="password"]').attributes('placeholder')).toBe('carrier placeholder');
-    addWords({ en: { signInPlaceholder: 'mdc1.… or code' } });
+    addWords({ en: { signInPlaceholder: 'mdc1.…' } });
   });
 
   it('offers no sign-in by mk_ keys in any language', () => {

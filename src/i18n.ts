@@ -5,8 +5,8 @@ import { ref } from 'vue';
 
 const en = {
   signInTitle: 'Connect to your agent',
-  signInHint: 'Paste the code printed by bin/desktop-code.php on the server — the address comes with it. Or enter the address and a sign-in code you got in the chat.',
-  signInPlaceholder: 'mdc1.… or code',
+  signInHint: 'Send /app to the bot in a private chat (or run bin/desktop-code.php on the server) and paste the mdc1.… line it gives: the address comes with it.',
+  signInPlaceholder: 'mdc1.…',
   server: 'Address of the agent',
   key: 'Sign-in code',
   connect: 'Connect',
@@ -29,7 +29,7 @@ const en = {
   'error.address': 'This is not an address of an agent.',
   'error.insecure': 'Use https: without it the key would travel in the clear.',
   'error.empty': 'Enter the address of the agent.',
-  'error.key': 'Paste the code from the server (mdc1.…) or the sign-in code from the chat.',
+  'error.key': 'Paste the whole mdc1.… line from /app or from the server.',
   'error.code': 'This code is damaged: copy the whole line the server printed.',
   'error.unsafe': 'This system cannot keep the device key safely (no keyring), so the code would be wasted. Set up a keyring (for example GNOME Keyring or KWallet) and try again.',
   'access.own': 'yours',
@@ -55,8 +55,8 @@ type Words = typeof en;
 
 const ru: Words = {
   signInTitle: 'Подключение к агенту',
-  signInHint: 'Вставьте код, который напечатал bin/desktop-code.php на сервере, — адрес придёт вместе с ним. Или введите адрес и код входа, полученный в чате.',
-  signInPlaceholder: 'mdc1.… или код',
+  signInHint: 'Отправьте боту /app в личном чате (или запустите bin/desktop-code.php на сервере) и вставьте строку mdc1.…, которую он даст: адрес придёт вместе с ней.',
+  signInPlaceholder: 'mdc1.…',
   server: 'Адрес агента',
   key: 'Код входа',
   connect: 'Подключиться',
@@ -79,7 +79,7 @@ const ru: Words = {
   'error.address': 'Это не адрес агента.',
   'error.insecure': 'Нужен https: без него ключ пойдёт открытым текстом.',
   'error.empty': 'Введите адрес агента.',
-  'error.key': 'Вставьте код с сервера (mdc1.…) или код входа из чата.',
+  'error.key': 'Вставьте всю строку mdc1.… из /app или с сервера.',
   'error.code': 'Код повреждён: скопируйте всю строку, которую напечатал сервер.',
   'error.unsafe': 'Система не может надёжно хранить ключ устройства (нет хранилища ключей), и код пропал бы зря. Настройте хранилище ключей (например, GNOME Keyring или KWallet) и попробуйте снова.',
   'access.own': 'ваш',
@@ -103,8 +103,8 @@ const ru: Words = {
 
 const cn: Words = {
   signInTitle: '连接到你的代理',
-  signInHint: '粘贴服务器上 bin/desktop-code.php 打印的代码——地址已包含在内。或者输入地址和在聊天中收到的登录代码。',
-  signInPlaceholder: 'mdc1.… 或代码',
+  signInHint: '在私聊中向机器人发送 /app（或在服务器上运行 bin/desktop-code.php），然后粘贴它给出的 mdc1.… 行：地址已包含在内。',
+  signInPlaceholder: 'mdc1.…',
   server: '代理地址',
   key: '登录代码',
   connect: '连接',
@@ -127,7 +127,7 @@ const cn: Words = {
   'error.address': '这不是代理地址。',
   'error.insecure': '请使用 https：否则密钥将以明文传输。',
   'error.empty': '请输入代理地址。',
-  'error.key': '请粘贴服务器给出的代码（mdc1.…）或聊天中收到的登录代码。',
+  'error.key': '请粘贴 /app 或服务器给出的完整 mdc1.… 行。',
   'error.code': '代码已损坏：请复制服务器打印的整行。',
   'error.unsafe': '此系统无法安全保存设备密钥（没有密钥环），代码会白白浪费。请设置密钥环（例如 GNOME Keyring 或 KWallet）后重试。',
   'access.own': '你的',
