@@ -39,7 +39,7 @@ function setMode(mode: ViewKind): void {
   emit('update:mode', mode);
 }
 
-const color = computed(() => (props.state === 'online' ? 'success' : props.state === 'refused' ? 'error' : 'neutral'));
+const color = computed(() => (props.state === 'online' ? 'success' : props.state === 'refused' ? 'error' : props.state === 'pending' ? 'warning' : 'neutral'));
 const sections: { view: View; icon: string; label: string }[] = [
   { view: 'private', icon: 'i-lucide-message-circle', label: 'privateChat' },
   { view: 'chats', icon: 'i-lucide-messages-square', label: 'chats' },
