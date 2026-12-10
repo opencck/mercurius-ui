@@ -54,6 +54,8 @@ type Replay = { held: Held[]; events: ChatEvent[] };
 type Waiting = { outgoing: Outgoing; promise: Promise<Receipt>; resolve(r: Receipt): void; reject(e: unknown): void; inFlight: boolean };
 
 const CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** a stream of a chat as one key: a chat id has no line break */
+const streamKey = (chat: string, stream: string): string => `${chat}\n${stream}`;
 
 export class AppClient {
   private readonly connection: Connection;
@@ -71,10 +73,10 @@ export class AppClient {
   private readonly watched = new Map<string, Watch>();
   /** chats whose replay is being asked on this link: their live events wait */
   private replays = new Map<string, Replay>();
-  /** chats whose replay ended on this link, with what it gave, until the first live numbered event of the chat */
-  private replayed = new Map<string, ChatEvent[]>();
-  /** the seq of the last live numbered event of a chat on this link */
-  private liveSeq = new Map<string, number>();
+  /** the deltas the replays of this link gave, by chat and seq: a joined live delta may repeat them */
+  private replayed = new Map<string, Map<number, ChatEvent>>();
+  /** streams (streamKey) whose draft is left as it is until their end: a joined delta could not be trimmed */
+  private readonly frozen = new Set<string>();
   private readonly outbox = new Map<string, Waiting>();
   private projectsWaiting: { resolve(p: Project[]): void; reject(e: unknown): void; cancel(): void }[] = [];
 
@@ -297,7 +299,6 @@ export class AppClient {
       this.rpc.close();
       this.replays = new Map();
       this.replayed = new Map();
-      this.liveSeq = new Map();
       for (const w of this.outbox.values()) {
         w.inFlight = false;
       }
@@ -380,10 +381,14 @@ export class AppClient {
       }
       this.options.listener.snapshot?.(chat);
     } else {
+      const parts = new Map<number, ChatEvent>();
       for (const event of replay.events) {
+        if (event.type === 'stream.delta' && event.seq !== null) {
+          parts.set(event.seq, event);
+        }
         this.dispatch(event, true);
       }
-      this.replayed.set(chat, replay.events);
+      this.replayed.set(chat, parts);
     }
     for (const { event } of replay.held) {
       this.live(event);
@@ -416,22 +421,18 @@ export class AppClient {
 
   /** A live event of this link, past any replay of its chat. */
   private live(event: ChatEvent): void {
-    if (event.seq === null) {
-      this.dispatch(event, false);
-      return;
+    const seen = event.seq === null ? null : this.watched.get(event.chat)?.seq ?? null;
+    if (event.type === 'stream.delta' && seen !== null && event.seq !== null && event.from <= seen && event.seq > seen) {
+      // a joined delta whose first parts this client already has: only the rest is new
+      const text = trimJoined(event, seen, this.replayed.get(event.chat));
+      if (text === null) {
+        this.frozen.add(streamKey(event.chat, event.stream));
+      } else {
+        this.dispatch({ ...event, text, from: seen + 1 }, false);
+        return;
+      }
     }
-    const previous = this.liveSeq.get(event.chat) ?? null;
-    this.liveSeq.set(event.chat, Math.max(previous ?? 0, event.seq));
-    const replayed = this.replayed.get(event.chat);
-    let out = event;
-    if (replayed !== undefined && event.type === 'stream.delta' && event.seq > (this.watched.get(event.chat)?.seq ?? 0)) {
-      out = { ...event, text: stripReplayed(event.text, event.stream, replayed, previous) };
-    }
-    if (replayed !== undefined && event.seq > (this.watched.get(event.chat)?.seq ?? 0)) {
-      // the first live event past the replay: the outbox of the server joined nothing older after it
-      this.replayed.delete(event.chat);
-    }
-    this.dispatch(out, false);
+    this.dispatch(event, false);
   }
 
   /** Hands an event over once: a numbered one only past the number of its chat. */
@@ -443,6 +444,14 @@ export class AppClient {
           return;
         }
         watch.seq = event.seq;
+      }
+    }
+    if (event.type === 'stream.delta' || event.type === 'stream.stop' || event.type === 'stream.start') {
+      const key = streamKey(event.chat, event.stream);
+      if (event.type !== 'stream.delta') {
+        this.frozen.delete(key);
+      } else if (this.frozen.has(key)) {
+        return; // the draft stays as it is: the end of the stream brings the whole text
       }
     }
     if (event.type === 'ack' && event.clientId !== null) {
@@ -529,32 +538,18 @@ export class AppClient {
 }
 
 /**
- * The text of the first live delta of a stream after a replay, without what the replay already gave. The server joins
- * the deltas of a stream it has not sent yet into one, numbered by the last of them; one that was pending while the
- * replay was answered carries deltas the replay also had. They are the replayed deltas of this stream after the last
- * live event of the chat on this link (`previous`); with no such event, the longest run of them at the end of the
- * replay that the text begins with.
+ * The new part of a joined live delta whose first parts (`from`..`seen`) the client already has: the texts the replay
+ * gave for those numbers, all deltas of the same stream, taken from the start of the joined text. Null — they are not
+ * all known, or the text does not begin with them: the client does not guess.
  */
-export function stripReplayed(text: string, stream: string, replayed: ChatEvent[], previous: number | null): string {
-  const after = replayed.filter(e => e.seq !== null && (previous === null || e.seq > previous));
-  const run: string[] = [];
-  for (let i = after.length - 1; i >= 0; i--) {
-    const e = after[i]!;
-    if (e.type !== 'stream.delta' || e.stream !== stream) {
-      break;
+export function trimJoined(delta: ChatEvent & { type: 'stream.delta' }, seen: number, replayed: Map<number, ChatEvent> | undefined): string | null {
+  let head = '';
+  for (let seq = delta.from; seq <= seen; seq++) {
+    const part = replayed?.get(seq);
+    if (part === undefined || part.type !== 'stream.delta' || part.stream !== delta.stream) {
+      return null;
     }
-    run.unshift(e.text);
+    head += part.text;
   }
-  if (previous !== null) {
-    // every event after the last live one was joined into this delta: all of them, or none if the shapes disagree
-    const all = run.join('');
-    return run.length === after.length && all !== '' && text.startsWith(all) ? text.slice(all.length) : text;
-  }
-  for (let k = run.length; k > 0; k--) {
-    const head = run.slice(run.length - k).join('');
-    if (head !== '' && text.startsWith(head)) {
-      return text.slice(head.length);
-    }
-  }
-  return text;
+  return delta.text.startsWith(head) ? delta.text.slice(head.length) : null;
 }

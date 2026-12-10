@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { AppClient, stripReplayed, type AppClientListener, type Outgoing } from '../../src/protocol/client.js';
+import { AppClient, trimJoined, type AppClientListener, type Outgoing } from '../../src/protocol/client.js';
 import type { Clock, Dial, LinkEvents } from '../../src/protocol/connection.js';
 import type { ChatEvent } from '../../src/protocol/events.js';
 import { RpcError } from '../../src/protocol/rpc.js';
@@ -105,7 +105,8 @@ describe('AppClient', () => {
     expect(h.seen.events.map(([, r]) => r)).toEqual([true, true, false]);
   });
 
-  it('strips from a joined live delta what the replay already gave', async () => {
+  /** a client that followed ws:c1 at seq 2 and got 3 'b' and 4 'c' of stream s from the replay of its second link */
+  async function replayedTo4() {
     const h = harness(c => {
       if (c.method === 'app.hello') {
         return { result: HELLO };
@@ -123,10 +124,34 @@ describe('AppClient', () => {
     h.links[1]!.ev.open();
     await flush();
     await flush();
-    // the delta that was pending in the outbox of the server while it answered the replay: 4 and 5 joined
-    h.push(1, event(5, 'stream.delta', { stream: 's', text: 'cd' }));
-    h.push(1, event(6, 'stream.delta', { stream: 's', text: 'ce' }));
-    expect(texts(h.seen)).toEqual(['3:b', '4:c', '5:d', '6:ce']);
+    return h;
+  }
+
+  it('takes from a joined live delta exactly the parts the replay already gave', async () => {
+    const h = await replayedTo4();
+    // pending in the outbox of the server while it answered the replay: 3, 4 and 5 joined
+    h.push(1, event(5, 'stream.delta', { stream: 's', text: 'bcd', from: 3 }));
+    h.push(1, event(6, 'stream.delta', { stream: 's', text: 'e' }));
+    expect(texts(h.seen)).toEqual(['3:b', '4:c', '5:d', '6:e']);
+    expect(h.seen.events[2]![0]).toMatchObject({ from: 5 });
+  });
+
+  it('passes a joined delta that starts after what the client has, and one without from, as they are', async () => {
+    const h = await replayedTo4();
+    h.push(1, event(6, 'stream.delta', { stream: 's', text: 'de', from: 5 }));
+    h.push(1, event(7, 'stream.delta', { stream: 's', text: 'f' }));
+    expect(texts(h.seen)).toEqual(['3:b', '4:c', '6:de', '7:f']);
+    expect(h.seen.events.slice(2).map(([e]) => (e.type === 'stream.delta' ? e.from : 0))).toEqual([5, 7]);
+  });
+
+  it('leaves the draft as it is until the end of the stream when the parts do not match', async () => {
+    const h = await replayedTo4();
+    h.push(1, event(5, 'stream.delta', { stream: 's', text: 'XYd', from: 3 }));
+    h.push(1, event(6, 'stream.delta', { stream: 's', text: 'e' }));
+    h.push(1, event(7, 'stream.stop', { stream: 's', text: 'bcde', message: 'm1' }));
+    h.push(1, event(8, 'stream.delta', { stream: 't', text: 'new' }));
+    expect(texts(h.seen)).toEqual(['3:b', '4:c', '7:stream.stop', '8:new']);
+    expect(h.client.lastSeq('ws:c1')).toBe(8);
   });
 
   it('asks for a snapshot when the server cannot replay, when its epoch changed, and for a chat with no number', async () => {
@@ -280,18 +305,14 @@ describe('AppClient', () => {
   });
 });
 
-describe('stripReplayed', () => {
-  const d = (seq: number, text: string, stream = 's'): ChatEvent => ({ chat: 'c', seq, type: 'stream.delta', stream, text });
-  it('takes away exactly the replayed deltas after the last live event', () => {
-    expect(stripReplayed('bcd', 's', [d(3, 'b'), d(4, 'c')], 2)).toBe('d');
-    // the shapes disagree: nothing is taken
-    expect(stripReplayed('xyz', 's', [d(3, 'b'), d(4, 'c')], 2)).toBe('xyz');
-    expect(stripReplayed('bcd', 's', [{ chat: 'c', seq: 3, type: 'status', status: 'working' }, d(4, 'c')], 2)).toBe('bcd');
-  });
-  it('without a live event, takes the longest run at the end of the replay the text begins with', () => {
-    expect(stripReplayed('cd', 's', [d(3, 'b'), d(4, 'c')], null)).toBe('d');
-    expect(stripReplayed('bcd', 's', [d(3, 'b'), d(4, 'c')], null)).toBe('d');
-    expect(stripReplayed('d', 's', [d(3, 'b'), d(4, 'c')], null)).toBe('d');
-    expect(stripReplayed('cd', 's', [d(3, 'c', 'other'), d(4, 'x')], null)).toBe('cd');
+describe('trimJoined', () => {
+  const d = (seq: number, text: string, stream = 's', from = seq) => ({ chat: 'c', seq, type: 'stream.delta' as const, stream, text, from });
+  const parts = (...events: ReturnType<typeof d>[]) => new Map(events.map(x => [x.seq, x]));
+  it('takes the known parts from the start, or gives up', () => {
+    expect(trimJoined(d(5, 'bcd', 's', 3), 4, parts(d(3, 'b'), d(4, 'c')))).toBe('d');
+    expect(trimJoined(d(5, 'bcd', 's', 3), 4, parts(d(4, 'c')))).toBeNull();
+    expect(trimJoined(d(5, 'bcd', 's', 3), 4, parts(d(3, 'b'), d(4, 'c', 'other')))).toBeNull();
+    expect(trimJoined(d(5, 'bcd', 's', 3), 4, undefined)).toBeNull();
+    expect(trimJoined(d(5, 'xyz', 's', 3), 4, parts(d(3, 'b'), d(4, 'c')))).toBeNull();
   });
 });

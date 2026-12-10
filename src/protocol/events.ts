@@ -47,7 +47,8 @@ export type ChatPayload =
   | { type: 'delete'; id: string }
   | { type: 'file'; id: string; kind: string; name: string; caption: string; contentBase64: string | null; file: string | null }
   | { type: 'stream.start'; stream: string; text: string }
-  | { type: 'stream.delta'; stream: string; text: string }
+  /** `from` — the seq of its first part: the server joins deltas it has not sent yet, numbered by the last (`seq`) */
+  | { type: 'stream.delta'; stream: string; text: string; from: number }
   | { type: 'stream.step'; stream: string; step: string; title: string; state: StepState }
   | { type: 'stream.stop'; stream: string; text: string; message: string | null }
   | { type: 'status'; status: string }
@@ -152,7 +153,7 @@ export function decodeMessage(p: Obj, agentName = ''): ChatMessage | null {
 
 const STEP_STATES: ReadonlySet<string> = new Set(['running', 'done', 'failed']);
 
-function decodePayload(type: string, p: Obj): ChatPayload | null {
+function decodePayload(type: string, p: Obj, seq: number | null): ChatPayload | null {
   switch (type) {
     case 'message': {
       const message = decodeMessage(p);
@@ -182,11 +183,17 @@ function decodePayload(type: string, p: Obj): ChatPayload | null {
       // a file too big for an event comes without its content: it is asked for by its id (files.get)
       return { type, id: mid, kind, name, caption: caption ?? '', contentBase64: content, file: content === null ? file ?? mid : file };
     }
-    case 'stream.start':
-    case 'stream.delta': {
+    case 'stream.start': {
       const stream = id(p.stream);
       const text = p.text === undefined ? '' : str(p.text, MAX_MESSAGE_TEXT);
       return stream === null || text === null ? null : { type, stream, text };
+    }
+    case 'stream.delta': {
+      const stream = id(p.stream);
+      const text = p.text === undefined ? '' : str(p.text, MAX_MESSAGE_TEXT);
+      const from = p.from === undefined ? seq : int(p.from, 1);
+      // a joined delta starts at or before its own number
+      return stream === null || text === null || from === null || seq === null || from > seq ? null : { type, stream, text, from };
     }
     case 'stream.step': {
       const stream = id(p.stream);
@@ -249,7 +256,7 @@ export function decodeEvent(params: unknown): ChatEvent | null {
   if (chat === null || chat === '' || type === null || (params.seq !== undefined && seq === null)) {
     return null;
   }
-  const payload = decodePayload(type, params.payload);
+  const payload = decodePayload(type, params.payload, seq);
   if (payload === null) {
     return null;
   }

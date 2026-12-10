@@ -18,7 +18,8 @@ describe('decodeEvent', () => {
     expect(decodeEvent(ev('file', { id: 'm2', kind: 'photo', name: 'p.png', caption: null, content_base64: 'AAEC' }))).toMatchObject({ type: 'file', contentBase64: 'AAEC', file: null, caption: '' });
     expect(decodeEvent(ev('file', { id: 'm3', kind: 'document', name: 'big.zip', caption: 'c', too_big: true, file: 'm3' }))).toMatchObject({ contentBase64: null, file: 'm3' });
     expect(decodeEvent(ev('stream.start', { stream: 'st1', text: '' }))).toMatchObject({ type: 'stream.start', stream: 'st1' });
-    expect(decodeEvent(ev('stream.delta', { stream: 'st1', text: 'ab' }))).toMatchObject({ type: 'stream.delta', text: 'ab' });
+    expect(decodeEvent(ev('stream.delta', { stream: 'st1', text: 'ab' }))).toMatchObject({ type: 'stream.delta', text: 'ab', from: 1 });
+    expect(decodeEvent(ev('stream.delta', { stream: 'st1', text: 'abc', from: 3 }, 5))).toMatchObject({ seq: 5, from: 3 });
     expect(decodeEvent(ev('stream.step', { stream: 'st1', step: 's1', title: 'read_file(a)', state: 'running' }))).toMatchObject({ state: 'running' });
     expect(decodeEvent(ev('stream.stop', { stream: 'st1', text: 'done', message: 'm9' }))).toMatchObject({ message: 'm9' });
     expect(decodeEvent(ev('stream.stop', { stream: 'st1', text: '', message: null }))).toMatchObject({ message: null });
@@ -43,6 +44,8 @@ describe('decodeEvent', () => {
       ev('file', { id: 'm', name: 'a', content_base64: '<script>' }),
       ev('file', { id: 'm', name: 'a', content_base64: 'A'.repeat(400_000) }),
       ev('stream.step', { stream: 's', step: 'x', title: 't', state: 'exploded' }),
+      ev('stream.delta', { stream: 's', text: 'a', from: 6 }, 5),
+      ev('stream.delta', { stream: 's', text: 'a', from: '3' }, 5),
       ev('status', { status: 'Working!' }),
       ev('usage', { cost: { nested: 1 } }),
       ev('location', { id: 'm', latitude: 1, longitude: 2 }),
