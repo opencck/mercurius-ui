@@ -6,7 +6,7 @@
 // (PreviewOnlyMarkdownLink) — only an explicit http(s) URL without username or password becomes a link; Hermes also
 // refuses private-network hosts, we do not: the agent's own server is often on such an address.
 import MarkdownIt from 'markdown-it';
-import type { Token } from 'markdown-it';
+import type { Env, Token } from 'markdown-it';
 import { codeLanguage, highlightCode } from './highlight.js';
 import type { HlNode } from './highlight.js';
 
@@ -199,8 +199,8 @@ export interface MdBlockPart {
 /**
  * Splits a message into the top-level blocks markdown-it itself sees (by the line ranges of the level-0 tokens), so a
  * loose list or a list item with an indented continuation stays one block. While the answer streams the last block
- * may still change: it is built anew; every other block is finished and its tree comes from the cache by its source,
- * the same array each time, so its block component is not rendered again. The whole text is parsed on each call —
+ * may still change: it is built anew; every other block is finished and its tree comes from the cache by its source
+ * and the message's reference definitions, the same array each time, so its block component is not rendered again. The whole text is parsed on each call —
  * linear and cheap next to rendering; what is saved is building trees and rendering finished blocks.
  * spec: brief/client-app.md#вид-чат-и-вид-консоль — законченные блоки Markdown не разбираются заново
  * ref: references/hermes-agent/ui-tui/src/components/streamingMarkdown.tsx@e96221fa:L1-L35 — finished top-level
@@ -211,7 +211,11 @@ export function parseBlocks(src: string, streaming: boolean): MdBlockPart[] {
   if (src.length > MAX_MARKDOWN) {
     return [{ src, nodes: parseMarkdown(src), finished: !streaming }];
   }
-  const tokens = md.parse(src, {});
+  const env: Env = {};
+  const tokens = md.parse(src, env);
+  // A reference link [text][label] resolves against definitions anywhere in the message, so a block's tree depends on
+  // them too: they are part of the cache key, or one message's definition would show up in another's cached link.
+  const refs = env.references === undefined ? '' : JSON.stringify(env.references);
   // start offset of every line, to cut a block's source by its map
   const starts = [0];
   for (let i = src.indexOf('\n'); i !== -1; i = src.indexOf('\n', i + 1)) {
@@ -240,14 +244,15 @@ export function parseBlocks(src: string, streaming: boolean): MdBlockPart[] {
 
   return groups.map((g, k) => {
     const part = src.slice(at(g.begin), at(g.end));
+    const key = refs === '' ? part : refs + '\u0000' + part;
     const finished = !streaming || k < groups.length - 1;
     if (finished) {
-      const hit = cached(part);
+      const hit = cached(key);
       if (hit !== undefined) {
         return { src: part, nodes: hit, finished };
       }
     }
     const nodes = build(tokens.slice(g.from, g.to + 1));
-    return { src: part, nodes: finished ? remember(part, nodes) : nodes, finished };
+    return { src: part, nodes: finished ? remember(key, nodes) : nodes, finished };
   });
 }

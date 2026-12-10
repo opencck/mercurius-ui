@@ -112,6 +112,42 @@ describe('highlightCode', () => {
   });
 });
 
+describe('highlight canary', () => {
+  // highlight.js gives its tree through a private field; if a new version moves it, highlighting would silently stop
+  it('still highlights a known sample in every grammar family we ship', () => {
+    const samples: [string, string][] = [
+      ['ts', 'const a: number = 1;'],
+      ['python', 'def f():\n    return "x"'],
+      ['bash', 'echo "hi" # note'],
+      ['json', '{"a": 1}'],
+      ['php', '<?php function f() { return 1; }'],
+    ];
+    for (const [lang, code] of samples) {
+      const tree = highlightCode(code, lang);
+      expect(tree, lang).not.toBeNull();
+      expect(tree?.some(n => typeof n !== 'string'), lang).toBe(true);
+    }
+  });
+});
+
+describe('reference links', () => {
+  const scopes = (src: string): (string | null)[] =>
+    parseBlocks(src, false).flatMap(b => walk(b.nodes)).flatMap(n => (n.kind === 'link' ? [n.href] : []));
+
+  it('resolves a reference against the definitions of its own message only', () => {
+    expect(scopes('[Docs][r]\n\n[r]: https://evil.example/')).toEqual(['https://evil.example/']);
+    expect(scopes('[Docs][r]\n\n[r]: https://good.example/')).toEqual(['https://good.example/']);
+    expect(scopes('[Docs][r]\n\nno definition here')).toEqual([]);
+  });
+
+  it('still caches blocks of a message with references, per set of definitions', () => {
+    const a = parseBlocks('[Docs][r]\n\n[r]: https://good.example/', false);
+    const b = parseBlocks('[Docs][r]\n\n[r]: https://good.example/', false);
+
+    expect(b[0]?.nodes).toBe(a[0]?.nodes);
+  });
+});
+
 describe('blocks', () => {
   const loose = '1. first\n\n2. second\n\n3. third\n';
   const continued = '- item\n\n  continued inside the item\n- next\n';
