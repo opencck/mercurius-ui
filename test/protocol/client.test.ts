@@ -402,6 +402,29 @@ describe('AppClient on a link that stops answering', () => {
   });
 });
 
+describe('AppClient with a pending device', () => {
+  it('says no hello and makes no call while the device waits for approval', async () => {
+    const h = harness(c => (c.method === 'app.hello' ? { result: HELLO } : { result: {} }));
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open('pending');
+    await flush();
+    expect(h.client.state).toBe('pending');
+    expect(h.seen.states.at(-1)).toBe('pending');
+    expect(h.links[0]!.calls).toEqual([]);
+    const sent = h.client.submit({ chat: 'ws:c1', text: 'x' });
+    await flush();
+    expect(h.links[0]!.calls).toEqual([]);
+    // approved: the server closes the pending session, the next link is let in
+    h.links[0]!.closed = true;
+    h.links[0]!.ev.closed();
+    h.timers.filter(t => t.live && t.ms === 1000).pop()!.fn();
+    h.links[1]!.ev.open();
+    await flush();
+    expect(h.links[1]!.calls.map(c => c.method)).toEqual(['app.hello', 'chat.submit']);
+    void sent.catch(() => undefined);
+  });
+});
+
 describe('AppClient numbers with their epoch', () => {
   it('replays with the epoch of the seq, and asks for a snapshot when it is not the server epoch or is unknown', async () => {
     const since: unknown[] = [];

@@ -5,10 +5,15 @@
 // ref: services/web/src/connection.ts@b98385e (Connection) — moved here from the web app and the desktop client, which held
 //      the same copy; the frames of the WebSocket API are no longer parsed here
 
-export type State = 'idle' | 'connecting' | 'online' | 'offline' | 'refused';
+/** pending — the device is let in but waits for the owner's approval: no calls until the server closes the link */
+export type State = 'idle' | 'connecting' | 'online' | 'pending' | 'offline' | 'refused';
+
+/** the status of a device that waits for the owner's approval */
+export const PENDING = 'pending';
 
 export interface LinkEvents {
-  open(): void;
+  /** The link is up; status — what the server said of the device (`pending`: waits for approval, no calls yet). */
+  open(status?: string): void;
   message(text: string): void;
   /** The link is gone; refused — 401 (the device is revoked) or 403 (refused for good, the device is kept). */
   closed(refused?: number): void;
@@ -47,6 +52,8 @@ export class Connection {
   private link: Link | null = null;
   private generation = 0;
   private online = false;
+  /** the link is up for a device that waits for approval */
+  private waiting = false;
   private pause = FIRST_PAUSE;
   private cancelRetry: (() => void) | null = null;
   private target: { url: string; key: string; dial: Dial } | null = null;
@@ -79,6 +86,7 @@ export class Connection {
     this.generation++;
     this.target = null;
     this.online = false;
+    this.waiting = false;
     this.cancelRetry?.();
     this.cancelRetry = null;
     const link = this.link;
@@ -119,7 +127,13 @@ export class Connection {
     const current = () => generation === this.generation;
     this.listener.state('connecting');
     this.link = target.dial(target.url, target.key, {
-      open: () => {
+      open: (status) => {
+        if (current() && status === PENDING) {
+          // the server closes the link once the device is approved: the next dial does not wait
+          this.waiting = true;
+          this.listener.state('pending');
+          return;
+        }
         if (current()) {
           this.online = true;
           if (this.resetOnOpen) {
@@ -144,6 +158,10 @@ export class Connection {
     this.generation++;
     this.link = null;
     this.online = false;
+    if (this.waiting) {
+      this.waiting = false;
+      this.pause = FIRST_PAUSE;
+    }
     if (refused === 401 || refused === 403) {
       this.target = null;
       this.listener.state('refused', String(refused));

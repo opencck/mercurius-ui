@@ -157,6 +157,35 @@ describe('deviceDial', () => {
     expect(server.closed).toBe(1);
   });
 
+  it('takes a JSON-RPC text that comes in the same read as ready', async () => {
+    const server = fakeServer();
+    const r = recorder();
+    const open: OpenSocket = (url, sub, h) => server.open(url, sub, {
+      ...h,
+      text: (data) => {
+        h.text(data);
+        if (data.includes('"ready"')) {
+          // Node delivers both messages of one network read before any promise runs
+          h.text('{"jsonrpc":"2.0","method":"chats.changed","params":{}}');
+        }
+      },
+    });
+    deviceDial({ identity: await identity(), openSocket: open, client: 'c', info })('wss://agent.example/connect/ws', '', r.events);
+    await until(() => r.seen.messages.length > 0);
+    expect(r.seen.open).toBe(1);
+    expect(r.seen.closed).toEqual([]);
+    expect(r.seen.messages).toEqual(['{"jsonrpc":"2.0","method":"chats.changed","params":{}}']);
+  });
+
+  it('tells a pending device apart: the link opens as pending', async () => {
+    const server = fakeServer();
+    const statuses: (string | undefined)[] = [];
+    const events: LinkEvents = { open: (status) => { statuses.push(status); }, message: () => undefined, closed: () => undefined };
+    deviceDial({ identity: await identity(), openSocket: server.open, client: 'c', info })('wss://agent.example/connect/ws', '', events);
+    await until(() => statuses.length > 0);
+    expect(statuses).toEqual(['pending']);
+  });
+
   it('refuses a server whose key is not the pinned one, without signing anything', async () => {
     const server = fakeServer();
     const r = recorder();

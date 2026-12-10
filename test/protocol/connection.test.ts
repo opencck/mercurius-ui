@@ -69,6 +69,24 @@ describe('Connection', () => {
     }
   });
 
+  it('keeps a pending device off the protocol and dials again at once when the server closes it', () => {
+    const h = harness();
+    h.connection.start('wss://a/connect/ws', '');
+    h.links[0]!.ev.closed();
+    h.timers.shift()!.fn();
+    h.links[1]!.ev.closed();
+    h.timers.shift()!.fn();
+    h.links[2]!.ev.open('pending');
+    expect(h.states.at(-1)).toEqual(['pending']);
+    expect(h.connection.isOnline).toBe(false);
+    expect(h.connection.send('x')).toBe(false);
+    h.links[2]!.ev.closed();
+    expect(h.timers.map(t => t.at)).toEqual([1000]);
+    h.timers.shift()!.fn();
+    h.links[3]!.ev.open('active');
+    expect(h.states.at(-1)).toEqual(['online']);
+  });
+
   it('sends only while online', () => {
     const h = harness();
     h.connection.start('wss://a/connect/ws', '');

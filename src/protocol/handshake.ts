@@ -242,12 +242,14 @@ export function deviceDial(options: DeviceDialOptions): Dial {
       if (m.type === 'ready' && serverNonce !== '' && pendingPolicy !== null) {
         cancelTimer();
         ready = true;
+        const status = typeof m.status === 'string' ? cut(m.status, 32) : 'active';
         options.onReady?.({
-          status: typeof m.status === 'string' ? cut(m.status, 32) : 'active',
+          status,
           device: typeof m.device === 'string' ? cut(m.device, 32) : '',
           policy: pendingPolicy,
         });
-        events.open();
+        // a pending device waits for the owner's card: the server takes no calls from it and closes it once approved
+        events.open(status);
         return;
       }
       finish();
@@ -270,25 +272,28 @@ export function deviceDial(options: DeviceDialOptions): Dial {
         }));
       },
       text: (data) => {
-        if (done) {
-          return;
-        }
-        if (ready) {
-          // JSON-RPC: the caller parses it; only the size is the link's
-          if (data.length > MAX_TEXT) {
-            finish();
-          } else {
-            events.message(data);
+        // every text waits its turn: the handshake is asynchronous (WebCrypto), and a text of JSON-RPC may come in the
+        // same network read as `ready`, before the handshake has handled it — whether it is over is decided in turn
+        queue = queue.then(() => {
+          if (done) {
+            return;
           }
-          return;
-        }
-        const m = data.length <= MAX_HANDSHAKE_MESSAGE ? parseObject(data) : null;
-        if (m === null) {
-          finish();
-          return;
-        }
-        // the handshake is asynchronous (WebCrypto): messages are handled in order
-        queue = queue.then(() => (done ? undefined : handshake(m))).catch(() => finish());
+          if (ready) {
+            // JSON-RPC: the caller parses it; only the size is the link's
+            if (data.length > MAX_TEXT) {
+              finish();
+            } else {
+              events.message(data);
+            }
+            return;
+          }
+          const m = data.length <= MAX_HANDSHAKE_MESSAGE ? parseObject(data) : null;
+          if (m === null) {
+            finish();
+            return;
+          }
+          return handshake(m);
+        }).catch(() => finish());
       },
       binary: () => finish(),
       closed: () => finish(),
