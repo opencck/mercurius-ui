@@ -16,7 +16,7 @@ import {
 import { Connection, systemClock, type Clock, type Dial, type State } from './connection.js';
 import { decodeEvent, decodeNotice, type ChatEvent, type Notice } from './events.js';
 import { isObj, str } from './guard.js';
-import { CALL_TIMEOUT, RPC_CLOSED, RPC_NOT_FOUND, RPC_TIMEOUT, RpcClient, RpcError } from './rpc.js';
+import { CALL_TIMEOUT, RPC_CLOSED, RPC_INVALID_PARAMS, RPC_NOT_FOUND, RPC_TIMEOUT, RpcClient, RpcError } from './rpc.js';
 
 /** What the person writes: a chat, the text, uploads (`files.upload`) and the message it answers. */
 export type Draft = { chat: string; text: string; files?: string[]; replyTo?: string };
@@ -48,7 +48,12 @@ export interface AppClientOptions {
   newId?: () => string;
 }
 
-type Watch = { seq: number | null };
+/** the last seq of a chat and the epoch of the server it belongs to */
+type Watch = { seq: number | null; epoch: string | null };
+/** a `chat.send` whose answer frame (the projects, an error) comes before its result */
+type FrameCall = { kind: 'projects' | 'press'; frame: unknown; error: string | null };
+/** how often a link is checked and how long the check waits, seconds: the policy of the device protocol */
+export type Liveness = { ping: number; pong: number };
 type Held = { event: ChatEvent };
 type Replay = { held: Held[]; events: ChatEvent[] };
 type Waiting = { outgoing: Outgoing; promise: Promise<Receipt>; resolve(r: Receipt): void; reject(e: unknown): void; inFlight: boolean };
@@ -65,7 +70,6 @@ export class AppClient {
   private readonly newId: () => string;
   private current: State = 'idle';
   private helloInfo: Hello | null = null;
-  private epochSeen: string | null = null;
   private link = 0;
   /** the link whose hello was answered */
   private readyLink = -1;
@@ -78,7 +82,10 @@ export class AppClient {
   /** streams (streamKey) whose draft is left as it is until their end: a joined delta could not be trimmed */
   private readonly frozen = new Set<string>();
   private readonly outbox = new Map<string, Waiting>();
-  private projectsWaiting: { resolve(p: Project[]): void; reject(e: unknown): void; cancel(): void }[] = [];
+  /** the `chat.send` calls waiting for their result, oldest first */
+  private frameCalls: FrameCall[] = [];
+  private liveness: Liveness = { ping: 25, pong: 10 };
+  private cancelBeat: () => void = () => undefined;
 
   constructor(private readonly options: AppClientOptions) {
     this.clock = options.clock ?? systemClock;
@@ -88,7 +95,7 @@ export class AppClient {
     this.connection = new Connection(options.dial, {
       state: (state, detail) => this.changed(state, detail),
       text: (text) => this.rpc.receive(text),
-    }, this.clock);
+    }, this.clock, false);
   }
 
   get state(): State {
@@ -109,10 +116,24 @@ export class AppClient {
 
   // --- followed chats and their numbers
 
-  /** Follows the events of a chat; `seq` — the last one the caller has (null: it loads a page of the history). */
-  follow(chat: string, seq: number | null = null): void {
+  /**
+   * Follows the events of a chat; `seq` — the last one the caller has, with the epoch of the server it was numbered in
+   * (null: it loads a page of the history). A seq without its epoch cannot be replayed: the chat gets a snapshot.
+   */
+  follow(chat: string, seq: number | null = null, epoch: string | null = null): void {
     const known = this.watched.get(chat);
-    this.watched.set(chat, { seq: seq ?? known?.seq ?? null });
+    this.watched.set(chat, seq === null && known !== undefined ? known : { seq, epoch: seq === null ? null : epoch });
+  }
+
+  /** Where the client is in a chat: its last seq and the epoch of it; keep both to follow it again later. */
+  position(chat: string): { seq: number | null; epoch: string | null } | null {
+    const watch = this.watched.get(chat);
+    return watch === undefined ? null : { ...watch };
+  }
+
+  /** The policy the handshake named (`Ready.policy`): a quiet link is checked every `ping` s and dropped after `pong` s. */
+  usePolicy(policy: Liveness): void {
+    this.liveness = { ping: policy.ping, pong: policy.pong };
   }
 
   unfollow(chat: string): void {
@@ -262,24 +283,38 @@ export class AppClient {
 
   /** Presses a button of a message of the member's own chat (a card); the answer comes as the event `answer`. */
   async press(messageId: string, data: string): Promise<void> {
-    await this.rpc.call('chat.send', { type: 'callback', data, message_id: messageId });
+    const call = await this.frameCall('press', { type: 'callback', data, message_id: messageId });
+    if (call.error !== null) {
+      throw new RpcError(RPC_INVALID_PARAMS, call.error);
+    }
   }
 
-  /** The projects the member sees; they come as a frame of the WebSocket API answering `chat.send`. */
-  projects(): Promise<Project[]> {
-    return new Promise<Project[]>((resolve, reject) => {
-      const entry = { resolve, reject, cancel: () => undefined as void };
-      entry.cancel = this.clock.later(this.timeout, () => {
-        this.projectsWaiting = this.projectsWaiting.filter(e => e !== entry);
-        reject(new RpcError(RPC_TIMEOUT, 'no answer in time'));
-      });
-      this.projectsWaiting.push(entry);
-      this.rpc.call('chat.send', { type: 'projects' }).catch((e: unknown) => {
-        this.projectsWaiting = this.projectsWaiting.filter(x => x !== entry);
-        entry.cancel();
-        reject(e instanceof Error ? e : new RpcError(-32603, String(e)));
-      });
-    });
+  /** The projects the member sees; they come as a frame of the WebSocket API before the result of `chat.send`. */
+  async projects(): Promise<Project[]> {
+    const call = await this.frameCall('projects', { type: 'projects' });
+    if (call.error !== null) {
+      throw new RpcError(RPC_INVALID_PARAMS, call.error);
+    }
+    const projects = decodeProjects(call.frame);
+    if (projects === null) {
+      throw new BadAnswer('projects');
+    }
+    return projects;
+  }
+
+  /**
+   * A frame of the WebSocket API through `chat.send`. The server answers it with a frame (the projects, an error) and
+   * only then with the result, on the same link and in order: a frame belongs to the oldest call still waiting.
+   */
+  private async frameCall(kind: FrameCall['kind'], params: Record<string, unknown>): Promise<FrameCall> {
+    const call: FrameCall = { kind, frame: undefined, error: null };
+    this.frameCalls.push(call);
+    try {
+      await this.rpc.call('chat.send', params);
+    } finally {
+      this.frameCalls = this.frameCalls.filter(c => c !== call);
+    }
+    return call;
   }
 
   // --- the link
@@ -299,6 +334,8 @@ export class AppClient {
       this.rpc.close();
       this.replays = new Map();
       this.replayed = new Map();
+      this.frameCalls = [];
+      this.cancelBeat();
       for (const w of this.outbox.values()) {
         w.inFlight = false;
       }
@@ -324,22 +361,22 @@ export class AppClient {
     if (link !== this.link) {
       return;
     }
-    const newEpoch = this.epochSeen !== null && this.epochSeen !== hello.epoch;
     const reconnect = this.everReady;
     this.helloInfo = hello;
-    this.epochSeen = hello.epoch;
     this.everReady = true;
     this.readyLink = link;
+    this.connection.confirm();
     this.options.listener.ready?.(hello);
+    this.beat(link);
     for (const [chat, watch] of this.watched) {
-      if (newEpoch || (reconnect && watch.seq === null)) {
-        // the numbers of another run of the server mean nothing here; a chat without a number cannot be replayed
+      if (watch.seq !== null && watch.epoch === hello.epoch) {
+        void this.replay(link, chat, watch.seq, watch.epoch);
+      } else if (watch.seq !== null || reconnect) {
+        // the numbers of another run of the server, or of an unknown one, mean nothing here; a chat without a number
+        // cannot be replayed after a break
         watch.seq = null;
-        if (reconnect) {
-          this.options.listener.snapshot?.(chat);
-        }
-      } else if (watch.seq !== null) {
-        void this.replay(link, chat, watch.seq, hello.epoch);
+        watch.epoch = null;
+        this.options.listener.snapshot?.(chat);
       }
     }
     for (const waiting of this.outbox.values()) {
@@ -363,7 +400,9 @@ export class AppClient {
       }
     } catch (e) {
       if (link !== this.link || (e instanceof RpcError && e.unanswered)) {
-        return; // the link is gone: the next one asks again
+        // the link is gone, or as good as gone: the next one asks again
+        this.dead(link, e);
+        return;
       }
       snapshot = true;
       if (e instanceof RpcError && e.code === RPC_NOT_FOUND) {
@@ -378,6 +417,7 @@ export class AppClient {
     if (snapshot) {
       if (watch !== undefined) {
         watch.seq = null;
+        watch.epoch = null;
       }
       this.options.listener.snapshot?.(chat);
     } else {
@@ -444,6 +484,7 @@ export class AppClient {
           return;
         }
         watch.seq = event.seq;
+        watch.epoch = this.helloInfo?.epoch ?? null;
       }
     }
     if (event.type === 'stream.delta' || event.type === 'stream.stop' || event.type === 'stream.start') {
@@ -463,27 +504,47 @@ export class AppClient {
     this.options.listener.event?.(event, replayed);
   }
 
-  /** A frame of the WebSocket API that answers `chat.send` (the projects, an error). */
+  /** A frame of the WebSocket API that answers the oldest `chat.send` still waiting; any other is dropped. */
   private frameAnswer(params: Record<string, unknown>): void {
-    const payload = params.payload;
-    if (params.type === 'projects') {
-      const projects = decodeProjects(payload);
-      const waiting = this.projectsWaiting.shift();
-      if (waiting !== undefined) {
-        waiting.cancel();
-        if (projects === null) {
-          waiting.reject(new BadAnswer('projects'));
-        } else {
-          waiting.resolve(projects);
-        }
-      }
-    } else if (params.type === 'error') {
-      const waiting = this.projectsWaiting.shift();
-      if (waiting !== undefined) {
-        waiting.cancel();
-        waiting.reject(new RpcError(-32603, isObj(payload) ? str(payload.message, 500) ?? '' : ''));
-      }
+    const call = this.frameCalls.find(c => c.frame === undefined && c.error === null);
+    if (call === undefined) {
+      return;
     }
+    if (params.type === 'projects' && call.kind === 'projects') {
+      call.frame = params.payload;
+    } else if (params.type === 'error') {
+      call.error = isObj(params.payload) ? str(params.payload.message, 500) ?? '' : '';
+    }
+  }
+
+  /** An unanswered call on a link that is still up: the link is treated as dead, the next one does it again. */
+  private dead(link: number, e: unknown): void {
+    if (e instanceof RpcError && e.code === RPC_TIMEOUT && link === this.link && this.current === 'online') {
+      this.connection.restart();
+    }
+  }
+
+  /**
+   * Checks the link every `ping` s with a call any server answers (an unknown method is `-32601` at once): a link
+   * that does not answer in `pong` s is half-open and is dropped. The browser cannot send a ping of WebSocket.
+   */
+  private beat(link: number): void {
+    this.cancelBeat();
+    this.cancelBeat = this.clock.later(this.liveness.ping * 1000, () => {
+      if (link !== this.link || this.current !== 'online') {
+        return;
+      }
+      this.rpc.call('app.ping', undefined, this.liveness.pong * 1000).then(
+        () => this.beat(link),
+        (e: unknown) => {
+          if (e instanceof RpcError && e.unanswered) {
+            this.dead(link, e);
+          } else {
+            this.beat(link);
+          }
+        },
+      );
+    });
   }
 
   private attempt(waiting: Waiting): void {
@@ -504,7 +565,9 @@ export class AppClient {
           waiting.inFlight = false;
         }
         if (e instanceof RpcError && e.unanswered) {
-          return; // it may or may not have arrived: the next link sends it again with the same clientId
+          // it may or may not have arrived: the next link sends it again with the same clientId
+          this.dead(link, e);
+          return;
         }
         if (this.outbox.get(clientId) === waiting) {
           this.outbox.delete(clientId);

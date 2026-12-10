@@ -20,6 +20,8 @@ describe('decodeEvent', () => {
     expect(decodeEvent(ev('stream.start', { stream: 'st1', text: '' }))).toMatchObject({ type: 'stream.start', stream: 'st1' });
     expect(decodeEvent(ev('stream.delta', { stream: 'st1', text: 'ab' }))).toMatchObject({ type: 'stream.delta', text: 'ab', from: 1 });
     expect(decodeEvent(ev('stream.delta', { stream: 'st1', text: 'abc', from: 3 }, 5))).toMatchObject({ seq: 5, from: 3 });
+    // the server joins deltas up to 256 KiB: such a delta is not dropped
+    expect(decodeEvent(ev('stream.delta', { stream: 'st1', text: 'x'.repeat(262_144), from: 3 }, 5))).not.toBeNull();
     expect(decodeEvent(ev('stream.step', { stream: 'st1', step: 's1', title: 'read_file(a)', state: 'running' }))).toMatchObject({ state: 'running' });
     expect(decodeEvent(ev('stream.stop', { stream: 'st1', text: 'done', message: 'm9' }))).toMatchObject({ message: 'm9' });
     expect(decodeEvent(ev('stream.stop', { stream: 'st1', text: '', message: null }))).toMatchObject({ message: null });

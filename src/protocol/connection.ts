@@ -51,7 +51,21 @@ export class Connection {
   private cancelRetry: (() => void) | null = null;
   private target: { url: string; key: string; dial: Dial } | null = null;
 
-  constructor(private readonly dial: Dial, private readonly listener: ConnectionListener, private readonly clock: Clock = systemClock) {}
+  /**
+   * @param resetOnOpen the pause starts over when a link opens; false — only on confirm(), when the caller found the
+   *        link usable (a server that lets the device in but refuses its hello is not dialled every second)
+   */
+  constructor(
+    private readonly dial: Dial,
+    private readonly listener: ConnectionListener,
+    private readonly clock: Clock = systemClock,
+    private readonly resetOnOpen = true,
+  ) {}
+
+  /** The link works: the next break waits the first pause again. */
+  confirm(): void {
+    this.pause = FIRST_PAUSE;
+  }
 
   /** @param dial how to reach the agent for this account; the one given to the constructor by default */
   start(url: string, key: string, dial: Dial = this.dial): void {
@@ -108,7 +122,9 @@ export class Connection {
       open: () => {
         if (current()) {
           this.online = true;
-          this.pause = FIRST_PAUSE;
+          if (this.resetOnOpen) {
+            this.pause = FIRST_PAUSE;
+          }
           this.listener.state('online');
         }
       },

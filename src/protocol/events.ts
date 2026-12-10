@@ -10,6 +10,8 @@ import { bool, int, isObj, optStr, str, type Obj } from './guard.js';
 export const MAX_MESSAGE_TEXT = 140_000;
 export const MAX_NAME = 512;
 export const MAX_ID = 128;
+/** a delta the server joined: up to 256 KiB of parts, then one more part */
+export const MAX_DELTA_TEXT = 300_000;
 const MAX_CHAT = 160;
 const MAX_TIME = 40;
 const MAX_ROWS = 20;
@@ -190,7 +192,7 @@ function decodePayload(type: string, p: Obj, seq: number | null): ChatPayload | 
     }
     case 'stream.delta': {
       const stream = id(p.stream);
-      const text = p.text === undefined ? '' : str(p.text, MAX_MESSAGE_TEXT);
+      const text = p.text === undefined ? '' : str(p.text, MAX_DELTA_TEXT);
       const from = p.from === undefined ? seq : int(p.from, 1);
       // a joined delta starts at or before its own number
       return stream === null || text === null || from === null || seq === null || from > seq ? null : { type, stream, text, from };

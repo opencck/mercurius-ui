@@ -91,7 +91,7 @@ describe('AppClient', () => {
       }
       return { result: {} };
     });
-    h.client.follow('ws:c1', 2);
+    h.client.follow('ws:c1', 2, 'e1');
     h.client.start('wss://a/connect/ws');
     h.links[0]!.ev.open();
     await flush();
@@ -116,7 +116,7 @@ describe('AppClient', () => {
       }
       return { result: {} };
     });
-    h.client.follow('ws:c1', 2);
+    h.client.follow('ws:c1', 2, 'e1');
     h.client.start('wss://a/connect/ws');
     h.links[0]!.ev.open();
     await flush();
@@ -165,7 +165,7 @@ describe('AppClient', () => {
       }
       return { result: {} };
     });
-    h.client.follow('ws:c1', 5);
+    h.client.follow('ws:c1', 5, 'e1');
     h.client.follow('ws:c2');
     h.client.start('wss://a/connect/ws');
     h.links[0]!.ev.open();
@@ -178,7 +178,7 @@ describe('AppClient', () => {
     expect(h.seen.snapshots.sort()).toEqual(['ws:c1', 'ws:c2']);
     expect(h.client.lastSeq('ws:c1')).toBeNull();
 
-    h.client.follow('ws:c1', 9);
+    h.client.follow('ws:c1', 9, 'e1');
     h.seen.snapshots.length = 0;
     epoch = 'e2';
     h.breakLink(1);
@@ -302,6 +302,163 @@ describe('AppClient', () => {
     await flush();
     expect(h.links[0]!.closed).toBe(true);
     expect(h.seen.states.at(-1)).toBe('offline');
+  });
+});
+
+describe('AppClient on a link that stops answering', () => {
+  const online = (answer: (c: Call) => Answer) => harness(c => (c.method === 'app.hello' ? { result: HELLO } : answer(c)));
+  const fire = (h: ReturnType<typeof harness>, ms: number) => {
+    const t = h.timers.filter(x => x.live && x.ms === ms);
+    expect(t.length, `a timer of ${ms} ms`).toBeGreaterThan(0);
+    t[0]!.live = false;
+    t[0]!.fn();
+  };
+
+  it('drops the link when the replay is not answered, and replays again on the next one', async () => {
+    let first = true;
+    const h = online(c => {
+      if (c.method === 'chat.since') {
+        if (first) {
+          first = false;
+          return 'hang';
+        }
+        return { result: { events: [event(3, 'stream.delta', { stream: 's', text: 'b' })] } };
+      }
+      return { result: {} };
+    });
+    h.client.follow('ws:c1', 2, 'e1');
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    h.breakLink(0);
+    h.links[1]!.ev.open();
+    await flush();
+    h.push(1, event(3, 'stream.delta', { stream: 's', text: 'b' }));
+    fire(h, 30_000);
+    await flush();
+    expect(h.links[1]!.closed).toBe(true);
+    expect(h.seen.states.at(-1)).toBe('offline');
+    fire(h, 1000);
+    h.links[2]!.ev.open();
+    await flush();
+    await flush();
+    expect(texts(h.seen)).toEqual(['3:b']);
+  });
+
+  it('drops the link when a send is not answered, and sends it again with the same clientId', async () => {
+    const ids: unknown[] = [];
+    const h = online(c => {
+      if (c.method === 'chat.submit') {
+        ids.push(c.params!.clientId);
+        return ids.length === 1 ? 'hang' : { result: { ack: 'c1', duplicate: true } };
+      }
+      return { result: {} };
+    });
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    const receipt = h.client.submit({ chat: 'ws:c1', text: 'x' });
+    fire(h, 30_000);
+    await flush();
+    expect(h.links[0]!.closed).toBe(true);
+    fire(h, 1000);
+    h.links[1]!.ev.open();
+    await flush();
+    await flush();
+    await expect(receipt).resolves.toEqual({ ack: 'c1', duplicate: true });
+    expect(ids).toEqual(['id1', 'id1']);
+  });
+
+  it('checks a quiet link every ping and drops it when the check is not answered in pong', async () => {
+    let answer = true;
+    const h = online(c => (c.method === 'app.ping' ? (answer ? { error: { code: -32601, message: 'method not found' } } : 'hang') : { result: {} }));
+    h.client.usePolicy({ ping: 20, pong: 5 });
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    fire(h, 20_000);
+    await flush();
+    expect(h.links[0]!.calls.at(-1)?.method).toBe('app.ping');
+    expect(h.links[0]!.closed).toBe(false);
+    answer = false;
+    fire(h, 20_000);
+    fire(h, 5_000);
+    await flush();
+    expect(h.links[0]!.closed).toBe(true);
+    expect(h.seen.states.at(-1)).toBe('offline');
+  });
+
+  it('waits longer each time a server refuses the hello', async () => {
+    const h = harness(() => ({ error: { code: -32603, message: 'no' } }));
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    await flush();
+    fire(h, 1000);
+    h.links[1]!.ev.open();
+    await flush();
+    await flush();
+    expect(h.timers.filter(t => t.live).map(t => t.ms)).toContain(2000);
+  });
+});
+
+describe('AppClient numbers with their epoch', () => {
+  it('replays with the epoch of the seq, and asks for a snapshot when it is not the server epoch or is unknown', async () => {
+    const since: unknown[] = [];
+    let epoch = 'e1';
+    const h = harness(c => {
+      if (c.method === 'app.hello') {
+        return { result: { ...HELLO, epoch } };
+      }
+      if (c.method === 'chat.since') {
+        since.push(c.params);
+        return { result: { events: [] } };
+      }
+      return { result: {} };
+    });
+    h.client.follow('ws:c1', 4, 'e0');
+    h.client.follow('ws:c2', 7);
+    h.client.follow('ws:c3');
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    expect(h.seen.snapshots.sort()).toEqual(['ws:c1', 'ws:c2']);
+    expect(since).toEqual([]);
+    h.push(0, event(8, 'status', { status: 'idle' }, 'ws:c3'));
+    expect(h.client.position('ws:c3')).toEqual({ seq: 8, epoch: 'e1' });
+    epoch = 'e1';
+    h.breakLink(0);
+    h.links[1]!.ev.open();
+    await flush();
+    expect(since).toEqual([{ chat: 'ws:c3', seq: 8, epoch: 'e1' }]);
+  });
+});
+
+describe('AppClient answers of chat.send', () => {
+  it('keeps an error of a press apart from a request of the projects', async () => {
+    const h = harness(c => {
+      if (c.method === 'app.hello') {
+        return { result: HELLO };
+      }
+      if (c.method === 'chat.send') {
+        const p = c.params!;
+        setTimeout(() => {
+          h.push(0, p.type === 'projects'
+            ? { chat: '', type: 'projects', payload: { items: [{ id: 2, name: 'P', goal: '', status: 'active', access: 'own' }] } }
+            : { chat: '', type: 'error', payload: { message: 'callback: data' } });
+          h.links[0]!.ev.message(JSON.stringify({ jsonrpc: '2.0', id: c.id, result: true }));
+        }, 0);
+        return 'hang';
+      }
+      return { result: {} };
+    });
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    const press = h.client.press('m1', 'x');
+    const projects = h.client.projects();
+    await expect(press).rejects.toMatchObject({ message: 'callback: data' });
+    await expect(projects).resolves.toEqual([{ id: 2, name: 'P', goal: '', status: 'active', access: 'own' }]);
   });
 });
 
