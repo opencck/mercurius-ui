@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatEvent, ChatMessage } from '../../src/protocol/events.js';
 import {
   agentAdded, agentRemoved, chatsLoaded, chatsOf, connectionChanged, emptyConversation, emptyState, eventApplied, eventReceived,
-  helloReceived, layoutLoaded, liveStream, MAX_STREAM_TEXT, MemoryStorage, newAgent, noticeReceived, openStorage, pageLoaded,
+  helloReceived, layoutLoaded, liveStream, MAX_MESSAGES, MAX_STREAM_TEXT, MemoryStorage, newAgent, noticeReceived, openStorage, pageLoaded,
   pageReceived, pendingOf, personalChat, readJson, sendAcknowledged, sendFailed, sendRetried, sendStarted, StorageTooNew, writeJson,
   type Conversation,
 } from '../../src/state/index.js';
@@ -35,7 +35,7 @@ describe('a conversation', () => {
     const c = apply(emptyConversation('ws:c1'), e(1, { type: 'stream.start', stream: 's', text: 'x' }), e(2, { type: 'stream.stop', stream: 's', text: '', message: null }));
     expect(c.messages).toEqual([]);
     expect(c.streams[0]).toMatchObject({ text: '', done: true });
-    const long = apply(emptyConversation('ws:c1'), e(1, { type: 'stream.delta', stream: 's', text: 'a'.repeat(MAX_STREAM_TEXT) }), e(2, { type: 'stream.delta', stream: 's', text: 'b' }));
+    const long = apply(emptyConversation('ws:c1'), e(1, { type: 'stream.start', stream: 's', text: '' }), e(2, { type: 'stream.delta', stream: 's', text: 'a'.repeat(MAX_STREAM_TEXT) }), e(3, { type: 'stream.delta', stream: 's', text: 'b' }));
     expect(liveStream(long)!.text.length).toBe(MAX_STREAM_TEXT);
   });
 
@@ -64,6 +64,50 @@ describe('a conversation', () => {
     const c = apply(emptyConversation('ws:c1'), e(1, { type: 'file', id: 'm4', kind: 'photo', name: 'p.png', caption: 'look', contentBase64: 'AAAA', file: null }));
     expect(c.messages[0]).toMatchObject({ id: 'm4', text: 'look', files: [{ name: 'p.png', size: 3, file: 'm4' }] });
     expect(JSON.stringify(c)).not.toContain('AAAA');
+  });
+});
+
+describe('a conversation at its bounds', () => {
+  it('shows no draft for a stream whose start it did not see (after a snapshot); its end still brings the message', () => {
+    let c = pageLoaded(emptyConversation('ws:c1'), { items: [msg('m1')], next: null }, false);
+    c = apply(c, e(5, { type: 'stream.delta', stream: 's', text: 'tail' }));
+    expect(c.streams).toEqual([]);
+    expect(liveStream(c)).toBeNull();
+    c = apply(c, e(6, { type: 'stream.stop', stream: 's', text: 'whole', message: 'm2' }));
+    expect(c.messages.map(m => m.text)).toEqual(['m1', 'whole']);
+  });
+
+  it('keeps no gap at the cap: older pages stop, and trimmed live messages end the history', () => {
+    const many = (from: number, n: number) => Array.from({ length: n }, (_, i) => msg(`m${from + i}`));
+    let c = pageLoaded(emptyConversation('ws:c1'), { items: many(MAX_MESSAGES - 10, 10), next: 50 }, false);
+    c = pageLoaded(c, { items: many(0, MAX_MESSAGES - 10), next: 40 }, true);
+    expect(c.messages.length).toBe(MAX_MESSAGES);
+    expect(c.older).toBe(40);
+    // one more older page would not fit: only what fits next to the newest is kept, and there is no older page
+    c = pageLoaded(c, { items: [msg('x1'), msg('x2')], next: 30 }, true);
+    expect(c.messages.length).toBe(MAX_MESSAGES);
+    expect(c.messages[0]!.id).toBe('m0');
+    expect(c.older).toBeNull();
+    let d = pageLoaded(emptyConversation('ws:c1'), { items: many(0, MAX_MESSAGES), next: 7 }, false);
+    d = apply(d, e(1, { type: 'message', message: msg('new', 'n', null) }));
+    expect(d.messages.length).toBe(MAX_MESSAGES);
+    expect(d.messages[0]!.id).toBe('m1');
+    expect(d.older).toBeNull();
+  });
+});
+
+describe('records keyed by ids from the server', () => {
+  it('takes chat ids such as __proto__ and constructor as plain keys', () => {
+    let s = agentAdded(emptyState(), newAgent('a1', 'https://agent.example'));
+    expect(eventReceived(s, 'a1', { chat: 'constructor', seq: 1, type: 'status', status: 'working' }).agents.a1!.conversations.constructor).toMatchObject({ status: 'working' });
+    const chat = (id: string) => ({ id, kind: 'private' as const, project: null, title: id, mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true, messenger: null });
+    s = chatsLoaded(s, 'a1', [chat('__proto__'), chat('toString')]);
+    expect(Object.keys(s.agents.a1!.chats).sort()).toEqual(['__proto__', 'toString']);
+    expect(chatsOf(s.agents.a1!, null).map(c => c.id).sort()).toEqual(['__proto__', 'toString']);
+    s = eventReceived(s, 'a1', { chat: '__proto__', seq: 1, type: 'status', status: 'working' });
+    expect(Object.hasOwn(s.agents.a1!.conversations, '__proto__')).toBe(true);
+    expect(({} as Record<string, unknown>).status).toBeUndefined();
+    expect(sendAcknowledged(s, 'a1', 'hasOwnProperty', { ack: 'x', duplicate: false })).toBe(s);
   });
 });
 

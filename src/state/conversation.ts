@@ -40,20 +40,26 @@ export type Conversation = {
 export const emptyConversation = (chat: string): Conversation =>
   ({ chat, messages: [], older: undefined, streams: [], status: 'idle', usage: null, answer: null });
 
-function bounded(messages: ChatMessage[]): ChatMessage[] {
-  return messages.length > MAX_MESSAGES ? messages.slice(messages.length - MAX_MESSAGES) : messages;
+/**
+ * The messages of a conversation within the bound. Past it the oldest go, and with them the cursor of the older page:
+ * it pointed past what was dropped, so the history ends there rather than showing a gap.
+ */
+function withMessages(c: Conversation, messages: ChatMessage[], older = c.older): Conversation {
+  return messages.length > MAX_MESSAGES
+    ? { ...c, messages: messages.slice(messages.length - MAX_MESSAGES), older: null }
+    : { ...c, messages, older };
 }
 
 /** Adds or replaces a message by its id; a new one goes last. */
-function upsert(messages: ChatMessage[], message: ChatMessage): ChatMessage[] {
-  const at = messages.findIndex(m => m.id === message.id);
+function upsert(c: Conversation, message: ChatMessage): Conversation {
+  const at = c.messages.findIndex(m => m.id === message.id);
   if (at === -1) {
-    return bounded([...messages, message]);
+    return withMessages(c, [...c.messages, message]);
   }
-  const next = messages.slice();
+  const next = c.messages.slice();
   // a live event carries no time: the time of the page stays
-  next[at] = { ...message, at: message.at ?? messages[at]!.at };
-  return next;
+  next[at] = { ...message, at: message.at ?? c.messages[at]!.at };
+  return { ...c, messages: next };
 }
 
 function updateStream(c: Conversation, id: string, change: (s: StreamDraft) => StreamDraft): Conversation {
@@ -71,18 +77,23 @@ export function pageLoaded(c: Conversation, page: HistoryPage, older: boolean): 
     // not end are lost with the snapshot
     const ids = new Set(page.items.map(m => m.id));
     const after = c.messages.filter(m => !ids.has(m.id) && m.at === null);
-    return { ...c, messages: bounded([...page.items, ...after]), older: page.next, streams: c.streams.filter(s => s.done) };
+    return withMessages({ ...c, streams: c.streams.filter(s => s.done) }, [...page.items, ...after], page.next);
   }
   const known = new Set(c.messages.map(m => m.id));
   const fresh = page.items.filter(m => !known.has(m.id));
-  return { ...c, messages: bounded([...fresh, ...c.messages]), older: page.next };
+  const room = MAX_MESSAGES - c.messages.length;
+  if (fresh.length > room) {
+    // only the newest of the page fit next to what is shown: there is no older page after them
+    return { ...c, messages: [...fresh.slice(fresh.length - Math.max(0, room)), ...c.messages], older: null };
+  }
+  return { ...c, messages: [...fresh, ...c.messages], older: page.next };
 }
 
 /** One event of the chat; the caller passes each event once (AppClient numbers them). */
 export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Conversation {
   switch (e.type) {
     case 'message':
-      return { ...c, messages: upsert(c.messages, e.message.author === 'bot' && e.message.name === '' ? { ...e.message, name: agentName } : e.message) };
+      return upsert(c, e.message.author === 'bot' && e.message.name === '' ? { ...e.message, name: agentName } : e.message);
     case 'edit': {
       const at = c.messages.findIndex(m => m.id === e.id);
       if (at === -1) {
@@ -98,17 +109,18 @@ export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Con
       return { ...c, messages: c.messages.filter(m => m.id !== e.id) };
     case 'file':
       // a file of the bot is fetched by the id of its message (files.get): the content of the event is not kept
-      return {
-        ...c,
-        messages: upsert(c.messages, {
-          id: e.id, author: 'bot', member: null, name: agentName, text: e.caption, replyTo: null, buttons: [],
-          files: [{ name: e.name, mime: null, size: e.contentBase64 === null ? 0 : Math.floor(e.contentBase64.length * 3 / 4), file: e.file ?? e.id }],
-          at: null, editedAt: null,
-        }),
-      };
+      return upsert(c, {
+        id: e.id, author: 'bot', member: null, name: agentName, text: e.caption, replyTo: null, buttons: [],
+        files: [{ name: e.name, mime: null, size: e.contentBase64 === null ? 0 : Math.floor(e.contentBase64.length * 3 / 4), file: e.file ?? e.id }],
+        at: null, editedAt: null,
+      });
     case 'stream.start':
       return updateStream(c, e.stream, s => ({ ...s, text: e.text.slice(0, MAX_STREAM_TEXT), done: false }));
     case 'stream.delta':
+      // a stream whose start was not seen (it began before a snapshot) has no draft: its end brings the whole text
+      if (!c.streams.some(x => x.id === e.stream)) {
+        return c;
+      }
       return updateStream(c, e.stream, s => (s.done ? s : { ...s, text: (s.text + e.text).slice(0, MAX_STREAM_TEXT) }));
     case 'stream.step':
       return updateStream(c, e.stream, s => {
@@ -123,10 +135,7 @@ export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Con
       if (e.message === null || e.text === '') {
         return next;
       }
-      return {
-        ...next,
-        messages: upsert(next.messages, { id: e.message, author: 'bot', member: null, name: agentName, text: e.text, replyTo: null, buttons: [], files: [], at: null, editedAt: null }),
-      };
+      return upsert(next, { id: e.message, author: 'bot', member: null, name: agentName, text: e.text, replyTo: null, buttons: [], files: [], at: null, editedAt: null });
     }
     case 'status':
       return { ...c, status: e.status };

@@ -43,11 +43,29 @@ export type AgentState = {
 
 export type ClientState = { agents: Record<string, AgentState>; current: string | null };
 
-export const emptyState = (): ClientState => ({ agents: {}, current: null });
+/**
+ * A record keyed by ids that come from the server (chats, sends): it has no prototype, so `__proto__` or
+ * `constructor` is a key like any other and a missing key is never found on the prototype.
+ */
+export function record<T>(entries: Iterable<readonly [string | number, T]> = []): Record<string, T> {
+  const out = Object.create(null) as Record<string, T>;
+  for (const [key, value] of entries) {
+    out[key] = value;
+  }
+  return out;
+}
+
+/** The value of an own key of a record; undefined — absent. */
+export const own = <T>(r: Record<string, T>, key: string): T | undefined => (Object.hasOwn(r, key) ? r[key] : undefined);
+
+const put = <T>(r: Record<string, T>, key: string, value: T): Record<string, T> => record([...Object.entries(r), [key, value] as const]);
+const without = <T>(r: Record<string, T>, key: string): Record<string, T> => record(Object.entries(r).filter(([k]) => k !== key));
+
+export const emptyState = (): ClientState => ({ agents: record(), current: null });
 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
   id, title, server, connection: 'idle', detail: null, member: null, rights: { agentOwner: false }, limits: null, messengers: [],
-  projects: {}, chats: {}, conversations: {}, layouts: {}, pending: {}, chatsStale: false,
+  projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false,
 });
 
 export const layoutKey = (project: number | null): string => (project === null ? 'none' : String(project));
@@ -56,46 +74,42 @@ export const layoutKey = (project: number | null): string => (project === null ?
 export const personalChat = (memberId: number): string => `ws:p${memberId}`;
 
 function withAgent(s: ClientState, id: string, change: (a: AgentState) => AgentState): ClientState {
-  const agent = s.agents[id];
-  const next = agent === undefined ? agent : change(agent);
+  const agent = own(s.agents, id);
+  if (agent === undefined) {
+    return s;
+  }
+  const next = change(agent);
   // nothing changed: the same state, so a view that compares by reference does not draw again
-  return agent === undefined || next === agent || next === undefined ? s : { ...s, agents: { ...s.agents, [id]: next } };
+  return next === agent ? s : { ...s, agents: put(s.agents, id, next) };
 }
 
 function withConversation(a: AgentState, chat: string, change: (c: Conversation) => Conversation): AgentState {
-  const c = a.conversations[chat] ?? emptyConversation(chat);
+  const c = own(a.conversations, chat) ?? emptyConversation(chat);
   const next = change(c);
-  return next === c ? a : { ...a, conversations: { ...a.conversations, [chat]: next } };
+  return next === c ? a : { ...a, conversations: put(a.conversations, chat, next) };
 }
 
 /** Sends whose message showed in the chat are done. */
 function settle(a: AgentState, chat: string): AgentState {
-  const c = a.conversations[chat];
-  if (c === undefined) {
+  const acked = Object.values(a.pending).filter(p => p.chat === chat && p.ack !== null);
+  const c = own(a.conversations, chat);
+  if (acked.length === 0 || c === undefined) {
     return a;
   }
   const shown = new Set(c.messages.map(m => m.id));
-  const done = Object.values(a.pending).filter(p => p.chat === chat && p.ack !== null && shown.has(p.ack));
-  if (done.length === 0) {
-    return a;
-  }
-  const pending = { ...a.pending };
-  for (const p of done) {
-    delete pending[p.clientId];
-  }
-  return { ...a, pending };
+  const done = new Set(acked.filter(p => shown.has(p.ack!)).map(p => p.clientId));
+  return done.size === 0 ? a : { ...a, pending: record(Object.entries(a.pending).filter(([k]) => !done.has(k))) };
 }
 
 export const agentAdded = (s: ClientState, agent: AgentState): ClientState =>
-  ({ agents: { ...s.agents, [agent.id]: agent }, current: s.current ?? agent.id });
+  ({ agents: put(s.agents, agent.id, agent), current: s.current ?? agent.id });
 
 export function agentRemoved(s: ClientState, id: string): ClientState {
-  const agents = { ...s.agents };
-  delete agents[id];
+  const agents = without(s.agents, id);
   return { agents, current: s.current === id ? Object.keys(agents)[0] ?? null : s.current };
 }
 
-export const agentSelected = (s: ClientState, id: string): ClientState => (s.agents[id] === undefined ? s : { ...s, current: id });
+export const agentSelected = (s: ClientState, id: string): ClientState => (own(s.agents, id) === undefined ? s : { ...s, current: id });
 
 export const connectionChanged = (s: ClientState, id: string, connection: State, detail?: string): ClientState =>
   withAgent(s, id, a => ({ ...a, connection, detail: detail ?? null }));
@@ -104,18 +118,18 @@ export const helloReceived = (s: ClientState, id: string, hello: Hello): ClientS
   withAgent(s, id, a => ({ ...a, member: hello.member, rights: hello.rights, limits: hello.limits, messengers: hello.messengers }));
 
 export const projectsLoaded = (s: ClientState, id: string, projects: Project[]): ClientState =>
-  withAgent(s, id, a => ({ ...a, projects: Object.fromEntries(projects.map(p => [p.id, p])) }));
+  withAgent(s, id, a => ({ ...a, projects: record(projects.map(p => [p.id, p] as const)) }));
 
 /** The list of chats; a chat that left it takes its conversation and its sends along. */
 export const chatsLoaded = (s: ClientState, id: string, chats: ChatItem[]): ClientState =>
   withAgent(s, id, a => {
-    const byId = Object.fromEntries(chats.map(c => [c.id, c]));
-    const keep = (chat: string) => byId[chat] !== undefined || (a.member !== null && chat === personalChat(a.member.id));
+    const byId = record(chats.map(c => [c.id, c] as const));
+    const keep = (chat: string) => Object.hasOwn(byId, chat) || (a.member !== null && chat === personalChat(a.member.id));
     return {
       ...a,
       chats: byId,
-      conversations: Object.fromEntries(Object.entries(a.conversations).filter(([chat]) => keep(chat))),
-      pending: Object.fromEntries(Object.entries(a.pending).filter(([, p]) => keep(p.chat))),
+      conversations: record(Object.entries(a.conversations).filter(([chat]) => keep(chat))),
+      pending: record(Object.entries(a.pending).filter(([, p]) => keep(p.chat))),
       chatsStale: false,
     };
   });
@@ -134,51 +148,46 @@ export const noticeReceived = (s: ClientState, id: string, notice: Notice): Clie
       return { ...a, chatsStale: true };
     }
     const key = layoutKey(notice.project);
-    const known = a.layouts[key];
+    const known = own(a.layouts, key);
     if (known !== undefined && known.version >= notice.version) {
       return a;
     }
-    return { ...a, layouts: { ...a.layouts, [key]: { ...(known ?? { layout: null, version: 0, dropped: [] }), stale: true } } };
+    return { ...a, layouts: put(a.layouts, key, { ...(known ?? { layout: null, version: 0, dropped: [] }), stale: true }) };
   });
 
 export const layoutLoaded = (s: ClientState, id: string, project: number | null, layout: Record<string, unknown>, version: number, dropped: string[] = []): ClientState =>
-  withAgent(s, id, a => ({ ...a, layouts: { ...a.layouts, [layoutKey(project)]: { layout, version, dropped, stale: false } } }));
+  withAgent(s, id, a => ({ ...a, layouts: put(a.layouts, layoutKey(project), { layout, version, dropped, stale: false }) }));
 
 // --- sends
 
 export const sendStarted = (s: ClientState, id: string, outgoing: Outgoing): ClientState =>
-  withAgent(s, id, a => ({ ...a, pending: { ...a.pending, [outgoing.clientId]: { ...outgoing, status: 'sending', ack: null, error: null } } }));
+  withAgent(s, id, a => ({ ...a, pending: put(a.pending, outgoing.clientId, { ...outgoing, status: 'sending', ack: null, error: null }) }));
 
 export const sendAcknowledged = (s: ClientState, id: string, clientId: string, receipt: Receipt): ClientState =>
   withAgent(s, id, a => {
-    const p = a.pending[clientId];
+    const p = own(a.pending, clientId);
     if (p === undefined) {
       return a;
     }
-    return settle({ ...a, pending: { ...a.pending, [clientId]: { ...p, status: 'sent', ack: receipt.ack, error: null } } }, p.chat);
+    return settle({ ...a, pending: put(a.pending, clientId, { ...p, status: 'sent', ack: receipt.ack, error: null }) }, p.chat);
   });
 
 export const sendFailed = (s: ClientState, id: string, clientId: string, error: string): ClientState =>
   withAgent(s, id, a => {
-    const p = a.pending[clientId];
-    return p === undefined ? a : { ...a, pending: { ...a.pending, [clientId]: { ...p, status: 'failed', error: error.slice(0, 500) } } };
+    const p = own(a.pending, clientId);
+    return p === undefined ? a : { ...a, pending: put(a.pending, clientId, { ...p, status: 'failed', error: error.slice(0, 500) }) };
   });
 
 /** The person sends a failed draft again: the same clientId, so the server never makes it twice. */
 export const sendRetried = (s: ClientState, id: string, clientId: string): ClientState =>
   withAgent(s, id, a => {
-    const p = a.pending[clientId];
-    return p === undefined ? a : { ...a, pending: { ...a.pending, [clientId]: { ...p, status: 'sending', error: null } } };
+    const p = own(a.pending, clientId);
+    return p === undefined ? a : { ...a, pending: put(a.pending, clientId, { ...p, status: 'sending', error: null }) };
   });
 
 export const sendDropped = (s: ClientState, id: string, clientId: string): ClientState =>
   withAgent(s, id, a => {
-    if (a.pending[clientId] === undefined) {
-      return a;
-    }
-    const pending = { ...a.pending };
-    delete pending[clientId];
-    return { ...a, pending };
+    return own(a.pending, clientId) === undefined ? a : { ...a, pending: without(a.pending, clientId) };
   });
 
 // --- selectors
