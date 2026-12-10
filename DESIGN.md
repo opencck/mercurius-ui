@@ -75,7 +75,9 @@ colors:
 ```
 
 Two themes from one palette. **Dark is the default** (the brand images are night scenes); **light** is offered by the
-theme switch and follows the system preference when the visitor chose it.
+theme switch and follows the system preference when the visitor chose it. In the clients the choice is a setting
+remembered on the device and put on the root element as the class `dark` and `data-theme` (no inline style, so a
+strict CSP holds); `color-scheme` follows it.
 
 - **primary (Glow, mercury-400 `#2FD0EF`)** — the brand cyan. In dark it is used as is (`dark.accent`). On a light
   ground it is too pale for text (2.5:1), so light uses mercury-700 `#127190` (`light.accent`, 5.5:1 on white) for
@@ -395,6 +397,55 @@ components:
   is `rounded.sm`.
 - **Divider** — 1px `outline-subtle` lines between header, sections and the fact strip.
 - **Code panel** — every command block; copy button top right; optional tabs for Server / Modules.
+
+## Console
+
+```yaml
+console:
+  typography: "{typography.code-md}"
+  fontFamily: "JetBrains Mono, ui-monospace, Cascadia Mono, Menlo, Consolas, monospace"
+  dark:
+    surface: "{colors.dark.surface}"
+    prompt: "#2FD0EF"
+    tool: "#A5F0FC"
+    success: "#6EE7A0"
+    error: "#F87171"
+    dim: "#8796A8"
+    syntax-keyword: "#67E4F9"
+    syntax-string: "#9FE0B0"
+    syntax-number: "#C4B5FD"
+    syntax-comment: "#8796A8"
+    syntax-title: "#E8F1F7"
+  light:
+    surface: "{colors.light.surface}"
+    prompt: "#127190"
+    tool: "#185C75"
+    success: "#2E7D4F"
+    error: "#B42318"
+    dim: "#55667B"
+    syntax-keyword: "#127190"
+    syntax-string: "#2E7D4F"
+    syntax-number: "#6D28D9"
+    syntax-comment: "#55667B"
+    syntax-title: "#0B1422"
+```
+
+The console view of the client app: the chats of a project as terminal-like panels in the manner of Claude Code,
+Codex and the Hermes terminal interface — a prompt, the answer as it streams, tool lines `● name(target)` → result, a
+status line. Everything in it is monospace (`code-md`); the font is the system's (JetBrains Mono when installed),
+nothing is loaded.
+
+- **prompt** — the `❯` before the input and before each request of the person: the glow, as the primary action.
+- **tool** — the `●` marker and the name of a tool line; the target and the result note are `dim`.
+- **success / error** — the ✓ and ✗ of a finished tool, and error lines. Not gold: gold stays for the owner's
+  decisions, and an approval line in the console uses the approval tokens.
+- **dim** — metadata: timing, folded output, the status line's quiet parts.
+- **syntax-*** — code highlighting in both views (chat bubbles and console): keywords in the glow, strings in the
+  success hue, numbers in violet, comments dim, titles bright. They never use gold.
+- Every pair passes WCAG AA on `surface` and `surface-muted` in its theme (lowest: light success, 4.5:1).
+- `theme.css` implements them as `--m-console-*` and `--m-syntax-*` and the classes `.m-console`,
+  `.m-console-prompt`, `.m-console-tool`, `.m-console-ok`, `.m-console-error`, `.m-console-dim`. The site has no
+  console: these tokens live only in the clients.
 
 ## Do's and Don'ts
 

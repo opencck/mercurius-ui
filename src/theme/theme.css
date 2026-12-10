@@ -34,7 +34,7 @@
 
 @theme {
   --font-sans: 'Onest', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
-  --font-mono: ui-monospace, monospace;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
   --font-display: 'Unbounded', 'Onest', 'PingFang SC', 'Noto Sans SC', sans-serif;
 }
 
@@ -57,6 +57,18 @@
   --m-approval-surface: #fbf8eb;
   --m-bubble-in: #e3ecf4;
   --m-bubble-out: #cff8fe;
+  /* DESIGN.md Console — light */
+  --m-console-prompt: #127190;
+  --m-console-tool: #185c75;
+  --m-console-ok: #2e7d4f;
+  --m-console-error: #b42318;
+  --m-console-dim: #55667b;
+  --m-syntax-keyword: #127190;
+  --m-syntax-string: #2e7d4f;
+  --m-syntax-number: #6d28d9;
+  --m-syntax-comment: #55667b;
+  --m-syntax-title: #0b1422;
+  color-scheme: light;
 }
 
 /* DESIGN.md Colors — dark (the default): deep night blue, as on the banner */
@@ -76,11 +88,73 @@
   --m-approval-surface: #1f1d17;
   --m-bubble-in: #15233a;
   --m-bubble-out: #12607a;
+  /* DESIGN.md Console — dark */
+  --m-console-prompt: #2fd0ef;
+  --m-console-tool: #a5f0fc;
+  --m-console-ok: #6ee7a0;
+  --m-console-error: #f87171;
+  --m-console-dim: #8796a8;
+  --m-syntax-keyword: #67e4f9;
+  --m-syntax-string: #9fe0b0;
+  --m-syntax-number: #c4b5fd;
+  --m-syntax-comment: #8796a8;
+  --m-syntax-title: #e8f1f7;
+  color-scheme: dark;
 }
 
 body {
   min-width: 320px;
 }
+
+/* DESIGN.md Console: the console view — a terminal-like session (prompt, tool lines, results), monospace. */
+.m-console {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.6;
+  background: var(--ui-bg);
+  color: var(--ui-text);
+}
+.m-console-prompt { color: var(--m-console-prompt); }
+.m-console-tool { color: var(--m-console-tool); }
+.m-console-ok { color: var(--m-console-ok); }
+.m-console-error { color: var(--m-console-error); }
+.m-console-dim { color: var(--m-console-dim); }
+
+/* A rendered answer (MessageText): prose of the chat bubble; inside .m-console it stays monospace. */
+.m-md { overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+.m-md > * + * { margin-top: 0.6em; }
+.m-md p + p, .m-md li > * + * { margin-top: 0.4em; }
+.m-md h1, .m-md h2, .m-md h3, .m-md h4, .m-md h5, .m-md h6 { font-weight: 600; color: var(--ui-text-highlighted); line-height: 1.25; }
+.m-md h1 { font-size: 1.35em; }
+.m-md h2 { font-size: 1.2em; }
+.m-md h3 { font-size: 1.08em; }
+.m-md ul { list-style: disc; padding-inline-start: 1.4em; }
+.m-md ol { list-style: decimal; padding-inline-start: 1.6em; }
+.m-md blockquote { border-inline-start: 3px solid var(--ui-border-accented); padding-inline-start: 0.8em; color: var(--ui-text-muted); }
+.m-md hr { border: 0; border-top: 1px solid var(--ui-border); }
+.m-md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
+.m-md th, .m-md td { border: 1px solid var(--ui-border); padding: 0.25em 0.6em; }
+.m-md th { font-weight: 600; background: var(--ui-bg-muted); }
+.m-md .m-md-left { text-align: left; }
+.m-md .m-md-center { text-align: center; }
+.m-md .m-md-right { text-align: right; }
+.m-md .m-md-plain { white-space: pre-wrap; }
+.m-md-link { color: var(--ui-primary); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.m-md-link:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; border-radius: 2px; }
+.m-md-image { max-width: 100%; max-height: 24rem; border-radius: 10px; }
+.m-md-image-off { color: var(--ui-text-muted); }
+.m-md-code-inline { font-family: var(--font-mono); font-size: 0.92em; padding: 0.1em 0.35em; border-radius: 6px; background: var(--ui-bg-muted); }
+/* DESIGN.md code-panel */
+.m-md-code { font-family: var(--font-mono); font-size: 13.5px; line-height: 1.6; padding: 12px 16px; border-radius: 14px; overflow-x: auto; background: var(--ui-bg-muted); color: var(--ui-text); white-space: pre; }
+.m-console .m-md { font-family: var(--font-mono); font-size: inherit; }
+
+/* Code highlighting (MessageText): highlight.js scopes as classes, colours from the Console syntax tokens. */
+.hljs-keyword, .hljs-built_in, .hljs-selector-tag, .hljs-tag, .hljs-name, .hljs-meta { color: var(--m-syntax-keyword); }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attr, .hljs-symbol { color: var(--m-syntax-string); }
+.hljs-number, .hljs-literal, .hljs-type, .hljs-variable, .hljs-template-variable { color: var(--m-syntax-number); }
+.hljs-comment, .hljs-quote { color: var(--m-syntax-comment); font-style: italic; }
+.hljs-title, .hljs-section, .hljs-function { color: var(--m-syntax-title); font-weight: 600; }
+.hljs-deletion { color: var(--m-console-error); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

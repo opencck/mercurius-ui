@@ -4,9 +4,12 @@ import ui from '@nuxt/ui/vue-plugin';
 import UApp from '@nuxt/ui/components/App.vue';
 import { addCollection } from '@iconify/vue';
 import { icons } from '@iconify-json/lucide';
+import { createSettings, memoryStorage, provideSettings, SETTINGS_KEYS } from '../src/settings/index.js';
 import './preview.css';
 
-// Every story runs inside UApp with the Mercurius theme; the toolbar switches dark (the default) and light.
+// Every story runs inside UApp with the Mercurius theme. The toolbar picks the theme (dark by default) and the
+// language (English by default); each story gets a settings store of its own in memory, starting from them, so the
+// settings menu inside a story works and nothing is left in the browser's storage.
 setup((app) => {
   app.use(ui);
 });
@@ -18,12 +21,24 @@ const preview: Preview = {
       description: 'Theme',
       toolbar: { title: 'Theme', items: ['dark', 'light'], dynamicTitle: true },
     },
+    lang: {
+      description: 'Language',
+      toolbar: { title: 'Language', items: ['en', 'ru', 'zh'], dynamicTitle: true },
+    },
   },
-  initialGlobals: { theme: 'dark' },
+  initialGlobals: { theme: 'dark', lang: 'en' },
   decorators: [
     (story, context) => {
-      document.documentElement.classList.toggle('dark', context.globals.theme !== 'light');
-      return { components: { UApp, story }, template: '<UApp><story /></UApp>' };
+      const globals = context.globals as { theme?: string; lang?: string };
+      const theme = globals.theme === 'light' ? 'light' : 'dark';
+      const lang = globals.lang === 'ru' || globals.lang === 'zh' ? globals.lang : 'en';
+      return {
+        components: { UApp, story },
+        setup() {
+          provideSettings(createSettings(memoryStorage({ [SETTINGS_KEYS.theme]: theme, [SETTINGS_KEYS.lang]: lang })));
+        },
+        template: '<UApp><story /></UApp>',
+      };
     },
   ],
   parameters: { layout: 'fullscreen' },
