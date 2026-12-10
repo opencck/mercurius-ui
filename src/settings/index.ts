@@ -1,0 +1,144 @@
+// Language, theme and view of the client app, remembered on the device: so they apply before sign-in (the sign-in
+// screen is already in the chosen language and theme) and survive signing out. The storage is the carrier's choice;
+// by default localStorage, and memory where there is none (a sandboxed frame, a test).
+// spec: brief/client-app.md#язык-тема-и-вид
+import { inject, provide, reactive, readonly } from 'vue';
+import type { DeepReadonly, InjectionKey } from 'vue';
+import { LANGS, useLang } from '../i18n.js';
+import type { Lang } from '../i18n.js';
+
+export type Theme = 'dark' | 'light';
+/** The two views of the same chats: chat view and console view. */
+export type ViewKind = 'chat' | 'console';
+
+export interface Settings {
+  lang: Lang;
+  theme: Theme;
+  /** the view the app opens in */
+  view: ViewKind;
+}
+
+/** Where settings live; a device store of the carrier fits as is. */
+export interface SettingsStorage {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+}
+
+export const THEMES: readonly Theme[] = ['dark', 'light'];
+export const VIEW_KINDS: readonly ViewKind[] = ['chat', 'console'];
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', view: 'chat' });
+export const SETTINGS_KEYS: Readonly<Record<keyof Settings, string>> = Object.freeze({
+  lang: 'mercurius.lang',
+  theme: 'mercurius.theme',
+  view: 'mercurius.view',
+});
+
+const ALLOWED: { [K in keyof Settings]: readonly Settings[K][] } = { lang: LANGS, theme: THEMES, view: VIEW_KINDS };
+
+/** Settings in memory only; `initial` — values by storage key. */
+export function memoryStorage(initial: Record<string, string> = {}): SettingsStorage {
+  const map = new Map(Object.entries(initial));
+  return { get: key => map.get(key) ?? null, set: (key, value) => void map.set(key, value) };
+}
+
+/** localStorage when it is there and works; memory otherwise (access to it may throw, e.g. in a sandboxed frame). */
+export function defaultStorage(): SettingsStorage {
+  try {
+    const ls = globalThis.localStorage;
+    const probe = 'mercurius.probe';
+    ls.setItem(probe, '1');
+    ls.removeItem(probe);
+    return {
+      get: key => {
+        try {
+          return ls.getItem(key);
+        } catch {
+          return null;
+        }
+      },
+      set: (key, value) => {
+        try {
+          ls.setItem(key, value);
+        } catch {
+          // full or forbidden: the choice lasts until the page closes
+        }
+      },
+    };
+  } catch {
+    return memoryStorage();
+  }
+}
+
+function pick<K extends keyof Settings>(key: K, raw: string | null): Settings[K] {
+  const allowed = ALLOWED[key] as readonly string[];
+  return (raw !== null && allowed.includes(raw) ? raw : DEFAULT_SETTINGS[key]) as Settings[K];
+}
+
+/** The stored settings; an unknown or missing value gives the default. */
+export function loadSettings(storage: SettingsStorage): Settings {
+  return {
+    lang: pick('lang', storage.get(SETTINGS_KEYS.lang)),
+    theme: pick('theme', storage.get(SETTINGS_KEYS.theme)),
+    view: pick('view', storage.get(SETTINGS_KEYS.view)),
+  };
+}
+
+/**
+ * Puts the theme on the root element: the class `dark` (what Nuxt UI and theme.css follow) and `data-theme`. No
+ * inline style, so a strict CSP without 'unsafe-inline' allows it.
+ */
+export function applyTheme(theme: Theme, root: HTMLElement | null = typeof document === 'undefined' ? null : document.documentElement): void {
+  if (root === null) {
+    return;
+  }
+  root.classList.toggle('dark', theme === 'dark');
+  root.dataset.theme = theme;
+}
+
+export interface SettingsStore {
+  /** the current values; change them through set */
+  readonly state: DeepReadonly<Settings>;
+  /** changes, remembers and applies one setting; an unknown value is ignored */
+  set<K extends keyof Settings>(key: K, value: Settings[K]): void;
+}
+
+/** Reads the stored settings, applies language and theme at once and gives a store that remembers changes. */
+export function createSettings(storage: SettingsStorage = defaultStorage()): SettingsStore {
+  const state = reactive(loadSettings(storage));
+  useLang(state.lang);
+  applyTheme(state.theme);
+  return {
+    state: readonly(state),
+    set(key, value) {
+      if (!(ALLOWED[key] as readonly string[]).includes(value)) {
+        return;
+      }
+      state[key] = value;
+      storage.set(SETTINGS_KEYS[key], value);
+      if (key === 'lang') {
+        useLang(value as Lang);
+      } else if (key === 'theme') {
+        applyTheme(value as Theme);
+      }
+    },
+  };
+}
+
+export const SETTINGS: InjectionKey<SettingsStore> = Symbol('mercurius.settings');
+
+/** Gives the store to the shell and the settings menu below; call it in the setup of the root component. */
+export function provideSettings(store: SettingsStore): void {
+  provide(SETTINGS, store);
+}
+
+let fallback: SettingsStore | null = null;
+
+/** The store given by provideSettings; without one, a single store over the default storage. */
+export function useSettings(): SettingsStore {
+  const given = inject(SETTINGS, null);
+  if (given !== null) {
+    return given;
+  }
+  fallback ??= createSettings();
+  return fallback;
+}

@@ -1,4 +1,8 @@
-// The words of the Mercurius clients in the three languages of the project; the language follows the system.
+// The words of the Mercurius clients in the three languages of the project. The language is English until the
+// application applies the stored choice: never the language of the browser or the system.
+// spec: brief/client-app.md#язык-тема-и-вид
+import { ref } from 'vue';
+
 const en = {
   signInTitle: 'Connect to your agent',
   signInHint: 'Paste the code printed by bin/desktop-code.php on the server — the address comes with it. Or enter the address and a key from /apikey new.',
@@ -31,6 +35,19 @@ const en = {
   'access.full': 'all rights',
   'access.write': 'can write',
   'access.read': 'can read',
+  settings: 'Settings',
+  'settings.lang': 'Language',
+  'settings.theme': 'Theme',
+  'settings.view': 'View at start',
+  'theme.dark': 'Dark',
+  'theme.light': 'Light',
+  'view.chat': 'Chat',
+  'view.console': 'Console',
+  'view.switch': 'View',
+  'lang.en': 'English',
+  'lang.ru': 'Русский',
+  'lang.zh': '中文',
+  image: 'image',
 };
 
 type Words = typeof en;
@@ -67,6 +84,19 @@ const ru: Words = {
   'access.full': 'все права',
   'access.write': 'запись',
   'access.read': 'чтение',
+  settings: 'Настройки',
+  'settings.lang': 'Язык',
+  'settings.theme': 'Тема',
+  'settings.view': 'Вид при запуске',
+  'theme.dark': 'Тёмная',
+  'theme.light': 'Светлая',
+  'view.chat': 'Чат',
+  'view.console': 'Консоль',
+  'view.switch': 'Вид',
+  'lang.en': 'English',
+  'lang.ru': 'Русский',
+  'lang.zh': '中文',
+  image: 'картинка',
 };
 
 const cn: Words = {
@@ -101,22 +131,37 @@ const cn: Words = {
   'access.full': '全部权限',
   'access.write': '可写',
   'access.read': '只读',
+  settings: '设置',
+  'settings.lang': '语言',
+  'settings.theme': '主题',
+  'settings.view': '启动时的视图',
+  'theme.dark': '深色',
+  'theme.light': '浅色',
+  'view.chat': '聊天',
+  'view.console': '控制台',
+  'view.switch': '视图',
+  'lang.en': 'English',
+  'lang.ru': 'Русский',
+  'lang.zh': '中文',
+  image: '图片',
 };
 
 export type Lang = 'en' | 'ru' | 'zh';
 
 const all: Record<Lang, Record<string, string>> = { en: { ...en }, ru: { ...ru }, zh: { ...cn } };
 
-/** The language of the system: Russian, Chinese, else English. */
-export function systemLang(): Lang {
-  const lang = (typeof navigator === 'undefined' ? 'en' : navigator.language).toLowerCase();
-  return lang.startsWith('ru') ? 'ru' : lang.startsWith('zh') ? 'zh' : 'en';
-}
+export const LANGS: readonly Lang[] = ['en', 'ru', 'zh'];
 
-let current: Lang = systemLang();
+// reactive, so every t() in a template follows a switch of the language at once
+const current = ref<Lang>('en');
 
 export function useLang(lang: Lang): void {
-  current = lang;
+  current.value = lang;
+}
+
+/** The language words are shown in now. */
+export function currentLang(): Lang {
+  return current.value;
 }
 
 /** Words of an application on top of the shared ones: the desktop client and the web app add their own. */
@@ -130,5 +175,5 @@ export type WordKey = keyof Words;
 
 /** A word in the current language; the key itself when there is none, so a missing word shows and is noticed. */
 export function t(key: string): string {
-  return all[current][key] ?? all.en[key] ?? key;
+  return all[current.value][key] ?? all.en[key] ?? key;
 }

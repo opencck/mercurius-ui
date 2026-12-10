@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { applyTheme, createSettings, defaultStorage, loadSettings, memoryStorage, SETTINGS_KEYS } from '../src/settings/index.js';
+import { currentLang, t, useLang } from '../src/i18n.js';
+
+afterEach(() => {
+  useLang('en');
+  document.documentElement.className = '';
+  document.documentElement.removeAttribute('data-theme');
+});
+
+describe('settings', () => {
+  it('defaults to English, the dark theme and the chat view — not the language of the browser', () => {
+    expect(loadSettings(memoryStorage())).toEqual({ lang: 'en', theme: 'dark', view: 'chat' });
+  });
+
+  it('ignores stored values it does not know', () => {
+    const storage = memoryStorage({ [SETTINGS_KEYS.lang]: 'de', [SETTINGS_KEYS.theme]: '<x>', [SETTINGS_KEYS.view]: 'console' });
+
+    expect(loadSettings(storage)).toEqual({ lang: 'en', theme: 'dark', view: 'console' });
+  });
+
+  it('remembers a choice and applies the stored ones at start, before sign-in', () => {
+    const storage = memoryStorage();
+    const first = createSettings(storage);
+    first.set('lang', 'ru');
+    first.set('theme', 'light');
+    first.set('view', 'console');
+
+    // a reload: a new store over the same storage
+    useLang('en');
+    applyTheme('dark');
+    const second = createSettings(storage);
+
+    expect(second.state).toEqual({ lang: 'ru', theme: 'light', view: 'console' });
+    expect(currentLang()).toBe('ru');
+    expect(t('signOut')).toBe('Выйти');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('switches the theme by a class and an attribute of the root, never an inline style', () => {
+    applyTheme('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.getAttribute('style')).toBeNull();
+
+    applyTheme('light');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('works where localStorage throws or is missing', () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => { throw new Error('SecurityError'); } });
+    try {
+      const storage = defaultStorage();
+      storage.set('a', 'b');
+      expect(storage.get('a')).toBe('b');
+    } finally {
+      if (original !== undefined) {
+        Object.defineProperty(globalThis, 'localStorage', original);
+      }
+    }
+  });
+
+  it('keeps settings in localStorage by default', () => {
+    localStorage.removeItem(SETTINGS_KEYS.theme);
+    createSettings().set('theme', 'light');
+
+    expect(localStorage.getItem(SETTINGS_KEYS.theme)).toBe('light');
+    localStorage.removeItem(SETTINGS_KEYS.theme);
+  });
+});
