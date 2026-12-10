@@ -22,4 +22,7 @@ export { default as ChatList } from './components/ChatList.vue';
 export { default as ChatView } from './components/ChatView.vue';
 export { default as MessageText } from './components/MessageText.js';
 export { default as ProjectList } from './components/ProjectList.vue';
+export { default as SettingsMenu } from './components/SettingsMenu.vue';
+export { default as SettingsPanel } from './components/SettingsPanel.vue';
 export { default as SignIn } from './components/SignIn.vue';
+export { default as ViewSwitch } from './components/ViewSwitch.vue';

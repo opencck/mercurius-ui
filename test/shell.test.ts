@@ -1,0 +1,80 @@
+import { mount } from '@vue/test-utils';
+import ui from '@nuxt/ui/vue-plugin';
+import { afterEach, describe, expect, it } from 'vitest';
+import { nextTick } from 'vue';
+import AppShell from '../src/components/AppShell.vue';
+import SettingsPanel from '../src/components/SettingsPanel.vue';
+import { useLang } from '../src/i18n.js';
+import { createSettings, memoryStorage, SETTINGS_KEYS } from '../src/settings/index.js';
+
+const global = { plugins: [ui] };
+
+afterEach(() => {
+  useLang('en');
+  document.body.innerHTML = '';
+});
+
+describe('AppShell header', () => {
+  it('switches between the chat view and the console view', async () => {
+    const store = createSettings(memoryStorage());
+    const view = mount(AppShell, { props: { server: 'https://agent.example', state: 'online', store }, global });
+
+    expect(view.get('[data-view="chat"]').attributes('aria-pressed')).toBe('true');
+    await view.get('[data-view="console"]').trigger('click');
+
+    expect(view.emitted('update:mode')).toEqual([['console']]);
+    expect(view.get('[data-view="console"]').attributes('aria-pressed')).toBe('true');
+  });
+
+  it('starts from the view at start of the settings', () => {
+    const store = createSettings(memoryStorage({ [SETTINGS_KEYS.view]: 'console' }));
+    const view = mount(AppShell, { props: { store }, global });
+
+    expect(view.get('[data-view="console"]').attributes('aria-pressed')).toBe('true');
+  });
+
+  it('opens the settings and switches the language of the whole shell', async () => {
+    const storage = memoryStorage();
+    const store = createSettings(storage);
+    const view = mount(AppShell, { props: { state: 'online', store }, global, attachTo: document.body });
+
+    await view.get('[data-settings-button]').trigger('click');
+    await nextTick();
+    const ru = document.body.querySelector<HTMLElement>('[data-setting="lang"][data-value="ru"]');
+    expect(ru).not.toBeNull();
+    ru?.click();
+    await nextTick();
+
+    expect(storage.get(SETTINGS_KEYS.lang)).toBe('ru');
+    const signOut = view.findAll('nav button').at(-1);
+    expect(signOut?.attributes('aria-label')).toBe('Выйти');
+    view.unmount();
+  });
+
+  it('keeps only the header with the settings on the sign-in screen', () => {
+    const store = createSettings(memoryStorage());
+    const view = mount(AppShell, { props: { signedIn: false, store }, slots: { default: '<p data-sign-in>form</p>' }, global });
+
+    expect(view.find('nav').exists()).toBe(false);
+    expect(view.find('[data-view]').exists()).toBe(false);
+    expect(view.find('[data-settings-button]').exists()).toBe(true);
+    expect(view.find('[data-sign-in]').exists()).toBe(true);
+  });
+});
+
+describe('SettingsPanel', () => {
+  it('marks the chosen values and remembers a new theme and view at start', async () => {
+    const storage = memoryStorage();
+    const store = createSettings(storage);
+    const view = mount(SettingsPanel, { props: { store }, global });
+
+    expect(view.get('[data-setting="theme"][data-value="dark"]').attributes('aria-pressed')).toBe('true');
+    await view.get('[data-setting="theme"][data-value="light"]').trigger('click');
+    await view.get('[data-setting="view"][data-value="console"]').trigger('click');
+
+    expect(storage.get(SETTINGS_KEYS.theme)).toBe('light');
+    expect(storage.get(SETTINGS_KEYS.view)).toBe('console');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(view.get('[data-setting="theme"][data-value="light"]').attributes('aria-pressed')).toBe('true');
+  });
+});
