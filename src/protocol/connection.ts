@@ -1,0 +1,144 @@
+// The connection to the agent: one link at a time, dialled again after a break with a pause that doubles from 1 s to
+// a minute. A refusal of the device (401, 403) stops it for good. The texts of the link go to the listener as they are:
+// what they mean is the caller's (AppClient reads them as JSON-RPC).
+// spec: brief/client-app.md#протокол-клиентского-приложения (main repository)
+// ref: services/web/src/connection.ts@b98385e (Connection) — moved here from the web app and the desktop client, which held
+//      the same copy; the frames of the WebSocket API are no longer parsed here
+
+export type State = 'idle' | 'connecting' | 'online' | 'offline' | 'refused';
+
+export interface LinkEvents {
+  open(): void;
+  message(text: string): void;
+  /** The link is gone; refused — 401 (the device is revoked) or 403 (refused for good, the device is kept). */
+  closed(refused?: number): void;
+}
+
+export interface Link {
+  /** false — the text did not leave (too big, not ready) */
+  send(text: string): boolean;
+  close(): void;
+}
+
+/** Dials the agent; `key` is the credential of the dial (an `mk_` key; '' for a device). */
+export type Dial = (url: string, key: string, events: LinkEvents) => Link;
+
+export interface ConnectionListener {
+  state(state: State, detail?: string): void;
+  text(text: string): void;
+}
+
+export interface Clock {
+  /** Calls fn after ms; the result cancels it. */
+  later(ms: number, fn: () => void): () => void;
+}
+
+export const systemClock: Clock = {
+  later(ms, fn) {
+    const timer = setTimeout(fn, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
+export const FIRST_PAUSE = 1_000;
+export const MAX_PAUSE = 60_000;
+
+export class Connection {
+  private link: Link | null = null;
+  private generation = 0;
+  private online = false;
+  private pause = FIRST_PAUSE;
+  private cancelRetry: (() => void) | null = null;
+  private target: { url: string; key: string; dial: Dial } | null = null;
+
+  constructor(private readonly dial: Dial, private readonly listener: ConnectionListener, private readonly clock: Clock = systemClock) {}
+
+  /** @param dial how to reach the agent for this account; the one given to the constructor by default */
+  start(url: string, key: string, dial: Dial = this.dial): void {
+    this.stop(false);
+    this.target = { url, key, dial };
+    this.pause = FIRST_PAUSE;
+    this.connect();
+  }
+
+  stop(report = true): void {
+    this.generation++;
+    this.target = null;
+    this.online = false;
+    this.cancelRetry?.();
+    this.cancelRetry = null;
+    const link = this.link;
+    this.link = null;
+    link?.close();
+    if (report) {
+      this.listener.state('idle');
+    }
+  }
+
+  get isOnline(): boolean {
+    return this.online;
+  }
+
+  /** Sends a text; false when there is no link to the agent right now. */
+  send(text: string): boolean {
+    if (!this.online || this.link === null) {
+      return false;
+    }
+    return this.link.send(text);
+  }
+
+  /** Drops the current link and dials again after the usual pause (a link that stopped answering). */
+  restart(): void {
+    const link = this.link;
+    if (link !== null && this.target !== null) {
+      this.closed(this.generation, undefined);
+      link.close();
+    }
+  }
+
+  private connect(): void {
+    const target = this.target;
+    if (target === null) {
+      return;
+    }
+    const generation = ++this.generation;
+    const current = () => generation === this.generation;
+    this.listener.state('connecting');
+    this.link = target.dial(target.url, target.key, {
+      open: () => {
+        if (current()) {
+          this.online = true;
+          this.pause = FIRST_PAUSE;
+          this.listener.state('online');
+        }
+      },
+      message: (text) => {
+        if (current()) {
+          this.listener.text(text);
+        }
+      },
+      closed: (refused) => this.closed(generation, refused),
+    });
+  }
+
+  private closed(generation: number, refused: number | undefined): void {
+    if (generation !== this.generation) {
+      return;
+    }
+    this.generation++;
+    this.link = null;
+    this.online = false;
+    if (refused === 401 || refused === 403) {
+      this.target = null;
+      this.listener.state('refused', String(refused));
+      return;
+    }
+    this.listener.state('offline');
+    const pause = this.pause;
+    this.pause = Math.min(this.pause * 2, MAX_PAUSE);
+    this.cancelRetry = this.clock.later(pause, () => {
+      this.cancelRetry = null;
+      this.connect();
+    });
+  }
+}
