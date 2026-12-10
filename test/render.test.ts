@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createScan, advanceScan, parseBlock, parseMarkdown, safeHref, safeImageUrl, highlightCode } from '../src/render/index.js';
+import { parseBlock, parseBlocks, parseMarkdown, safeHref, safeImageUrl, highlightCode } from '../src/render/index.js';
 import type { MdNode } from '../src/render/index.js';
 
 /** Every node of a tree, depth first. */
@@ -112,29 +112,61 @@ describe('highlightCode', () => {
   });
 });
 
-describe('streaming', () => {
-  it('settles finished blocks and keeps the tail open, fences included', () => {
-    const state = createScan();
-    advanceScan('first\n\n```\na\n\nb\n```\n\ntail', state);
+describe('blocks', () => {
+  const loose = '1. first\n\n2. second\n\n3. third\n';
+  const continued = '- item\n\n  continued inside the item\n- next\n';
 
-    expect(state.blocks).toEqual(['first\n\n', '```\na\n\nb\n```\n\n']);
-    expect('first\n\n```\na\n\nb\n```\n\ntail'.slice(state.settled)).toBe('tail');
+  it('keeps a loose list with blank lines between items one list', () => {
+    const blocks = parseBlocks(loose, false);
+    const lists = blocks.flatMap(b => walk(b.nodes)).filter(n => n.kind === 'element' && n.tag === 'ol');
+
+    expect(blocks).toHaveLength(1);
+    expect(lists).toHaveLength(1);
+    expect(lists[0]?.kind === 'element' && lists[0].children.length).toBe(3);
   });
 
-  it('parses a finished block once and gives the same tree back', () => {
-    const a = parseBlock('Some *block* here\n\n');
-    const b = parseBlock('Some *block* here\n\n');
+  it('keeps an indented continuation paragraph inside its list item', () => {
+    const blocks = parseBlocks(continued, false);
+    const items = blocks.flatMap(b => walk(b.nodes)).filter(n => n.kind === 'element' && n.tag === 'li');
 
-    expect(b).toBe(a);
+    expect(blocks).toHaveLength(1);
+    expect(items).toHaveLength(2);
+    expect(textOf(items[0]?.kind === 'element' ? items[0].children : [])).toContain('continued inside the item');
   });
 
-  it('is idempotent and resets when the text no longer extends what was scanned', () => {
-    const state = createScan();
-    advanceScan('a\n\nb', state);
-    advanceScan('a\n\nb', state);
-    expect(state.blocks).toEqual(['a\n\n']);
+  it('takes the top-level blocks of markdown-it, fences with blank lines included', () => {
+    const blocks = parseBlocks('# T\n\n```\na\n\nb\n```\n\ntail', true);
 
-    advanceScan('other\n\n', state);
-    expect(state.blocks).toEqual(['other\n\n']);
+    expect(blocks.map(b => b.finished)).toEqual([true, true, false]);
+    expect(blocks[1]?.src).toBe('```\na\n\nb\n```\n');
+  });
+
+  it('reuses the tree of a finished block and builds only the last one again while streaming', () => {
+    const a = parseBlocks('Some *block* here\n\n1. x\n\n2. y', true);
+    const b = parseBlocks('Some *block* here\n\n1. x\n\n2. y grows', true);
+
+    expect(b[0]?.nodes).toBe(a[0]?.nodes);
+    expect(b[1]?.nodes).not.toBe(a[1]?.nodes);
+    expect(b[1]?.finished).toBe(false);
+  });
+
+  it('caches every block of a finished message', () => {
+    const a = parseBlocks('one\n\ntwo', false);
+    const b = parseBlocks('one\n\ntwo', false);
+
+    expect(b[0]?.nodes).toBe(a[0]?.nodes);
+    expect(b[1]?.nodes).toBe(a[1]?.nodes);
+  });
+
+  it('parses a single block once by its source', () => {
+    expect(parseBlock('Some *x*\n')).toBe(parseBlock('Some *x*\n'));
+  });
+
+  it('gives a huge text as one plain block', () => {
+    const blocks = parseBlocks('a'.repeat(300_000), true);
+
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]?.nodes[0]).toMatchObject({ plain: true });
   });
 });
+

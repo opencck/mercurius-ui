@@ -3,12 +3,10 @@ import { provide } from 'vue';
 import { RENDER_CONTEXT } from './vnodes.js';
 import type { RenderContext } from './vnodes.js';
 
-export { MAX_MARKDOWN, parseBlock, parseMarkdown, safeHref, safeImageUrl } from './markdown.js';
-export type { MdNode, MdTag } from './markdown.js';
+export { MAX_MARKDOWN, parseBlock, parseBlocks, parseMarkdown, safeHref, safeImageUrl } from './markdown.js';
+export type { MdBlockPart, MdNode, MdTag } from './markdown.js';
 export { MAX_HIGHLIGHT, codeLanguage, highlightCode } from './highlight.js';
 export type { HlNode } from './highlight.js';
-export { advanceScan, createScan } from './stream.js';
-export type { ScanState } from './stream.js';
 export { RENDER_CONTEXT, renderNodes } from './vnodes.js';
 export type { RenderContext } from './vnodes.js';
 

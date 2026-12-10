@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import MessageText from '../src/components/MessageText.js';
 import { provideRender } from '../src/render/index.js';
-import { parseMarkdown } from '../src/render/markdown.js';
+import { renderNodes } from '../src/render/vnodes.js';
 
-// the real parser, counted: MessageText calls parseMarkdown only for an open tail
-vi.mock('../src/render/markdown.js', async (original) => {
-  const real = await original<typeof import('../src/render/markdown.js')>();
-  return { ...real, parseMarkdown: vi.fn(real.parseMarkdown) };
+// the real renderer, counted: each block component calls it once per render of its own
+vi.mock('../src/render/vnodes.js', async (original) => {
+  const real = await original<typeof import('../src/render/vnodes.js')>();
+  return { ...real, renderNodes: vi.fn(real.renderNodes) };
 });
 
 describe('MessageText', () => {
@@ -71,15 +71,16 @@ describe('MessageText', () => {
     expect(openLink).toHaveBeenCalledWith('https://example.org/x');
   });
 
-  it('parses only the tail while an answer streams', async () => {
-    const spy = vi.mocked(parseMarkdown);
-    const view = mount(MessageText, { props: { text: 'First block\n\nsecond', streaming: true } });
+  it('renders again only the last block while an answer streams', async () => {
+    const spy = vi.mocked(renderNodes);
+    const view = mount(MessageText, { props: { text: 'First block\n\n1. a\n\n2. b', streaming: true } });
     spy.mockClear();
 
-    await view.setProps({ text: 'First block\n\nsecond grows' });
+    await view.setProps({ text: 'First block\n\n1. a\n\n2. b grows' });
     await nextTick();
 
-    expect(spy.mock.calls.map(c => c[0])).toEqual(['second grows']);
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(view.findAll('ol')).toHaveLength(1);
     expect(view.text()).toContain('First block');
   });
 

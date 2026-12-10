@@ -15,8 +15,8 @@ callbacks to the components.
   (`localStorage` by default) and applied at start, before sign-in.
 - **Render:** `MessageText` and `provideRender` — Markdown of an answer drawn as components: no HTML from the answer,
   links only `http(s)` and opened through the application's `openLink` (which asks first), images only when the
-  application's `resolveImage` knows the file, code highlighted without `eval`; a streaming answer re-parses only its
-  tail.
+  application's `resolveImage` knows the file, code highlighted without `eval`; a streaming answer builds and draws
+  again only its last block.
 - **Components:** `AppShell` (header with the chat/console switch and the settings menu, also on the sign-in screen),
   `SettingsMenu`, `SettingsPanel`, `ViewSwitch`, `SignIn`, `ChatView`, `ChatList`, `ProjectList`. Text from the
   agent is never shown as markup.

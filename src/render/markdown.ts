@@ -161,16 +161,17 @@ const CACHE_SIZE = 1000;
 const MAX_CACHED = 64 * 1024;
 const cache = new Map<string, MdNode[]>();
 
-/** Parses a finished block once; the same source gives back the same tree. */
-export function parseBlock(src: string): MdNode[] {
+function cached(src: string): MdNode[] | undefined {
   const hit = cache.get(src);
   if (hit !== undefined) {
     // most recently used goes last; the first one is evicted
     cache.delete(src);
     cache.set(src, hit);
-    return hit;
   }
-  const nodes = parseMarkdown(src);
+  return hit;
+}
+
+function remember(src: string, nodes: MdNode[]): MdNode[] {
   if (src.length <= MAX_CACHED) {
     cache.set(src, nodes);
     if (cache.size > CACHE_SIZE) {
@@ -181,4 +182,72 @@ export function parseBlock(src: string): MdNode[] {
     }
   }
   return nodes;
+}
+
+/** Parses a finished block once; the same source gives back the same tree. */
+export function parseBlock(src: string): MdNode[] {
+  return cached(src) ?? remember(src, parseMarkdown(src));
+}
+
+/** A top-level block of a message: its source lines, its tree, and whether more text can still change it. */
+export interface MdBlockPart {
+  src: string;
+  nodes: MdNode[];
+  finished: boolean;
+}
+
+/**
+ * Splits a message into the top-level blocks markdown-it itself sees (by the line ranges of the level-0 tokens), so a
+ * loose list or a list item with an indented continuation stays one block. While the answer streams the last block
+ * may still change: it is built anew; every other block is finished and its tree comes from the cache by its source,
+ * the same array each time, so its block component is not rendered again. The whole text is parsed on each call —
+ * linear and cheap next to rendering; what is saved is building trees and rendering finished blocks.
+ * spec: brief/client-app.md#вид-чат-и-вид-консоль — законченные блоки Markdown не разбираются заново
+ * ref: references/hermes-agent/ui-tui/src/components/streamingMarkdown.tsx@e96221fa:L1-L35 — finished top-level
+ * blocks frozen and only the tail redone; Hermes decides "finished" with its own blank-line scanner, which splits
+ * loose lists, we take markdown-it's block tokens instead.
+ */
+export function parseBlocks(src: string, streaming: boolean): MdBlockPart[] {
+  if (src.length > MAX_MARKDOWN) {
+    return [{ src, nodes: parseMarkdown(src), finished: !streaming }];
+  }
+  const tokens = md.parse(src, {});
+  // start offset of every line, to cut a block's source by its map
+  const starts = [0];
+  for (let i = src.indexOf('\n'); i !== -1; i = src.indexOf('\n', i + 1)) {
+    starts.push(i + 1);
+  }
+  const at = (line: number): number => starts[line] ?? src.length;
+
+  const groups: { from: number; to: number; begin: number; end: number }[] = [];
+  for (let i = 0; i < tokens.length;) {
+    const first = tokens[i];
+    let j = i;
+    if (first?.nesting === 1) {
+      // to the matching closing token of the same level
+      let depth = 0;
+      for (; j < tokens.length; j++) {
+        depth += tokens[j]?.nesting ?? 0;
+        if (depth === 0) {
+          break;
+        }
+      }
+    }
+    const map = first?.map ?? null;
+    groups.push({ from: i, to: Math.min(j, tokens.length - 1), begin: map?.[0] ?? 0, end: map?.[1] ?? starts.length });
+    i = j + 1;
+  }
+
+  return groups.map((g, k) => {
+    const part = src.slice(at(g.begin), at(g.end));
+    const finished = !streaming || k < groups.length - 1;
+    if (finished) {
+      const hit = cached(part);
+      if (hit !== undefined) {
+        return { src: part, nodes: hit, finished };
+      }
+    }
+    const nodes = build(tokens.slice(g.from, g.to + 1));
+    return { src: part, nodes: finished ? remember(part, nodes) : nodes, finished };
+  });
 }

@@ -13,10 +13,10 @@ export {
 } from './settings/index.js';
 export type { Settings, SettingsStorage, SettingsStore, Theme, ViewKind } from './settings/index.js';
 export {
-  advanceScan, codeLanguage, createScan, highlightCode, MAX_HIGHLIGHT, MAX_MARKDOWN, parseBlock, parseMarkdown,
-  provideRender, RENDER_CONTEXT, renderNodes, safeHref, safeImageUrl,
+  codeLanguage, highlightCode, MAX_HIGHLIGHT, MAX_MARKDOWN, parseBlock, parseBlocks, parseMarkdown, provideRender,
+  RENDER_CONTEXT, renderNodes, safeHref, safeImageUrl,
 } from './render/index.js';
-export type { HlNode, MdNode, MdTag, RenderContext, ScanState } from './render/index.js';
+export type { HlNode, MdBlockPart, MdNode, MdTag, RenderContext } from './render/index.js';
 export { default as AppShell } from './components/AppShell.vue';
 export { default as ChatList } from './components/ChatList.vue';
 export { default as ChatView } from './components/ChatView.vue';
