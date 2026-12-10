@@ -5,6 +5,7 @@ import AppShell from '../src/components/AppShell.vue';
 import ChatView from '../src/components/ChatView.vue';
 import SignIn from '../src/components/SignIn.vue';
 import type { Line } from '../src/chat.js';
+import { addWords, LANGS, t, useLang } from '../src/i18n.js';
 
 const plugins = { global: { plugins: [ui] } };
 
@@ -46,6 +47,25 @@ describe('SignIn', () => {
     await new Promise(r => setTimeout(r, 0));
 
     expect(view.find('[role="alert"]').exists()).toBe(true);
+  });
+
+  it('takes the placeholder of the code from the words, so a carrier can change it', () => {
+    addWords({ en: { signInPlaceholder: 'carrier placeholder' } });
+    const view = mount(SignIn, { props: { signIn: () => Promise.resolve(null) }, ...plugins });
+
+    expect(view.find('input[type="password"]').attributes('placeholder')).toBe('carrier placeholder');
+    addWords({ en: { signInPlaceholder: 'mdc1.… or code' } });
+  });
+
+  it('offers no sign-in by mk_ keys in any language', () => {
+    for (const lang of LANGS) {
+      useLang(lang);
+      for (const key of ['signInHint', 'signInPlaceholder', 'key', 'error.key', 'error.unsafe']) {
+        expect(t(key), lang + ' ' + key).not.toMatch(/mk_|apikey/);
+        expect(t(key), lang + ' ' + key).not.toBe(key);
+      }
+    }
+    useLang('en');
   });
 });
 

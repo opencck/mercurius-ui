@@ -6,8 +6,9 @@ import UFormField from '@nuxt/ui/components/FormField.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import { t } from '../i18n.js';
 
-// The sign-in form: an address and a code or key. What the secret is and where it goes is the application's
-// business — it gets them through `signIn` and answers with an error key or null.
+// The sign-in form: an address and a sign-in code (an mdc1. line or a code from the chat). What the code is and
+// where it goes is the application's business — it gets them through `signIn` and answers with an error key or null.
+// The placeholder is the word signInPlaceholder, so a carrier changes it with addWords.
 const props = withDefaults(defineProps<{
   server?: string;
   /** a message to show above the form, e.g. why the previous session ended */
@@ -52,7 +53,7 @@ async function submit(): Promise<void> {
           <UInput v-model="address" placeholder="https://agent.example" autocomplete="url" class="w-full" />
         </UFormField>
         <UFormField :label="t('key')">
-          <UInput v-model="secret" type="password" placeholder="mdc1.… / mk_…" autocomplete="off" class="w-full" />
+          <UInput v-model="secret" type="password" :placeholder="t('signInPlaceholder')" autocomplete="off" class="w-full" />
         </UFormField>
         <p v-if="error !== ''" class="text-sm text-error" role="alert">{{ error }}</p>
         <UButton type="submit" :loading="busy" block>{{ t('connect') }}</UButton>
