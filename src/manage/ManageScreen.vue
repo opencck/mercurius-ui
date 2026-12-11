@@ -100,6 +100,7 @@ const messages = computed(() => (personal.value === null ? [] : own(agent.value.
 /** the messages of the own chat before the command was sent; the first answer after it is the agent's answer */
 const before = shallowRef<Set<string> | null>(null);
 const notSent = ref(false);
+const pane = ref<HTMLElement | null>(null);
 const answer = computed(() => {
   const seen = before.value;
   return seen === null ? null : messages.value.find(m => m.author !== 'person' && !seen.has(m.id)) ?? null;
@@ -113,6 +114,8 @@ async function run(command: string): Promise<void> {
   }
   notSent.value = false;
   before.value = new Set(messages.value.map(m => m.id));
+  // the answer shows at the top of the section
+  pane.value?.scrollTo({ top: 0 });
   const sent = await props.session.send(chat, command);
   if (!sent) {
     before.value = null;
@@ -145,18 +148,15 @@ watch(answer, (a) => {
       </div>
     </nav>
 
-    <main class="min-h-0 min-w-0 flex-1 overflow-y-auto p-4">
+    <main ref="pane" class="min-h-0 min-w-0 flex-1 overflow-y-auto p-4">
       <p v-if="!offered" class="text-sm text-muted" data-manage-old>{{ t('manage.old') }}</p>
       <template v-else-if="place !== null">
         <div class="mb-3 flex items-center gap-2">
           <h2 class="min-w-0 flex-1 truncate text-base font-semibold text-highlighted">{{ view?.title || place.label }}</h2>
           <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-refresh-cw" :aria-label="t('manage.reload')" :loading="loading" @click="load" />
         </div>
-        <p v-if="error !== ''" class="rounded bg-error/10 px-3 py-2 text-sm text-error" role="alert" data-manage-error>{{ error }}</p>
-        <p v-else-if="view === null" class="text-sm text-muted">{{ t('manage.loading') }}</p>
-        <ManageSection v-else :view="view" :disabled="agent.connection !== 'online' || waiting" @run="run" />
-
-        <div v-if="waiting || answer !== null || notSent" class="mt-4 rounded border border-default p-3" aria-live="polite" data-manage-answer>
+        <!-- the answer above the section: a long list must not hide it -->
+        <div v-if="waiting || answer !== null || notSent" class="mb-4 max-h-64 overflow-y-auto rounded border border-default p-3" aria-live="polite" data-manage-answer>
           <p class="mb-1 text-xs text-muted">{{ t('manage.answer') }}</p>
           <p v-if="notSent" class="text-sm text-error">{{ t('manage.notSent') }}</p>
           <p v-else-if="waiting" class="text-sm text-muted">{{ t('manage.waiting') }}</p>
@@ -169,6 +169,9 @@ watch(answer, (a) => {
             </div>
           </template>
         </div>
+        <p v-if="error !== ''" class="rounded bg-error/10 px-3 py-2 text-sm text-error" role="alert" data-manage-error>{{ error }}</p>
+        <p v-else-if="view === null" class="text-sm text-muted">{{ t('manage.loading') }}</p>
+        <ManageSection v-else :view="view" :disabled="agent.connection !== 'online' || waiting" @run="run" />
       </template>
       <p v-else class="text-sm text-muted">{{ t('manage.empty') }}</p>
     </main>
