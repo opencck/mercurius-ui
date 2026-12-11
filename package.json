@@ -10,6 +10,7 @@
     "./protocol": "./src/protocol/index.ts",
     "./state": "./src/state/index.ts",
     "./carrier": "./src/carrier.ts",
+    "./app": "./src/app/index.ts",
     "./theme.css": "./src/theme/theme.css"
   },
   "files": [

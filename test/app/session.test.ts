@@ -1,0 +1,282 @@
+import { describe, expect, it } from 'vitest';
+import type { Dial, LinkEvents } from '../../src/protocol/index.js';
+import { liveStream, pendingOf } from '../../src/state/index.js';
+import { createSession, personalChat } from '../../src/app/session.js';
+
+type Call = { id: number; method: string; params?: Record<string, unknown> };
+type Handler = (params: Record<string, unknown>) => unknown;
+
+const HELLO = {
+  protocol: 1, epoch: 'e1', member: { id: 5, name: 'Ann' }, messengers: ['telegram'],
+  limits: { text: 10, files: 10, page: 100, chats: 50 }, rights: { agentOwner: true },
+};
+
+/** An agent on the other end of a dial: answers calls by method, refuses the rest with -32601. */
+function fakeAgent(handlers: Record<string, Handler>, status?: string) {
+  const calls: Call[] = [];
+  let events: LinkEvents | null = null;
+  let up = true;
+  const dial: Dial = (_url, _key, ev) => {
+    events = ev;
+    queueMicrotask(() => ev.open(status));
+    return {
+      send(text) {
+        if (!up) {
+          return false;
+        }
+        const call = JSON.parse(text) as Call;
+        calls.push(call);
+        const handler = handlers[call.method];
+        queueMicrotask(() => {
+          if (handler === undefined) {
+            ev.message(JSON.stringify({ jsonrpc: '2.0', id: call.id, error: { code: -32601, message: 'method not found' } }));
+            return;
+          }
+          try {
+            ev.message(JSON.stringify({ jsonrpc: '2.0', id: call.id, result: handler(call.params ?? {}) }));
+          } catch (e) {
+            ev.message(JSON.stringify({ jsonrpc: '2.0', id: call.id, error: { code: -32003, message: (e as Error).message } }));
+          }
+        });
+        return true;
+      },
+      close() {
+        events = null;
+      },
+    };
+  };
+  return {
+    dial,
+    calls,
+    notify(method: string, params: unknown) {
+      events?.message(JSON.stringify({ jsonrpc: '2.0', method, params }));
+    },
+    breakLink() {
+      const ev = events;
+      events = null;
+      ev?.closed();
+    },
+    setUp(v: boolean) {
+      up = v;
+    },
+  };
+}
+
+const settle = async () => {
+  for (let i = 0; i < 10; i++) {
+    await new Promise(r => setTimeout(r, 0));
+  }
+};
+const instant = { later: (_ms: number, fn: () => void) => { const t = setTimeout(fn, 0); return () => clearTimeout(t); } };
+
+describe('the session of a carrier', () => {
+  it('greets, lists the chats, loads a chat and applies its live events', async () => {
+    const chat = personalChat(5);
+    const agent = fakeAgent({
+      'app.hello': () => HELLO,
+      'chats.list': () => ({ items: [{ id: 'app:1', kind: 'private', project: null, title: 'Plans', archived: false, lastMessageAt: null, canWrite: true, messenger: null }] }),
+      'chat.history': (p) => ({ items: p.chat === chat ? [{ id: 'm1', author: 'bot', text: 'Hello', at: '2026-12-10T10:00:00Z' }] : [], next: null }),
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example' });
+    session.start('wss://a.example/connect/ws');
+    await session.open(chat);
+    await settle();
+
+    expect(agent.calls.map(c => c.method)).toEqual(expect.arrayContaining(['app.hello', 'chats.list', 'chat.history']));
+    expect(session.agent.value.connection).toBe('online');
+    expect(session.agent.value.member).toEqual({ id: 5, name: 'Ann' });
+    expect(Object.keys(session.agent.value.chats)).toEqual(['app:1']);
+    expect(session.agent.value.conversations[chat]!.messages.map(m => m.text)).toEqual(['Hello']);
+
+    agent.notify('chat.event', { chat, seq: 1, type: 'stream.start', payload: { stream: 's1', text: 'Wor' } });
+    agent.notify('chat.event', { chat, seq: 2, type: 'stream.delta', payload: { stream: 's1', text: 'king' } });
+    expect(liveStream(session.agent.value.conversations[chat]!)?.text).toBe('Working');
+    agent.notify('chat.event', { chat, seq: 3, type: 'stream.stop', payload: { stream: 's1', text: 'Done', message: 'm2' } });
+    expect(session.agent.value.conversations[chat]!.messages.map(m => [m.id, m.text, m.author])).toEqual([['m1', 'Hello', 'bot'], ['m2', 'Done', 'bot']]);
+    session.stop();
+  });
+
+  it('sends with a clientId, and a retry after a refusal reuses it', async () => {
+    const chat = personalChat(5);
+    let refuse = true;
+    const agent = fakeAgent({
+      'app.hello': () => HELLO,
+      'chats.list': () => ({ items: [] }),
+      'chat.history': () => ({ items: [], next: null }),
+      'chat.submit': () => {
+        if (refuse) {
+          throw new Error('archived');
+        }
+        return { ack: 'm9', duplicate: false };
+      },
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example', newId: () => 'c-1' });
+    session.start('wss://a.example/connect/ws');
+    await session.open(chat);
+    await settle();
+
+    expect(session.send(chat, '   ')).toBe(false);
+    expect(session.send(chat, 'x'.repeat(11))).toBe(false);
+    expect(session.send(chat, 'hi')).toBe(true);
+    await settle();
+    expect(pendingOf(session.agent.value, chat)).toMatchObject([{ clientId: 'c-1', status: 'failed', error: 'archived' }]);
+
+    refuse = false;
+    session.retry('c-1');
+    await settle();
+    const submits = agent.calls.filter(c => c.method === 'chat.submit');
+    expect(submits.map(c => c.params?.clientId)).toEqual(['c-1', 'c-1']);
+    expect(pendingOf(session.agent.value, chat)).toMatchObject([{ status: 'sent', ack: 'm9' }]);
+    // the message shows: the send is done
+    agent.notify('chat.event', { chat, seq: 1, type: 'message', payload: { id: 'm9', from: 'ws', member: 5, name: 'Ann', text: 'hi' } });
+    expect(pendingOf(session.agent.value, chat)).toEqual([]);
+    session.stop();
+  });
+
+  it('loads the shown chat again after a reconnect it cannot replay', async () => {
+    const chat = personalChat(5);
+    let pages = 0;
+    const agent = fakeAgent({
+      'app.hello': () => HELLO,
+      'chats.list': () => ({ items: [] }),
+      'chat.history': () => {
+        pages++;
+        return { items: [], next: null };
+      },
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example', clock: instant });
+    session.start('wss://a.example/connect/ws');
+    await session.open(chat);
+    await settle();
+    expect(pages).toBe(1);
+
+    agent.breakLink();
+    await settle();
+    await settle();
+    expect(session.agent.value.connection).toBe('online');
+    expect(pages).toBe(2);
+    session.stop();
+  });
+
+  it('refreshes the list when the agent says the chats changed, and tells a refused call', async () => {
+    let lists = 0;
+    const agent = fakeAgent({
+      'app.hello': () => HELLO,
+      'chats.list': () => {
+        lists++;
+        return { items: [] };
+      },
+      'chat.stop': () => {
+        throw new Error('not yours');
+      },
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example' });
+    session.start('wss://a.example/connect/ws');
+    await settle();
+    agent.notify('chats.changed', {});
+    await settle();
+    expect(lists).toBe(2);
+
+    await session.stopRun('app:1');
+    expect(session.error.value).toBe('not yours');
+    session.stop();
+  });
+
+  it('says nothing to the agent while the device waits for the owner', async () => {
+    const states: string[] = [];
+    const agent = fakeAgent({ 'app.hello': () => HELLO }, 'pending');
+    const session = createSession({ dial: agent.dial, server: 'https://a.example', onState: (s) => states.push(s) });
+    session.start('wss://a.example/connect/ws');
+    await session.open(personalChat(5));
+    expect(session.send(personalChat(5), 'hi')).toBe(true);
+    await settle();
+    expect(states).toEqual(['connecting', 'pending']);
+    expect(session.agent.value.connection).toBe('pending');
+    expect(agent.calls).toEqual([]);
+    session.stop();
+  });
+
+  it('opens a chat while offline and loads it after the hello', async () => {
+    const chat = personalChat(5);
+    const agent = fakeAgent({
+      'app.hello': () => HELLO,
+      'chats.list': () => ({ items: [] }),
+      'chat.history': () => ({ items: [{ id: 'm1', author: 'person', member: 5, name: 'Ann', text: 'q', at: null }], next: 4 }),
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example' });
+    await session.open(chat);
+    expect(agent.calls).toEqual([]);
+    session.start('wss://a.example/connect/ws');
+    await settle();
+    expect(session.agent.value.conversations[chat]?.older).toBe(4);
+    session.stop();
+  });
+
+  it('counts unread messages of chats off screen and marks the chat on screen read', async () => {
+    const chats = [
+      { id: 'ws:c1', kind: 'private', project: null, title: 'One', archived: false, lastMessageAt: null, canWrite: true, messenger: null, unread: 2 },
+      { id: 'ws:c2', kind: 'private', project: null, title: 'Two', archived: false, lastMessageAt: null, canWrite: true, messenger: null },
+    ];
+    const agent = fakeAgent({
+      'app.hello': () => ({ ...HELLO, features: ['marks'] }),
+      'chats.list': () => ({ items: chats }),
+      'chat.history': () => ({ items: [], next: null }),
+      'chats.read': () => ({ ok: true }),
+      'chats.pin': () => ({ ok: true }),
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example' });
+    session.start('wss://a.example/connect/ws');
+    await settle();
+    await session.open('ws:c1');
+    await settle();
+    expect(agent.calls.filter(c => c.method === 'chats.read').map(c => c.params)).toEqual([{ chat: 'ws:c1' }]);
+    expect(session.agent.value.chats['ws:c1']!.unread).toBe(0);
+
+    const message = (chat: string, id: string, member: number | null, seq: number) => ({ chat, seq, type: 'message', payload: { id, author: member === null ? 'bot' : 'person', member, name: 'X', text: 't' } });
+    agent.notify('chat.event', message('ws:c2', 'm1', null, 1));
+    agent.notify('chat.event', message('ws:c2', 'm2', 9, 2));
+    agent.notify('chat.event', message('ws:c2', 'm3', 5, 3));
+    expect(session.agent.value.chats['ws:c2']!.unread).toBe(2);
+
+    await session.pinChat('ws:c2', true);
+    expect(session.agent.value.chats['ws:c2']!.pinned).toBe(true);
+    expect(agent.calls.find(c => c.method === 'chats.pin')?.params).toEqual({ chat: 'ws:c2', pinned: true });
+    session.stop();
+  });
+
+  it('does not call what the server does not offer', async () => {
+    const agent = fakeAgent({ 'app.hello': () => HELLO, 'chats.list': () => ({ items: [] }), 'chat.history': () => ({ items: [], next: null }) });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example' });
+    session.start('wss://a.example/connect/ws');
+    await session.open('ws:c1');
+    await settle();
+    expect(await session.pinChat('ws:c1', true)).toBe(false);
+    expect(await session.members('ws:c1')).toBeNull();
+    expect(await session.chatInfo('ws:c1')).toBeNull();
+    expect(agent.calls.map(c => c.method)).not.toEqual(expect.arrayContaining(['chats.read']));
+    session.stop();
+  });
+
+  it('uploads the files of a message by their tickets and sends their ids', async () => {
+    const chat = personalChat(5);
+    const agent = fakeAgent({
+      'app.hello': () => HELLO,
+      'chats.list': () => ({ items: [] }),
+      'chat.history': () => ({ items: [], next: null }),
+      'files.upload': (p) => ({ file: 'u-' + String(p.name), url: '/api/app/files/' + 'a'.repeat(32) }),
+      'chat.submit': () => ({ ack: 'm1', duplicate: false }),
+    });
+    const put: string[] = [];
+    const session = createSession({ dial: agent.dial, server: 'https://a.example', putFile: (path, f) => { put.push(path + ' ' + f.name); return Promise.resolve(true); } });
+    session.start('wss://a.example/connect/ws');
+    await session.open(chat);
+    await settle();
+    const file = { name: 'a.png', size: 3, type: 'image/png', blob: new Blob(['abc']) };
+    expect(await session.send(chat, '', { files: [file], replyTo: 'm0' })).toBe(true);
+    await settle();
+    expect(agent.calls.find(c => c.method === 'files.upload')?.params).toEqual({ chat, name: 'a.png', size: 3, mime: 'image/png' });
+    expect(put).toEqual(['/api/app/files/' + 'a'.repeat(32) + ' a.png']);
+    expect(agent.calls.find(c => c.method === 'chat.submit')?.params).toMatchObject({ chat, text: '', files: [{ file: 'u-a.png' }], replyTo: 'm0' });
+    session.stop();
+  });
+});

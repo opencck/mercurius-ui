@@ -1,18 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import AppShell from '../src/components/AppShell.vue';
-import ChatView from '../src/components/ChatView.vue';
+import ChatScreen from '../src/chat/ChatScreen.vue';
+import { createImages } from '../src/app/images.js';
 import SignIn from '../src/components/SignIn.vue';
-import { lines } from './fixtures.js';
+import { storySession } from './chat-session.js';
 
 // The shell in both themes and the three languages (also on the toolbar), signed in and on the sign-in screen.
 const meta: Meta<typeof AppShell> = {
   title: 'Shell/AppShell',
   component: AppShell,
-  args: { server: 'https://agent.example', state: 'online', view: 'private' },
+  args: { server: 'https://agent.example', state: 'online' },
   render: (args) => ({
-    components: { AppShell, ChatView },
-    setup: () => ({ args, lines, submit: () => Promise.resolve(true) }),
-    template: '<AppShell v-bind="args"><ChatView :lines="lines" :typing="false" :online="args.state === \'online\'" :submit="submit" /></AppShell>',
+    components: { AppShell, ChatScreen },
+    setup: () => ({ args, session: storySession(), images: createImages(() => Promise.resolve('/x'), () => Promise.resolve(null)), open: () => undefined }),
+    template: '<AppShell v-bind="args"><ChatScreen :session="session" :images="images" :open-link="open" :download="null" /></AppShell>',
   }),
 };
 export default meta;

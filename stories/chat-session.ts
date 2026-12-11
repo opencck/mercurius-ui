@@ -1,0 +1,61 @@
+import { computed, ref, shallowRef } from 'vue';
+import type { Session } from '../src/app/session.js';
+import type { ChatItem, ChatMessage } from '../src/protocol/index.js';
+import { agentAdded, chatsLoaded, emptyState, eventReceived, helloReceived, newAgent, own, pageReceived, projectsLoaded } from '../src/state/index.js';
+
+// A session for the stories: a fixed agent with projects, chats and a conversation; actions do nothing.
+const chat = (id: string, over: Partial<ChatItem>): ChatItem => ({
+  id, kind: 'private', project: null, title: id, mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true, messenger: null, pinned: false, unread: 0, ...over,
+});
+const msg = (id: string, over: Partial<ChatMessage>): ChatMessage => ({
+  id, author: 'bot', member: null, name: 'Mercurius', text: '', replyTo: null, buttons: [], files: [], at: null, editedAt: null, ...over,
+});
+
+export function storySession(o: { working?: boolean; offline?: boolean; empty?: boolean } = {}): Session {
+  let s = agentAdded(emptyState(), newAgent('main', 'https://agent.example'));
+  s = helloReceived(s, 'main', { protocol: 1, epoch: 'e', member: { id: 1, name: 'Ann' }, messengers: ['telegram', 'slack'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true }, features: ['marks', 'members', 'project', 'info'] });
+  s = { ...s, agents: { ...s.agents, main: { ...s.agents.main!, connection: o.offline === true ? 'offline' : 'online' } } };
+  s = projectsLoaded(s, 'main', [
+    { id: 1, name: 'Site', goal: 'Build and run the company site', status: 'active', access: 'own' },
+    { id: 2, name: 'Research', goal: 'Collect sources on agents', status: 'active', access: 'read' },
+  ]);
+  if (o.empty !== true) {
+    s = chatsLoaded(s, 'main', [
+      chat('ws:c1', { title: 'Ideas', pinned: true, lastMessageAt: '2026-12-11T09:00:00Z' }),
+      chat('ws:c2', { title: 'Release plan', kind: 'shared', project: 1, unread: 3, lastMessageAt: '2026-12-11T08:00:00Z' }),
+      chat('telegram:-100', { title: 'Site team', kind: 'place', messenger: 'telegram', project: 1 }),
+      chat('slack:slack:C1', { title: '#research', kind: 'place', messenger: 'slack', project: 2, canWrite: false }),
+      chat('ws:c3', { title: 'Old notes', archived: true }),
+    ]);
+    s = pageReceived(s, 'main', 'ws:p1', {
+      items: [
+        msg('m1', { author: 'person', member: 1, name: 'Ann', text: 'Deploy the site, please.' }),
+        msg('m2', { text: 'I will run `docker compose up -d` on the server.\n\n- build\n- restart\n\nAllow?', buttons: [[{ text: 'Allow', data: 'ap:1:a' }, { text: 'Deny', data: 'ap:1:d' }]] }),
+        msg('m3', { author: 'person', member: 1, name: 'Ann', text: 'And check the logs after.', replyTo: 'm2' }),
+        msg('m4', { text: '<img src=x onerror=alert(1)> stays text, and [a link](https://example.org) asks first.' }),
+      ],
+      next: 5,
+    }, false);
+  }
+  if (o.working === true) {
+    s = eventReceived(s, 'main', { chat: 'ws:p1', seq: 1, type: 'stream.start', stream: 's1', text: 'Checking the logs' });
+    s = eventReceived(s, 'main', { chat: 'ws:p1', seq: 2, type: 'stream.step', stream: 's1', step: 't1', title: 'terminal(docker compose logs --tail=50)', state: 'running' });
+  }
+  const state = shallowRef(s);
+  const agent = computed(() => own(state.value.agents, 'main')!);
+  const nothing = () => Promise.resolve(true);
+  return {
+    state, agent, error: ref(''), active: ref(null), canAttach: true,
+    start() {}, usePolicy() {}, stop() {}, open: () => Promise.resolve(), close() {}, older: () => Promise.resolve(),
+    send: () => true, retry() {}, drop() {}, stopRun: () => Promise.resolve(), press: () => Promise.resolve(),
+    refreshChats: () => Promise.resolve(), refreshProjects: () => Promise.resolve(), fileUrl: () => Promise.resolve('/x'),
+    has: () => true,
+    createChat: () => Promise.resolve(null), renameChat: nothing, archiveChat: nothing, deleteChat: nothing, pinChat: nothing,
+    joinChat: nothing, leaveChat: nothing, inviteToChat: nothing, setMentionOnly: nothing,
+    members: () => Promise.resolve([{ id: 1, name: 'Ann', creator: true }, { id: 2, name: 'Bob', creator: false }]),
+    project: (id) => Promise.resolve({ id, name: 'Site', goal: 'Build and run the company site', status: 'active', access: 'own', owner: { id: 1, name: 'Ann' }, members: [{ id: 2, name: 'Bob', level: 'write' }, { id: 3, name: 'Eve', level: 'read' }] }),
+    projectFiles: () => Promise.resolve({ path: '', items: [{ name: 'src', dir: true, size: 0, modified: null }, { name: 'README.md', dir: false, size: 4200, modified: null }] }),
+    chatInfo: () => Promise.resolve({ project: null, model: 'anthropic/claude-sonnet', effort: 'medium', usage: '$0.42' }),
+    commands: () => Promise.resolve([{ name: '/new', args: '', about: 'Start a new conversation' }, { name: '/model', args: '[name]', about: 'The model of this chat' }]),
+  };
+}

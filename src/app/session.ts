@@ -1,0 +1,375 @@
+// One signed-in agent of this carrier: the AppClient of the shared library over the carrier's dial, its events fed
+// into the state reducers, and the actions the views call. Vue sees one shallow ref of the whole state: the
+// reducers return new objects only where something changed.
+// spec: brief/client-app.md#протокол-клиентского-приложения (main repository)
+// spec: brief/client-app.md#досылка-и-квитанции — sends keep their clientId; a retry reuses it
+import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
+import {
+  AppClient, RpcError, type ChatInfo, type ChatItem, type ChatMember, type Clock, type Command, type Dial, type Liveness,
+  type Outgoing, type ProjectFiles, type ProjectInfo, type State,
+} from '../protocol/index.js';
+import {
+  agentAdded, chatMarked, chatsLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
+  own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
+  unreadBumped, type AgentState, type ClientState,
+} from '../state/index.js';
+
+/** the one agent of this carrier (several agents come later, on the desktop) */
+export const AGENT = 'main';
+/** the name the answers of the agent go under */
+export const AGENT_NAME = 'Mercurius';
+/** a file the person attaches: the bytes the carrier sends by the ticket path */
+export type Attachment = { name: string; size: number; type: string; blob: Blob };
+/** Sends the bytes of an upload to its ticket path (`PUT /api/app/files/<token>`); false — not sent. */
+export type PutFile = (path: string, file: Attachment) => Promise<boolean>;
+/** a file bigger than this is not offered for upload (the server's bound) */
+export const MAX_UPLOAD = 20_000_000;
+/** the chat is read again on screen at most this often */
+const READ_EVERY = 2000;
+
+export interface SessionOptions {
+  dial: Dial;
+  /** the address of the agent as the person knows it */
+  server: string;
+  /** the connection changed; 'refused' with detail '401' — the device was revoked */
+  onState?: (state: State, detail?: string) => void;
+  /** how this carrier sends the bytes of a file; without it there are no attachments */
+  putFile?: PutFile;
+  clock?: Clock;
+  /** the time in ms, for marking a chat read once in a while */
+  now?: () => number;
+  newId?: () => string;
+}
+
+export type SendOptions = { files?: Attachment[]; replyTo?: string };
+
+export interface Session {
+  readonly state: ShallowRef<ClientState>;
+  readonly agent: ComputedRef<AgentState>;
+  /** the last error worth telling the person (a refused call), '' — none */
+  readonly error: Ref<string>;
+  /** the chat on screen, read as its messages come */
+  readonly active: Ref<string | null>;
+  /** the carrier can send files */
+  readonly canAttach: boolean;
+  start(url: string): void;
+  /** the ping and pong of the link, from the handshake: the client checks the agent still answers */
+  usePolicy(policy: Liveness): void;
+  stop(): void;
+  /** Shows a chat: its events are followed, its last page loaded (again on a snapshot), and it is marked read. */
+  open(chat: string): Promise<void>;
+  /** The chat left the screen. */
+  close(chat: string): void;
+  older(chat: string): Promise<void>;
+  /** false — nothing to send, or the text is over the agent's limit */
+  send(chat: string, text: string, options?: SendOptions): boolean | Promise<boolean>;
+  retry(clientId: string): void;
+  drop(clientId: string): void;
+  stopRun(chat: string): Promise<void>;
+  press(messageId: string, data: string): Promise<void>;
+  refreshChats(): Promise<void>;
+  refreshProjects(): Promise<void>;
+  /** the path of a one-time ticket for a file of a chat (`/api/app/files/<token>`) */
+  fileUrl(chat: string, file: string): Promise<string>;
+  /** Whether the server offers a feature of the protocol (`app.hello` features). */
+  has(feature: string): boolean;
+  createChat(kind: 'private' | 'shared', title: string, project: number | null): Promise<ChatItem | null>;
+  renameChat(chat: string, title: string): Promise<boolean>;
+  archiveChat(chat: string, archived: boolean): Promise<boolean>;
+  deleteChat(chat: string): Promise<boolean>;
+  pinChat(chat: string, pinned: boolean): Promise<boolean>;
+  joinChat(chat: string): Promise<boolean>;
+  leaveChat(chat: string): Promise<boolean>;
+  inviteToChat(chat: string, member: number): Promise<boolean>;
+  setMentionOnly(chat: string, on: boolean): Promise<boolean>;
+  members(chat: string): Promise<ChatMember[] | null>;
+  project(project: number): Promise<ProjectInfo | null>;
+  projectFiles(project: number, path: string): Promise<ProjectFiles | null>;
+  chatInfo(chat: string): Promise<ChatInfo | null>;
+  /** the commands of the member, asked once per session */
+  commands(): Promise<Command[]>;
+}
+
+const messageOf = (e: unknown): string => (e instanceof RpcError || e instanceof Error ? e.message : String(e)).slice(0, 300);
+
+export function createSession(options: SessionOptions): Session {
+  const state = shallowRef<ClientState>(agentAdded(emptyState(), newAgent(AGENT, options.server)));
+  const agent = computed(() => own(state.value.agents, AGENT)!);
+  const error = ref('');
+  const active = ref<string | null>(null);
+  const now = options.now ?? Date.now;
+  /** chats whose conversation is on screen: loaded after each hello that needs it */
+  const shown = new Set<string>();
+  /** when each chat was last marked read, so a stream of messages marks it once in a while */
+  const readAt = new Map<string, number>();
+  let commandList: Promise<Command[]> | null = null;
+  const apply = (change: (s: ClientState) => ClientState): void => {
+    state.value = change(state.value);
+  };
+  const fail = (e: unknown): void => {
+    error.value = messageOf(e);
+  };
+  const has = (feature: string): boolean => agent.value.features.includes(feature);
+
+  const client = new AppClient({
+    dial: options.dial,
+    ...(options.clock === undefined ? {} : { clock: options.clock }),
+    ...(options.newId === undefined ? {} : { newId: options.newId }),
+    listener: {
+      state: (next, detail) => {
+        apply(s => connectionChanged(s, AGENT, next, detail));
+        options.onState?.(next, detail);
+      },
+      ready: (hello) => {
+        apply(s => helloReceived(s, AGENT, hello));
+        commandList = null;
+        void refreshChats();
+        // a chat shown before the first hello (or while offline) has no page yet
+        for (const chat of shown) {
+          if (own(agent.value.conversations, chat)?.older === undefined) {
+            void load(chat);
+          }
+        }
+        if (active.value !== null) {
+          markRead(active.value, true);
+        }
+      },
+      event: (event, replayed) => {
+        apply(s => eventReceived(s, AGENT, event, AGENT_NAME));
+        if (event.type !== 'message' || replayed || event.message.member === agent.value.member?.id) {
+          return;
+        }
+        if (event.chat === active.value) {
+          markRead(event.chat, false);
+        } else {
+          apply(s => unreadBumped(s, AGENT, event.chat));
+        }
+      },
+      notice: (notice) => {
+        apply(s => noticeReceived(s, AGENT, notice));
+        if (notice.type === 'chats.changed') {
+          void refreshChats();
+        }
+      },
+      snapshot: (chat) => {
+        void load(chat);
+      },
+      sent: (outgoing, receipt) => apply(s => sendAcknowledged(s, AGENT, outgoing.clientId, receipt)),
+      refused: (outgoing, e) => apply(s => sendFailed(s, AGENT, outgoing.clientId, e.message)),
+    },
+  });
+
+  /** Marks a chat read on the server (when it can) and here; `force` — now, not once in a while. */
+  function markRead(chat: string, force: boolean): void {
+    apply(s => chatMarked(s, AGENT, chat, { read: true }));
+    const last = readAt.get(chat) ?? -Infinity;
+    if (!has('marks') || (!force && now() - last < READ_EVERY) || client.state !== 'online') {
+      return;
+    }
+    readAt.set(chat, now());
+    client.readChat(chat).catch(() => undefined);
+  }
+
+  async function load(chat: string): Promise<void> {
+    try {
+      const page = await client.history(chat);
+      apply(s => pageReceived(s, AGENT, chat, page, false));
+    } catch (e) {
+      if (!(e instanceof RpcError && e.unanswered)) {
+        fail(e);
+      }
+    }
+  }
+
+  async function refreshChats(): Promise<void> {
+    try {
+      const chats = await client.chats();
+      apply(s => chatsLoaded(s, AGENT, chats));
+      if (active.value !== null) {
+        apply(s => chatMarked(s, AGENT, active.value!, { read: true }));
+      }
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  /** Runs an action of the list of chats; the list is read again after it (the event may come later). */
+  async function act(run: () => Promise<unknown>): Promise<boolean> {
+    try {
+      await run();
+      void refreshChats();
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  }
+
+  async function ask<T>(run: () => Promise<T>): Promise<T | null> {
+    try {
+      return await run();
+    } catch (e) {
+      fail(e);
+      return null;
+    }
+  }
+
+  /** Sends one outgoing; the receipt and a refusal come through the listener, a broken link keeps it waiting. */
+  function submit(outgoing: Outgoing): void {
+    client.submit(outgoing).catch(() => undefined);
+  }
+
+  /** Uploads the files of a message one by one; their ids, or null when one was refused (the error is told). */
+  async function uploads(chat: string, files: Attachment[]): Promise<string[] | null> {
+    const put = options.putFile;
+    if (put === undefined) {
+      return null;
+    }
+    const ids: string[] = [];
+    for (const f of files) {
+      try {
+        const ticket = await client.upload(chat, f.name, f.size, f.type === '' ? undefined : f.type);
+        if (!(await put(ticket.url, f))) {
+          error.value = f.name;
+          return null;
+        }
+        ids.push(ticket.file);
+      } catch (e) {
+        fail(e);
+        return null;
+      }
+    }
+    return ids;
+  }
+
+  function sendText(chat: string, body: string, files: string[] | undefined, replyTo: string | undefined): void {
+    const outgoing = client.prepare({ chat, text: body, ...(files === undefined ? {} : { files }), ...(replyTo === undefined ? {} : { replyTo }) });
+    apply(s => sendStarted(s, AGENT, outgoing));
+    submit(outgoing);
+  }
+
+  return {
+    state,
+    agent,
+    error,
+    active,
+    canAttach: options.putFile !== undefined,
+    start: (url) => client.start(url),
+    usePolicy: (policy) => client.usePolicy(policy),
+    stop: () => {
+      shown.clear();
+      client.stop();
+    },
+    async open(chat) {
+      shown.add(chat);
+      active.value = chat;
+      client.follow(chat);
+      if (client.state === 'online' && client.hello !== null) {
+        markRead(chat, true);
+        await load(chat);
+      }
+    },
+    close(chat) {
+      if (active.value === chat) {
+        active.value = null;
+      }
+    },
+    async older(chat) {
+      const before = own(agent.value.conversations, chat)?.older;
+      if (typeof before !== 'number') {
+        return;
+      }
+      try {
+        const page = await client.history(chat, before);
+        apply(s => pageReceived(s, AGENT, chat, page, true));
+      } catch (e) {
+        fail(e);
+      }
+    },
+    send(chat, text, opts = {}) {
+      const body = text.trim();
+      const files = opts.files ?? [];
+      // the server counts characters (code points)
+      const limits = agent.value.limits;
+      if ((body === '' && files.length === 0) || (limits !== null && ([...body].length > limits.text || files.length > limits.files))) {
+        return false;
+      }
+      if (files.length === 0) {
+        sendText(chat, body, undefined, opts.replyTo);
+        return true;
+      }
+      return uploads(chat, files).then((ids) => {
+        if (ids === null) {
+          return false;
+        }
+        sendText(chat, body, ids, opts.replyTo);
+        return true;
+      });
+    },
+    retry(clientId) {
+      const p = own(agent.value.pending, clientId);
+      if (p === undefined || p.status !== 'failed') {
+        return;
+      }
+      apply(s => sendRetried(s, AGENT, clientId));
+      // the same clientId: the server answers a repeat with the same receipt, never a second message
+      const outgoing: Outgoing = { chat: p.chat, text: p.text, clientId: p.clientId, ...(p.files === undefined ? {} : { files: p.files }), ...(p.replyTo === undefined ? {} : { replyTo: p.replyTo }) };
+      submit(outgoing);
+    },
+    drop(clientId) {
+      client.forget(clientId);
+      apply(s => sendDropped(s, AGENT, clientId));
+    },
+    async stopRun(chat) {
+      await client.stopRun(chat).catch(fail);
+    },
+    async press(messageId, data) {
+      await client.press(messageId, data).catch(fail);
+    },
+    refreshChats,
+    async refreshProjects() {
+      try {
+        const projects = await client.projects();
+        apply(s => projectsLoaded(s, AGENT, projects));
+      } catch (e) {
+        fail(e);
+      }
+    },
+    async fileUrl(chat, file) {
+      return (await client.fileUrl(chat, file)).url;
+    },
+    has,
+    createChat: (kind, title, project) => ask(async () => {
+      const chat = await client.createChat(kind, title, project);
+      void refreshChats();
+      return chat;
+    }),
+    renameChat: (chat, title) => act(() => client.renameChat(chat, title)),
+    archiveChat: (chat, archived) => act(() => client.archiveChat(chat, archived)),
+    deleteChat: (chat) => act(() => client.deleteChat(chat)),
+    async pinChat(chat, pinned) {
+      if (!has('marks')) {
+        return false;
+      }
+      apply(s => chatMarked(s, AGENT, chat, { pinned }));
+      return act(() => client.pinChat(chat, pinned));
+    },
+    joinChat: (chat) => act(() => client.joinChat(chat)),
+    leaveChat: (chat) => act(() => client.leaveChat(chat)),
+    inviteToChat: (chat, member) => act(() => client.inviteToChat(chat, member)),
+    setMentionOnly: (chat, on) => act(() => client.setMentionOnly(chat, on)),
+    members: (chat) => (has('members') ? ask(() => client.chatMembers(chat)) : Promise.resolve(null)),
+    project: (project) => (has('project') ? ask(() => client.project(project)) : Promise.resolve(null)),
+    projectFiles: (project, path) => (has('project') ? ask(() => client.projectFiles(project, path)) : Promise.resolve(null)),
+    chatInfo: (chat) => (has('info') ? client.chatInfo(chat).catch(() => null) : Promise.resolve(null)),
+    commands() {
+      commandList ??= client.commands().catch(() => {
+        commandList = null;
+        return [];
+      });
+      return commandList;
+    },
+  };
+}
+
+export { personalChat };

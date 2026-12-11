@@ -30,6 +30,8 @@ export type AgentState = {
   rights: { agentOwner: boolean };
   limits: Limits | null;
   messengers: string[];
+  /** what the server offers beyond the base of the protocol (`app.hello`) */
+  features: string[];
   projects: Record<number, Project>;
   chats: Record<string, ChatItem>;
   conversations: Record<string, Conversation>;
@@ -64,7 +66,7 @@ const without = <T>(r: Record<string, T>, key: string): Record<string, T> => rec
 export const emptyState = (): ClientState => ({ agents: record(), current: null });
 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
-  id, title, server, connection: 'idle', detail: null, member: null, rights: { agentOwner: false }, limits: null, messengers: [],
+  id, title, server, connection: 'idle', detail: null, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [],
   projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false,
 });
 
@@ -115,7 +117,7 @@ export const connectionChanged = (s: ClientState, id: string, connection: State,
   withAgent(s, id, a => ({ ...a, connection, detail: detail ?? null }));
 
 export const helloReceived = (s: ClientState, id: string, hello: Hello): ClientState =>
-  withAgent(s, id, a => ({ ...a, member: hello.member, rights: hello.rights, limits: hello.limits, messengers: hello.messengers }));
+  withAgent(s, id, a => ({ ...a, member: hello.member, rights: hello.rights, limits: hello.limits, messengers: hello.messengers, features: hello.features }));
 
 export const projectsLoaded = (s: ClientState, id: string, projects: Project[]): ClientState =>
   withAgent(s, id, a => ({ ...a, projects: record(projects.map(p => [p.id, p] as const)) }));
@@ -132,6 +134,24 @@ export const chatsLoaded = (s: ClientState, id: string, chats: ChatItem[]): Clie
       pending: record(Object.entries(a.pending).filter(([, p]) => keep(p.chat))),
       chatsStale: false,
     };
+  });
+
+/** The member's own marks of a chat changed here (read, pinned) before the list says so. */
+export const chatMarked = (s: ClientState, id: string, chat: string, mark: { read?: true; pinned?: boolean }): ClientState =>
+  withAgent(s, id, a => {
+    const c = own(a.chats, chat);
+    if (c === undefined) {
+      return a;
+    }
+    const next = { ...c, ...(mark.read === true ? { unread: 0 } : {}), ...(mark.pinned === undefined ? {} : { pinned: mark.pinned }) };
+    return next.unread === c.unread && next.pinned === c.pinned ? a : { ...a, chats: put(a.chats, chat, next) };
+  });
+
+/** A message of someone else came into a chat that is not on screen: one more unread, up to 99. */
+export const unreadBumped = (s: ClientState, id: string, chat: string): ClientState =>
+  withAgent(s, id, a => {
+    const c = own(a.chats, chat);
+    return c === undefined || c.unread >= 99 ? a : { ...a, chats: put(a.chats, chat, { ...c, unread: c.unread + 1 }) };
   });
 
 /** A page of the history: the newest one (`older` false) replaces what the chat showed. */

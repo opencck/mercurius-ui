@@ -73,7 +73,7 @@ describe('decodeEvent', () => {
 describe('the answers of the methods', () => {
   it('reads the hello and refuses a broken one', () => {
     const hello = { protocol: 1, epoch: 'e1', member: { id: 3, name: 'Ann' }, messengers: ['ws', 'telegram'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true } };
-    expect(decodeHello(hello)).toEqual(hello);
+    expect(decodeHello(hello)).toEqual({ ...hello, features: [] });
     expect(decodeHello({ ...hello, rights: { agentOwner: 'yes' } })).toBeNull();
     expect(decodeHello({ ...hello, member: { id: 0 } })).toBeNull();
   });
@@ -82,8 +82,8 @@ describe('the answers of the methods', () => {
     const good = { id: 'ws:c1', kind: 'shared', project: 2, title: 'T', mentionOnly: true, archived: false, lastMessageAt: null, canWrite: true };
     const place = { id: 'telegram:-100', kind: 'place', messenger: 'telegram', project: 2, title: 'G', archived: false, canWrite: false };
     expect(decodeChats({ items: [good, place, { ...good, kind: 'secret' }, 'x'] })).toEqual([
-      { ...good, messenger: null },
-      { ...place, mentionOnly: false, lastMessageAt: null },
+      { ...good, messenger: null, pinned: false, unread: 0 },
+      { ...place, mentionOnly: false, lastMessageAt: null, pinned: false, unread: 0 },
     ]);
     expect(decodeChats({ items: 'x' })).toBeNull();
   });

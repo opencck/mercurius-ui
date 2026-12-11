@@ -22,6 +22,8 @@ export type Hello = {
   messengers: string[];
   limits: Limits;
   rights: { agentOwner: boolean };
+  /** what this server offers beyond the base of the protocol (marks, members, project, info); an older one — none */
+  features: string[];
 };
 
 export type ChatKind = 'private' | 'shared' | 'place';
@@ -36,6 +38,10 @@ export type ChatItem = {
   canWrite: boolean;
   /** the messenger of a place (telegram, slack); null — a chat of the client app */
   messenger: string | null;
+  /** pinned by this member; false from a server without marks */
+  pinned: boolean;
+  /** messages not read by this member, 0–99 (99 — 99 and more) */
+  unread: number;
 };
 
 export type HistoryPage = { items: ChatMessage[]; next: number | null };
@@ -50,6 +56,13 @@ export type Project = { id: number; name: string; goal: string; status: string; 
 /** a path of the server for one PUT or GET of a file: the carrier joins it to the server's address */
 export type FileTicket = { url: string };
 export type Upload = { file: string; url: string };
+export type ChatMember = { id: number; name: string; creator: boolean };
+export type ProjectMember = { id: number; name: string; level: string };
+export type ProjectInfo = Project & { owner: { id: number; name: string } | null; members: ProjectMember[] };
+export type FolderItem = { name: string; dir: boolean; size: number; modified: string | null };
+export type ProjectFiles = { path: string; items: FolderItem[] };
+/** what the header of a chat shows; model, effort and usage (today's spending, as money) only for those allowed to see them */
+export type ChatInfo = { project: number | null; model: string | null; effort: string | null; usage: string | null };
 
 const TICKET_PATH = /^\/api\/app\/files\/[A-Za-z0-9_-]{16,128}$/;
 
@@ -83,11 +96,12 @@ export function decodeHello(v: unknown): Hello | null {
   const l = v.limits;
   const limits = { text: int(l.text, 1), files: int(l.files, 0), page: int(l.page, 1), chats: int(l.chats, 0) };
   const agentOwner = bool(v.rights.agentOwner);
-  if (protocol === null || epoch === null || memberId === null || name === undefined || messengers === null || agentOwner === null
+  const features = v.features === undefined ? [] : strings(v.features, 32, 64);
+  if (protocol === null || epoch === null || memberId === null || name === undefined || messengers === null || agentOwner === null || features === null
     || limits.text === null || limits.files === null || limits.page === null || limits.chats === null) {
     return null;
   }
-  return { protocol, epoch, member: { id: memberId, name: name ?? '' }, messengers, limits: limits as Limits, rights: { agentOwner } };
+  return { protocol, epoch, member: { id: memberId, name: name ?? '' }, messengers, limits: limits as Limits, rights: { agentOwner }, features };
 }
 
 export function decodeChat(v: unknown): ChatItem | null {
@@ -103,11 +117,14 @@ export function decodeChat(v: unknown): ChatItem | null {
   const lastMessageAt = optStr(v.lastMessageAt, 40);
   const canWrite = bool(v.canWrite);
   const messenger = optStr(v.messenger, 32);
+  const pinned = v.pinned === undefined ? false : bool(v.pinned);
+  const unread = v.unread === undefined ? 0 : int(v.unread, 0);
   if (chatId === null || chatId === '' || kind === null || (v.project !== null && v.project !== undefined && project === null) || title === null
-    || mentionOnly === null || archived === null || lastMessageAt === undefined || canWrite === null || messenger === undefined) {
+    || mentionOnly === null || archived === null || lastMessageAt === undefined || canWrite === null || messenger === undefined
+    || pinned === null || unread === null) {
     return null;
   }
-  return { id: chatId, kind, project, title, mentionOnly, archived, lastMessageAt, canWrite, messenger };
+  return { id: chatId, kind, project, title, mentionOnly, archived, lastMessageAt, canWrite, messenger, pinned, unread: Math.min(unread, 99) };
 }
 
 export function decodeChats(v: unknown): ChatItem[] | null {
@@ -265,4 +282,75 @@ export function decodeUpload(v: unknown): Upload | null {
   const ticket = decodeTicket(v);
   const file = isObj(v) ? str(v.file, MAX_ID) : null;
   return ticket === null || file === null || file === '' ? null : { file, url: ticket.url };
+}
+
+export function decodeChatMembers(v: unknown): ChatMember[] | null {
+  return items(v, m => {
+    if (!isObj(m)) {
+      return null;
+    }
+    const memberId = int(m.id, 1);
+    const name = str(m.name, MAX_NAME);
+    const creator = m.creator === undefined ? false : bool(m.creator);
+    return memberId === null || name === null || creator === null ? null : { id: memberId, name, creator };
+  });
+}
+
+export function decodeProjectInfo(v: unknown): ProjectInfo | null {
+  const [base] = decodeProjects({ items: [v] }) ?? [];
+  if (base === undefined || !isObj(v)) {
+    return null;
+  }
+  let owner: ProjectInfo['owner'] = null;
+  if (isObj(v.owner)) {
+    const ownerId = int(v.owner.id, 1);
+    const ownerName = str(v.owner.name, MAX_NAME);
+    owner = ownerId === null || ownerName === null ? null : { id: ownerId, name: ownerName };
+  }
+  const members = v.members === undefined ? [] : items({ items: v.members }, m => {
+    if (!isObj(m)) {
+      return null;
+    }
+    const memberId = int(m.id, 1);
+    const name = str(m.name, MAX_NAME);
+    const level = str(m.level, 20);
+    return memberId === null || name === null || level === null ? null : { id: memberId, name, level };
+  });
+  return members === null ? null : { ...base, owner, members };
+}
+
+export function decodeProjectFiles(v: unknown): ProjectFiles | null {
+  if (!isObj(v)) {
+    return null;
+  }
+  const path = v.path === undefined ? '' : str(v.path, 4096);
+  const list = items(v, f => {
+    if (!isObj(f)) {
+      return null;
+    }
+    const name = str(f.name, 255);
+    const dir = bool(f.dir);
+    const size = f.size === undefined || f.size === null ? 0 : int(f.size, 0);
+    const modified = optStr(f.modified, 40);
+    // a name is one part of a path: never a separator, never a step up
+    return name === null || name === '' || name === '.' || name === '..' || [...'/\\\0'].some(c => name.includes(c)) || dir === null || size === null || modified === undefined
+      ? null : { name, dir, size, modified };
+  });
+  return path === null || list === null ? null : { path, items: list };
+}
+
+export function decodeChatInfo(v: unknown): ChatInfo | null {
+  if (!isObj(v)) {
+    return null;
+  }
+  const project = v.project === null || v.project === undefined ? null : int(v.project, 1);
+  const model = optStr(v.model, 200);
+  const effort = optStr(v.effort, 40);
+  // the spending of the agent since midnight UTC, in USD: shown as money, two places
+  const day = isObj(v.usage) && typeof v.usage.day === 'number' && Number.isFinite(v.usage.day) && v.usage.day >= 0 ? v.usage.day : null;
+  const usage = v.usage === null || v.usage === undefined ? null : day === null ? undefined : '$' + day.toFixed(2);
+  if ((v.project !== null && v.project !== undefined && project === null) || model === undefined || effort === undefined || usage === undefined) {
+    return null;
+  }
+  return { project, model, effort, usage };
 }

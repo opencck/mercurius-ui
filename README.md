@@ -18,8 +18,12 @@ callbacks to the components.
   application's `resolveImage` knows the file, code highlighted without `eval`; a streaming answer builds and draws
   again only its last block.
 - **Components:** `AppShell` (header with the chat/console switch and the settings menu, also on the sign-in screen),
-  `SettingsMenu`, `SettingsPanel`, `ViewSwitch`, `SignIn`, `ChatView`, `ChatList`, `ProjectList`. Text from the
-  agent is never shown as markup.
+  `SettingsMenu`, `SettingsPanel`, `ViewSwitch`, `SignIn`, `LinkConfirm`. Text from the agent is never shown as
+  markup.
+- **Chat view:** `ChatScreen` — a sidebar of projects and chats (search, new chat, pinned, archive, unread) and the
+  open chat (header, feed with replies, folded tool steps, files and cards; input with `/` commands, attachments and a
+  draft per chat) or the page of a project. The logic under it — `@opencck/mercurius-ui/app`: `createSession`,
+  `createImages`, `createDrafts`.
 - **Theme:** `@opencck/mercurius-ui/theme.css` — the design system of [DESIGN.md](DESIGN.md) (dark by default, light
   on request), fonts bundled: the clients load nothing from other sites.
 

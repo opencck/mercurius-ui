@@ -11,7 +11,8 @@ import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload,
   decodeVersion, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
-  type Layout, type Project, type Receipt, type Setting, type Upload,
+  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatInfo, decodeChatMembers, decodeProjectFiles,
+  decodeProjectInfo, type ChatInfo, type ChatMember, type ProjectFiles, type ProjectInfo,
 } from './api.js';
 import { Connection, systemClock, type Clock, type Dial, type State } from './connection.js';
 import { decodeEvent, decodeNotice, type ChatEvent, type Notice } from './events.js';
@@ -226,6 +227,32 @@ export class AppClient {
 
   async setMentionOnly(chat: string, on: boolean): Promise<void> {
     await this.ok('chats.mentionOnly', { chat, on });
+  }
+
+  /** Marks the chat read up to now for this member (all their devices). */
+  async readChat(chat: string): Promise<void> {
+    await this.ok('chats.read', { chat });
+  }
+
+  async pinChat(chat: string, pinned: boolean): Promise<void> {
+    await this.ok('chats.pin', { chat, pinned });
+  }
+
+  async chatMembers(chat: string): Promise<ChatMember[]> {
+    return this.typed('chats.members', { chat }, decodeChatMembers);
+  }
+
+  async chatInfo(chat: string): Promise<ChatInfo> {
+    return this.typed('chat.info', { chat }, decodeChatInfo);
+  }
+
+  async project(project: number): Promise<ProjectInfo> {
+    return this.typed('projects.get', { project }, decodeProjectInfo);
+  }
+
+  /** One level of the folder of a project: `path` relative to it, '' — its root. */
+  async projectFiles(project: number, path = ''): Promise<ProjectFiles> {
+    return this.typed('projects.files', { project, path }, decodeProjectFiles);
   }
 
   /** A page of the history: the newest messages before the row `before`, oldest first; `next` — the older page. */

@@ -100,7 +100,7 @@ describe('records keyed by ids from the server', () => {
   it('takes chat ids such as __proto__ and constructor as plain keys', () => {
     let s = agentAdded(emptyState(), newAgent('a1', 'https://agent.example'));
     expect(eventReceived(s, 'a1', { chat: 'constructor', seq: 1, type: 'status', status: 'working' }).agents.a1!.conversations.constructor).toMatchObject({ status: 'working' });
-    const chat = (id: string) => ({ id, kind: 'private' as const, project: null, title: id, mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true, messenger: null });
+    const chat = (id: string) => ({ id, kind: 'private' as const, project: null, title: id, mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true, messenger: null, pinned: false, unread: 0 });
     s = chatsLoaded(s, 'a1', [chat('__proto__'), chat('toString')]);
     expect(Object.keys(s.agents.a1!.chats).sort()).toEqual(['__proto__', 'toString']);
     expect(chatsOf(s.agents.a1!, null).map(c => c.id).sort()).toEqual(['__proto__', 'toString']);
@@ -114,7 +114,7 @@ describe('records keyed by ids from the server', () => {
 describe('the state of the client app', () => {
   const start = () => {
     let s = agentAdded(emptyState(), newAgent('a1', 'https://agent.example'));
-    s = helloReceived(s, 'a1', { protocol: 1, epoch: 'e', member: { id: 3, name: 'Ann' }, messengers: ['ws'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true } });
+    s = helloReceived(s, 'a1', { protocol: 1, epoch: 'e', member: { id: 3, name: 'Ann' }, messengers: ['ws'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true }, features: [] });
     return s;
   };
 
@@ -152,7 +152,7 @@ describe('the state of the client app', () => {
 
   it('a chat that leaves the list takes its conversation and its sends along; the personal chat stays', () => {
     let s = start();
-    const chat = { id: 'ws:c1', kind: 'shared' as const, project: 2, title: 'T', mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true, messenger: null };
+    const chat = { id: 'ws:c1', kind: 'shared' as const, project: 2, title: 'T', mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true, messenger: null, pinned: false, unread: 0 };
     s = chatsLoaded(s, 'a1', [chat]);
     s = eventReceived(s, 'a1', e(1, { type: 'status', status: 'working' }));
     s = eventReceived(s, 'a1', { chat: personalChat(3), seq: 1, type: 'status', status: 'working' });
@@ -167,7 +167,7 @@ describe('the state of the client app', () => {
 
   it('orders the chats of a project and marks a layout changed elsewhere', () => {
     let s = start();
-    const c = (id: string, lastMessageAt: string | null, archived = false) => ({ id, kind: 'private' as const, project: null, title: id, mentionOnly: false, archived, lastMessageAt, canWrite: true, messenger: null });
+    const c = (id: string, lastMessageAt: string | null, archived = false) => ({ id, kind: 'private' as const, project: null, title: id, mentionOnly: false, archived, lastMessageAt, canWrite: true, messenger: null, pinned: false, unread: 0 });
     s = chatsLoaded(s, 'a1', [c('ws:c1', '2026-12-01'), c('ws:c2', '2026-12-09'), c('ws:c3', '2026-12-10', true)]);
     expect(chatsOf(s.agents.a1!, null).map(x => x.id)).toEqual(['ws:c2', 'ws:c1', 'ws:c3']);
     s = layoutLoaded(s, 'a1', 2, { schema: 1, panes: [], tree: {} }, 4);

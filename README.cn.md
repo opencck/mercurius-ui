@@ -9,7 +9,8 @@
 - **逻辑：** `parseServerFrame`（智能体的帧，逐字段检查）、`applyFrame`、`sent`、`notSent`（私聊）、`t`、`addWords`、`useLang`（英文、俄文和中文文字）。
 - **设置：** `createSettings`、`provideSettings`、`useSettings`——语言（默认英文）、主题（默认深色）和启动时的视图（默认聊天），通过 `{get, set}` 存储（默认 `localStorage`）保存在设备上，并在启动时、登录之前应用。
 - **渲染：** `MessageText` 和 `provideRender`——回答的 Markdown 以组件绘制：不使用回答中的任何 HTML；链接只允许 `http(s)`，并通过应用的 `openLink` 打开（由它先询问）；图片只有在应用的 `resolveImage` 识别出文件时才显示；代码高亮不使用 `eval`；流式回答只重新构建和绘制最后一个块。
-- **组件：** `AppShell`（带聊天/控制台切换和设置菜单的顶栏，登录界面也有）、`SettingsMenu`、`SettingsPanel`、`ViewSwitch`、`SignIn`、`ChatView`、`ChatList`、`ProjectList`。智能体的文本从不作为标记渲染。
+- **组件：** `AppShell`（带聊天/控制台切换和设置菜单的顶栏，登录界面也有）、`SettingsMenu`、`SettingsPanel`、`ViewSwitch`、`SignIn`、`LinkConfirm`。智能体的文本从不作为标记渲染。
+- **聊天视图：** `ChatScreen` —— 项目和聊天的侧边栏（搜索、新聊天、置顶、归档、未读）以及打开的聊天（顶栏、带回复的消息流、折叠的工具步骤、文件和卡片；支持 `/` 命令、附件和每个聊天草稿的输入框）或项目页面。其下的逻辑位于 `@opencck/mercurius-ui/app`：`createSession`、`createImages`、`createDrafts`。
 - **主题：** `@opencck/mercurius-ui/theme.css`——[DESIGN.md](DESIGN.md) 中的设计系统（默认深色，可选浅色），字体已打包：客户端不从其他网站加载任何内容。
 
 ## 使用

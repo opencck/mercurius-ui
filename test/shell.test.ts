@@ -46,8 +46,9 @@ describe('AppShell header', () => {
     await nextTick();
 
     expect(storage.get(SETTINGS_KEYS.lang)).toBe('ru');
-    const signOut = view.findAll('nav button').at(-1);
-    expect(signOut?.attributes('aria-label')).toBe('Выйти');
+    const signOut = view.find('[data-sign-out]');
+    expect(signOut.attributes('aria-label')).toBe('Выйти');
+    expect(view.get('[data-shell-state]').text()).toBe("На связи");
     view.unmount();
   });
 
@@ -55,7 +56,7 @@ describe('AppShell header', () => {
     const store = createSettings(memoryStorage());
     const view = mount(AppShell, { props: { signedIn: false, store }, slots: { default: '<p data-sign-in>form</p>' }, global });
 
-    expect(view.find('nav').exists()).toBe(false);
+    expect(view.find('[data-sign-out]').exists()).toBe(false);
     expect(view.find('[data-view]').exists()).toBe(false);
     expect(view.find('[data-settings-button]').exists()).toBe(true);
     expect(view.find('[data-sign-in]').exists()).toBe(true);

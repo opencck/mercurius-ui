@@ -1,0 +1,87 @@
+import { vi } from 'vitest';
+import { computed, ref, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
+import type { Session } from '../../src/app/session.js';
+import type { ChatItem, ChatMessage, Project } from '../../src/protocol/index.js';
+import {
+  agentAdded, chatsLoaded, emptyState, eventReceived, helloReceived, newAgent, own, pageReceived, projectsLoaded, type AgentState, type ClientState,
+} from '../../src/state/index.js';
+
+export const chat = (id: string, over: Partial<ChatItem> = {}): ChatItem => ({
+  id, kind: 'private', project: null, title: id, mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true, messenger: null,
+  pinned: false, unread: 0, ...over,
+});
+
+export const message = (id: string, over: Partial<ChatMessage> = {}): ChatMessage => ({
+  id, author: 'bot', member: null, name: 'Mercurius', text: 'text ' + id, replyTo: null, buttons: [], files: [], at: null, editedAt: null, ...over,
+});
+
+type Calls = ReturnType<typeof makeCalls>;
+export type Fake = Session & { calls: Calls; set(change: (s: ClientState) => ClientState): void };
+
+/** A session over a fixed state: every action is a spy that answers as the server would by default. */
+export function fakeSession(o: { chats?: ChatItem[]; projects?: Project[]; features?: string[]; pages?: Record<string, ChatMessage[]>; canAttach?: boolean } = {}): Fake {
+  let s = agentAdded(emptyState(), newAgent('main', 'https://a.example'));
+  s = helloReceived(s, 'main', { protocol: 1, epoch: 'e', member: { id: 5, name: 'Ann' }, messengers: ['telegram'], limits: { text: 100, files: 2, page: 100, chats: 10 }, rights: { agentOwner: true }, features: o.features ?? ['marks', 'members', 'project', 'info'] });
+  s = { ...s, agents: { ...s.agents, main: { ...s.agents.main!, connection: 'online' } } };
+  s = projectsLoaded(s, 'main', o.projects ?? []);
+  s = chatsLoaded(s, 'main', o.chats ?? []);
+  for (const [c, items] of Object.entries(o.pages ?? {})) {
+    s = pageReceived(s, 'main', c, { items, next: null }, false);
+  }
+  const state = shallowRef(s);
+  const agent = computed(() => own(state.value.agents, 'main')!);
+  const calls = makeCalls();
+  return finish(state, agent, o, calls);
+}
+
+function makeCalls() {
+  const ok = () => vi.fn(() => Promise.resolve(true));
+  return {
+    open: vi.fn(() => Promise.resolve()),
+    close: vi.fn(),
+    older: vi.fn(() => Promise.resolve()),
+    send: vi.fn((_chat: string, _text: string, _opts?: object) => true),
+    stopRun: vi.fn(() => Promise.resolve()),
+    createChat: vi.fn((kind: string, title: string, project: number | null) => Promise.resolve(chat('ws:c99', { title, project, kind: kind as 'private' }))),
+    renameChat: ok(),
+    archiveChat: ok(),
+    deleteChat: ok(),
+    pinChat: ok(),
+    joinChat: ok(),
+    leaveChat: ok(),
+    inviteToChat: ok(),
+    setMentionOnly: ok(),
+    members: vi.fn(() => Promise.resolve([{ id: 5, name: 'Ann', creator: true }])),
+    project: vi.fn((id: number) => Promise.resolve({ id, name: 'Site', goal: 'Ship it', status: 'active', access: 'own', owner: { id: 5, name: 'Ann' }, members: [{ id: 5, name: 'Ann', level: 'own' }, { id: 7, name: 'Bob', level: 'write' }] })),
+    projectFiles: vi.fn(() => Promise.resolve({ path: '', items: [{ name: 'docs', dir: true, size: 0, modified: null }, { name: 'a.md', dir: false, size: 2048, modified: null }] })),
+    chatInfo: vi.fn(() => Promise.resolve({ project: null, model: 'model-x', effort: 'high', usage: '$0.10' })),
+    commands: vi.fn(() => Promise.resolve([{ name: '/new', args: '', about: 'A new conversation' }, { name: '/model', args: '[name]', about: 'The model' }])),
+    refreshChats: vi.fn(() => Promise.resolve()),
+    refreshProjects: vi.fn(() => Promise.resolve()),
+    retry: vi.fn(),
+    drop: vi.fn(),
+    press: vi.fn(() => Promise.resolve()),
+  };
+}
+
+function finish(state: ShallowRef<ClientState>, agent: ComputedRef<AgentState>, o: { canAttach?: boolean }, calls: Calls): Fake {
+  return {
+    state,
+    agent,
+    error: ref(''),
+    active: ref(null),
+    canAttach: o.canAttach ?? true,
+    start: vi.fn(),
+    usePolicy: vi.fn(),
+    stop: vi.fn(),
+    fileUrl: vi.fn(() => Promise.resolve('/api/app/files/x')),
+    has: (f: string) => agent.value.features.includes(f),
+    ...calls,
+    calls,
+    set(change: (s: ClientState) => ClientState) {
+      state.value = change(state.value);
+    },
+  };
+}
+
+export const status = (c: string, value: string) => (s: ClientState) => eventReceived(s, 'main', { chat: c, seq: 1, type: 'status', status: value });

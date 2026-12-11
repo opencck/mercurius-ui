@@ -1,0 +1,216 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import ui from '@nuxt/ui/vue-plugin';
+import { afterEach, describe, expect, it } from 'vitest';
+import { nextTick } from 'vue';
+import { createDrafts } from '../../src/app/drafts.js';
+import { createImages } from '../../src/app/images.js';
+import ChatComposer from '../../src/chat/ChatComposer.vue';
+import ChatFeed from '../../src/chat/ChatFeed.vue';
+import ChatHeader from '../../src/chat/ChatHeader.vue';
+import ChatScreen from '../../src/chat/ChatScreen.vue';
+import ChatSidebar from '../../src/chat/ChatSidebar.vue';
+import ProjectPage from '../../src/chat/ProjectPage.vue';
+import { useLang } from '../../src/i18n.js';
+import { memoryStorage } from '../../src/settings/index.js';
+import { chat, fakeSession, message, status } from './fake-session.js';
+
+const global = { plugins: [ui] };
+const images = createImages(() => Promise.resolve('/x'), () => Promise.resolve(null));
+const body = () => document.body;
+
+afterEach(() => {
+  useLang('en');
+  document.body.innerHTML = '';
+});
+
+describe('the sidebar', () => {
+  const projects = [{ id: 2, name: 'Site', goal: '', status: 'active', access: 'write' }];
+  const chats = [
+    chat('ws:p5'),
+    chat('ws:c1', { title: 'Notes', unread: 4 }),
+    chat('ws:c2', { title: 'Release', kind: 'shared', project: 2, pinned: true }),
+    chat('telegram:-1', { title: 'Team', kind: 'place', messenger: 'telegram', project: 2, canWrite: false }),
+  ];
+
+  it('shows the private chat, pinned chats, unread and projects, and opens what is clicked', async () => {
+    const session = fakeSession({ chats, projects });
+    const view = mount(ChatSidebar, { props: { session, active: 'ws:c1', activeProject: null }, global });
+    expect(view.get('[data-chat-personal]').text()).toContain('Private chat');
+    expect(view.get('[data-pinned]').text()).toContain('Release');
+    expect(view.get('[data-chat="ws:c1"] [data-unread]').text()).toBe('4');
+    expect(view.find('[data-chat="ws:p5"]').exists()).toBe(false);
+    await view.get('[data-chat="telegram:-1"]').trigger('click');
+    await view.get('[data-project="2"]').trigger('click');
+    await view.get('[data-chat-personal]').trigger('click');
+    expect(view.emitted('open')).toEqual([['telegram:-1'], ['ws:p5']]);
+    expect(view.emitted('project')).toEqual([[2]]);
+  });
+
+  it('filters by the search', async () => {
+    const session = fakeSession({ chats, projects });
+    const view = mount(ChatSidebar, { props: { session, active: null, activeProject: null }, global });
+    await view.get('input[data-chat-search]').setValue('team');
+    expect(view.findAll('[data-chat]').map(b => b.attributes('data-chat'))).toEqual(['telegram:-1']);
+    await view.get('input[data-chat-search]').setValue('zzz');
+    expect(view.text()).toContain('Nothing found.');
+  });
+
+  it('creates a chat from its dialog and opens it', async () => {
+    const session = fakeSession({ chats, projects });
+    const view = mount(ChatSidebar, { props: { session, active: null, activeProject: null }, global, attachTo: body() });
+    await view.get('[data-new-chat]').trigger('click');
+    await flushPromises();
+    const title = body().querySelector<HTMLInputElement>('[data-chat-title] input, input[data-chat-title]')!;
+    title.value = 'Plans';
+    title.dispatchEvent(new Event('input'));
+    await nextTick();
+    body().querySelector<HTMLElement>('[data-chat-create-ok]')!.click();
+    await flushPromises();
+    expect(session.calls.createChat).toHaveBeenCalledWith('private', 'Plans', null);
+    expect(view.emitted('open')).toEqual([['ws:c99']]);
+  });
+
+  it('says there are no chats yet', () => {
+    const view = mount(ChatSidebar, { props: { session: fakeSession(), active: null, activeProject: null }, global });
+    expect(view.find('[data-no-chats]').exists()).toBe(true);
+  });
+});
+
+describe('the feed', () => {
+  const props = (over: Record<string, unknown> = {}) => ({ chat: 'ws:c1', group: true, canWrite: true, buttons: false, images, openLink: () => undefined, download: null, ...over });
+
+  it('names the authors in a group, quotes a reply and offers to reply', async () => {
+    const session = fakeSession({
+      chats: [chat('ws:c1', { kind: 'shared', project: 2 })],
+      pages: { 'ws:c1': [message('m1', { author: 'person', member: 7, name: 'Bob', text: 'Hi all' }), message('m2', { replyTo: 'm1', text: 'Hello Bob' }), message('m3', { author: 'person', member: 5, name: 'Ann', text: 'mine' })] },
+    });
+    const view = mount(ChatFeed, { props: { session, ...props() }, global });
+    const items = view.findAll('[data-message]');
+    expect(items[0]!.text()).toContain('Bob');
+    expect(items[1]!.get('[data-quote]').text()).toContain('Hi all');
+    expect(items[2]!.text()).not.toContain('Ann');
+    await items[0]!.get('[data-reply]').trigger('click');
+    expect(view.emitted('reply')?.[0]?.[0]).toMatchObject({ id: 'm1' });
+  });
+
+  it('folds the steps of a turn into one line and draws the answer being written', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
+    session.set(s => ({ ...s }));
+    const ev = (seq: number, payload: object) => ({ chat: 'ws:c1', seq, ...payload });
+    const { eventReceived } = await import('../../src/state/index.js');
+    session.set(s => eventReceived(s, 'main', ev(1, { type: 'stream.start', stream: 's1', text: 'Work' }) as never));
+    session.set(s => eventReceived(s, 'main', ev(2, { type: 'stream.step', stream: 's1', step: 't1', title: 'read_file(a.md)', state: 'running' }) as never));
+    const view = mount(ChatFeed, { props: { session, ...props({ group: false }) }, global });
+    expect(view.get('[data-draft]').text()).toContain('read_file(a.md)');
+    expect(view.get('[data-draft]').text()).toContain('Steps: 1');
+    session.set(s => eventReceived(s, 'main', ev(3, { type: 'stream.step', stream: 's1', step: 't1', title: 'read_file(a.md)', state: 'done' }) as never));
+    session.set(s => eventReceived(s, 'main', ev(4, { type: 'stream.stop', stream: 's1', text: 'Done', message: 'm9' }) as never));
+    await nextTick();
+    expect(view.find('[data-draft]').exists()).toBe(false);
+    expect(view.get('[data-message-id="m9"] [data-steps] summary').text()).toBe('Steps: 1');
+  });
+
+  it('says a chat is empty', () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
+    const view = mount(ChatFeed, { props: { session, ...props() }, global });
+    expect(view.find('[data-no-messages]').exists()).toBe(true);
+  });
+});
+
+describe('the input', () => {
+  const mountComposer = (session = fakeSession({ chats: [chat('ws:c1')] }), over: Record<string, unknown> = {}) =>
+    mount(ChatComposer, { props: { session, chat: 'ws:c1', item: chat('ws:c1'), replyTo: null, drafts: createDrafts(memoryStorage()), ...over }, global });
+
+  it('sends on Enter, keeps Shift+Enter for a new line, and keeps a draft per chat', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1'), chat('ws:c2')] });
+    const drafts = createDrafts(memoryStorage());
+    const view = mountComposer(session, { drafts });
+    const input = view.get('textarea[data-input]');
+    await input.setValue('half');
+    await view.setProps({ chat: 'ws:c2' });
+    expect((input.element as HTMLTextAreaElement).value).toBe('');
+    await view.setProps({ chat: 'ws:c1' });
+    expect((input.element as HTMLTextAreaElement).value).toBe('half');
+    await input.trigger('keydown', { key: 'Enter', shiftKey: true });
+    expect(session.calls.send).not.toHaveBeenCalled();
+    await input.trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    expect(session.calls.send).toHaveBeenCalledWith('ws:c1', 'half', {});
+    expect(drafts.get('ws:c1')).toBe('');
+  });
+
+  it('suggests commands after a slash and takes one with Tab', async () => {
+    const view = mountComposer();
+    const input = view.get('textarea[data-input]');
+    await input.setValue('/mo');
+    await flushPromises();
+    expect(view.get('[data-suggestions]').text()).toContain('/model');
+    expect(view.get('[data-suggestions]').text()).not.toContain('/new');
+    await input.trigger('keydown', { key: 'Tab' });
+    expect((input.element as HTMLTextAreaElement).value).toBe('/model ');
+  });
+
+  it('attaches files within the limit of the agent and sends them', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')] });
+    const view = mountComposer(session);
+    const files = [new File(['a'], 'a.txt'), new File(['b'], 'b.txt'), new File(['c'], 'c.txt')];
+    const picker = view.get('input[type="file"]');
+    Object.defineProperty(picker.element, 'files', { value: files, configurable: true });
+    await picker.trigger('change');
+    expect(view.findAll('[data-attachments] li')).toHaveLength(2);
+    expect(view.get('[data-problem]').text()).toBe('At most 2 files in a message.');
+    await view.get('form').trigger('submit');
+    await flushPromises();
+    expect(session.calls.send.mock.calls[0]?.[2]).toMatchObject({ files: [{ name: 'a.txt' }, { name: 'b.txt' }] });
+  });
+
+  it('tells where a message to a place of a messenger goes, and Esc stops a running turn', async () => {
+    const session = fakeSession({ chats: [chat('telegram:-1', { kind: 'place', messenger: 'telegram' })] });
+    session.set(status('telegram:-1', 'working'));
+    const view = mountComposer(session, { chat: 'telegram:-1', item: chat('telegram:-1', { kind: 'place', messenger: 'telegram' }) });
+    expect(view.get('[data-to-messenger]').text()).toBe('Goes to Telegram from the bot, under your name.');
+    await view.get('textarea[data-input]').trigger('keydown', { key: 'Escape' });
+    expect(session.calls.stopRun).toHaveBeenCalledWith('telegram:-1');
+  });
+});
+
+describe('the head of a chat and the page of a project', () => {
+  it('shows the kind, the state, the project and what chat.info gave', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { kind: 'shared', project: 2 })], projects: [{ id: 2, name: 'Site', goal: '', status: 'active', access: 'own' }] });
+    session.set(status('ws:c1', 'working'));
+    const view = mount(ChatHeader, { props: { session, chat: 'ws:c1', item: session.agent.value.chats['ws:c1']!, title: 'Release' }, global });
+    await flushPromises();
+    expect(view.get('[data-chat-kind]').text()).toBe('Shared');
+    expect(view.get('[data-chat-status]').text()).toContain('Working');
+    expect(view.get('[data-chat-project]').text()).toBe('Site');
+    expect(view.findAll('[data-chat-detail]').map(d => d.text())).toEqual(['Model: model-x', 'Effort: high', 'Spent today: $0.10']);
+    await view.get('[data-members]').trigger('click');
+    expect(view.emitted('members')).toHaveLength(1);
+  });
+
+  it('shows the goal, the members, the chats and walks the folder', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { project: 2, title: 'Plans' })], projects: [{ id: 2, name: 'Site', goal: 'Ship it', status: 'active', access: 'own' }] });
+    const view = mount(ProjectPage, { props: { session, project: 2 }, global });
+    await flushPromises();
+    expect(view.get('[data-project-goal]').text()).toBe('Ship it');
+    expect(view.get('[data-project-members]').text()).toContain('Bob');
+    expect(view.text()).toContain('Plans');
+    expect(view.get('[data-project-files]').text()).toContain('2.0 KB');
+    await view.get('[data-dir="docs"]').trigger('click');
+    expect(session.calls.projectFiles).toHaveBeenLastCalledWith(2, 'docs');
+  });
+});
+
+describe('the chat view', () => {
+  it('opens the private chat first and a chosen chat then', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: { 'ws:p5': [message('m1', { text: 'Welcome' })] } });
+    const view = mount(ChatScreen, { props: { session, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()) }, global });
+    await flushPromises();
+    expect(view.get('[data-chat-pane]').attributes('data-chat-pane')).toBe('ws:p5');
+    expect(view.text()).toContain('Welcome');
+    await view.get('aside [data-chat="ws:c1"]').trigger('click');
+    expect(view.get('[data-chat-pane]').attributes('data-chat-pane')).toBe('ws:c1');
+    expect(session.calls.open).toHaveBeenLastCalledWith('ws:c1');
+    expect(session.calls.close).toHaveBeenCalledWith('ws:p5');
+  });
+});

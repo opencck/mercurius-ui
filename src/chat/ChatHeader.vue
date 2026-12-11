@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import UBadge from '@nuxt/ui/components/Badge.vue';
+import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
+import { computed, ref, watch } from 'vue';
+import type { Session } from '../app/session.js';
+import { markOf, projectName } from '../app/sidebar.js';
+import { t } from '../i18n.js';
+import type { ChatInfo, ChatItem } from '../protocol/index.js';
+import { emptyConversation, liveStream, own } from '../state/index.js';
+import ChatActions from './ChatActions.vue';
+import './words.js';
+
+// The head of a chat: its kind, title and project, the state of the turn; the model, the effort and today's spending
+// when the agent shows them to this member (`chat.info`); the members of a shared chat and the menu of the chat.
+// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — шапка чата
+const props = defineProps<{ session: Session; chat: string; item: ChatItem | null; title: string }>();
+const emit = defineEmits<{ sidebar: []; project: [project: number]; members: []; gone: [] }>();
+
+const agent = computed(() => props.session.agent.value);
+const conversation = computed(() => own(agent.value.conversations, props.chat) ?? emptyConversation(props.chat));
+const status = computed(() => (liveStream(conversation.value) !== null ? 'working' : conversation.value.status));
+const mark = computed(() => (props.item === null ? 'personal' : markOf(props.item)));
+const info = ref<ChatInfo | null>(null);
+const project = computed(() => props.item?.project ?? info.value?.project ?? null);
+const details = computed(() => [
+  info.value?.model === null || info.value?.model === undefined ? null : `${t('model')}: ${info.value.model}`,
+  info.value?.effort === null || info.value?.effort === undefined ? null : `${t('effort')}: ${info.value.effort}`,
+  info.value?.usage === null || info.value?.usage === undefined ? null : `${t('usage')}: ${info.value.usage}`,
+].filter((x): x is string => x !== null));
+
+async function loadInfo(): Promise<void> {
+  const chat = props.chat;
+  const got = await props.session.chatInfo(chat);
+  if (chat === props.chat) {
+    info.value = got;
+  }
+}
+
+// read again when a turn ends: the spending changed, the model may have
+watch(() => [props.chat, agent.value.connection === 'online'], () => {
+  info.value = null;
+  void loadInfo();
+}, { immediate: true });
+watch(status, (now, before) => {
+  if (before === 'working' && now !== 'working') {
+    void loadInfo();
+  }
+});
+</script>
+
+<template>
+  <header class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-2" data-chat-header>
+    <UButton class="lg:hidden" size="sm" color="neutral" variant="ghost" icon="i-lucide-panel-left" :aria-label="t('openChats')" data-open-sidebar @click="emit('sidebar')" />
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-2">
+        <span class="min-w-0 truncate font-medium" data-chat-title>{{ title }}</span>
+        <UBadge v-if="item !== null" size="sm" variant="subtle" color="neutral" class="shrink-0" data-chat-kind>{{ t('kind.' + mark) }}</UBadge>
+        <UBadge v-if="status !== 'idle'" size="sm" variant="subtle" :color="status === 'working' ? 'primary' : 'warning'" class="shrink-0" data-chat-status>
+          <UIcon v-if="status === 'working'" name="i-lucide-loader-circle" class="animate-spin" />{{ t('status.' + status) }}
+        </UBadge>
+        <UBadge v-if="item?.mentionOnly" size="sm" variant="subtle" color="neutral" icon="i-lucide-at-sign" class="shrink-0" :title="t('mentionOnlyOn')" />
+      </div>
+      <p class="flex min-w-0 items-center gap-2 text-xs text-muted">
+        <button v-if="project !== null" type="button" class="inline-flex min-w-0 items-center gap-1 hover:text-default" data-chat-project @click="emit('project', project)">
+          <UIcon name="i-lucide-folder" class="shrink-0" /><span class="truncate">{{ projectName(agent, project) }}</span>
+        </button>
+        <span v-for="d in details" :key="d" class="min-w-0 truncate" data-chat-detail>{{ d }}</span>
+      </p>
+    </div>
+    <UButton v-if="item?.kind === 'shared'" size="sm" color="neutral" variant="ghost" icon="i-lucide-users" :aria-label="t('members')" data-members @click="emit('members')" />
+    <ChatActions v-if="item !== null" :session="session" :chat="item" size="sm" @members="emit('members')" @gone="emit('gone')" />
+  </header>
+</template>

@@ -66,7 +66,7 @@ describe('AppClient', () => {
     h.links[0]!.ev.open();
     await flush();
     expect(h.links[0]!.calls.map(c => c.method)).toEqual(['app.hello']);
-    expect(h.client.hello).toEqual(HELLO);
+    expect(h.client.hello).toEqual({ ...HELLO, features: [] });
     h.push(0, event(1, 'stream.start', { stream: 's', text: '' }));
     h.push(0, event(2, 'stream.delta', { stream: 's', text: 'a' }));
     h.push(0, event(2, 'stream.delta', { stream: 's', text: 'a' }));
