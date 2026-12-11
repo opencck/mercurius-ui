@@ -316,8 +316,15 @@ export class AppClient {
     }
   }
 
-  /** The projects the member sees; they come as a frame of the WebSocket API before the result of `chat.send`. */
+  /**
+   * The projects the member sees: by `projects.list` when the server offers it (after the hello a frame of the
+   * WebSocket API reaches the device as an event, not as a frame); an older server answers a frame of the WebSocket API
+   * before the result of `chat.send`.
+   */
   async projects(): Promise<Project[]> {
+    if (this.hello?.features.includes('project') === true) {
+      return this.typed('projects.list', {}, decodeProjects);
+    }
     const call = await this.frameCall('projects', { type: 'projects' });
     if (call.error !== null) {
       throw new RpcError(RPC_INVALID_PARAMS, call.error);

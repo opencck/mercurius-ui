@@ -325,4 +325,20 @@ describe('the session of a carrier', () => {
     expect(lists - before).toBe(2);
     session.stop();
   });
+
+  it('asks the projects by a method when the server offers it', async () => {
+    const agent = fakeAgent({
+      'app.hello': () => ({ ...HELLO, features: ['project'] }),
+      'chats.list': () => ({ items: [] }),
+      'projects.list': () => ({ items: [{ id: 2, name: 'Site', goal: '', status: 'active', access: 'own' }] }),
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example' });
+    session.start('wss://a.example/connect/ws');
+    await settle();
+    await session.refreshProjects();
+    expect(session.error.value).toBe('');
+    expect(Object.values(session.agent.value.projects).map(p => p.name)).toEqual(['Site']);
+    expect(agent.calls.map(c => c.method)).not.toContain('chat.send');
+    session.stop();
+  });
 });
