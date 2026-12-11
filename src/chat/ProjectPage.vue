@@ -35,10 +35,16 @@ async function loadFiles(): Promise<void> {
 }
 
 watch(() => [props.project, agent.value.connection === 'online'], async () => {
+  const project = props.project;
   loading.value = true;
   path.value = '';
   files.value = null;
-  info.value = await props.session.project(props.project);
+  info.value = null;
+  const got = await props.session.project(project);
+  if (project !== props.project) {
+    return;
+  }
+  info.value = got;
   loading.value = false;
   await loadFiles();
 }, { immediate: true });

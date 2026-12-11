@@ -110,6 +110,15 @@ describe('the feed', () => {
     expect(view.get('[data-message-id="m9"] [data-steps] summary').text()).toBe('Steps: 1');
   });
 
+  it('keeps only the messages near the view in the page, however long the chat', () => {
+    const long = Array.from({ length: 2000 }, (_, i) => message('m' + String(i), { text: 'line ' + String(i) }));
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': long } });
+    const view = mount(ChatFeed, { props: { session, ...props({ group: false }) }, global });
+    const drawn = view.findAll('[data-message]').length;
+    expect(drawn).toBeGreaterThan(0);
+    expect(drawn).toBeLessThan(60);
+  });
+
   it('says a chat is empty', () => {
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
     const view = mount(ChatFeed, { props: { session, ...props() }, global });
@@ -136,6 +145,24 @@ describe('the input', () => {
     await input.trigger('keydown', { key: 'Enter' });
     await flushPromises();
     expect(session.calls.send).toHaveBeenCalledWith('ws:c1', 'half', {});
+    expect(drafts.get('ws:c1')).toBe('');
+  });
+
+  it('keeps the draft of the chat it moved to when a send with files ends after the move', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1'), chat('ws:c2')] });
+    let finish: (v: boolean) => void = () => undefined;
+    session.calls.send.mockImplementation(() => new Promise<boolean>(r => { finish = r; }) as unknown as boolean);
+    const drafts = createDrafts(memoryStorage());
+    drafts.set('ws:c2', 'other draft');
+    const view = mountComposer(session, { drafts });
+    const input = view.get('textarea[data-input]');
+    await input.setValue('with a file');
+    await view.get('form').trigger('submit');
+    await view.setProps({ chat: 'ws:c2' });
+    finish(true);
+    await flushPromises();
+    expect((input.element as HTMLTextAreaElement).value).toBe('other draft');
+    expect(drafts.get('ws:c2')).toBe('other draft');
     expect(drafts.get('ws:c1')).toBe('');
   });
 

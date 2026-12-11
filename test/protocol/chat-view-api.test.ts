@@ -36,7 +36,7 @@ describe('the answers the chat view reads', () => {
       { name: '../etc', dir: false, size: 1, modified: null },
       { name: 'a\\b', dir: false, size: 1, modified: null },
     ] });
-    expect(files?.items.map(f => f.name)).toEqual(['a.md', 'src']);
+    expect(files?.items.map(f => f.name)).toEqual(['a.md', 'src', 'a\\b']);
     expect(files?.path).toBe('docs');
   });
 

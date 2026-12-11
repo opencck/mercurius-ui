@@ -5,9 +5,11 @@
 // spec: brief/client-app.md#досылка-и-квитанции — sends keep their clientId; a retry reuses it
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, RpcError, type ChatInfo, type ChatItem, type ChatMember, type Clock, type Command, type Dial, type Liveness,
+  AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatMember, type Clock, type Command, type Dial, type Liveness,
   type Outgoing, type ProjectFiles, type ProjectInfo, type State,
 } from '../protocol/index.js';
+import { t } from '../i18n.js';
+import { fill } from '../chat/words.js';
 import {
   agentAdded, chatMarked, chatsLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
   own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
@@ -26,6 +28,7 @@ export type PutFile = (path: string, file: Attachment) => Promise<boolean>;
 export const MAX_UPLOAD = 20_000_000;
 /** the chat is read again on screen at most this often */
 const READ_EVERY = 2000;
+const systemLater = systemClock;
 
 export interface SessionOptions {
   dial: Dial;
@@ -102,6 +105,11 @@ export function createSession(options: SessionOptions): Session {
   const shown = new Set<string>();
   /** when each chat was last marked read, so a stream of messages marks it once in a while */
   const readAt = new Map<string, number>();
+  /** a mark held back by the pace, sent when the pace allows: the chat read on screen is read on the server too */
+  const heldMarks = new Map<string, () => void>();
+  /** the list is read once at a time; a change during a read asks for one more */
+  let listing: Promise<void> | null = null;
+  let listAgain = false;
   let commandList: Promise<Command[]> | null = null;
   const apply = (change: (s: ClientState) => ClientState): void => {
     state.value = change(state.value);
@@ -162,10 +170,22 @@ export function createSession(options: SessionOptions): Session {
   /** Marks a chat read on the server (when it can) and here; `force` — now, not once in a while. */
   function markRead(chat: string, force: boolean): void {
     apply(s => chatMarked(s, AGENT, chat, { read: true }));
-    const last = readAt.get(chat) ?? -Infinity;
-    if (!has('marks') || (!force && now() - last < READ_EVERY) || client.state !== 'online') {
+    if (!has('marks') || client.state !== 'online') {
       return;
     }
+    const wait = READ_EVERY - (now() - (readAt.get(chat) ?? -Infinity));
+    if (!force && wait > 0) {
+      // too soon: one mark later, not none — or the chat comes back unread
+      if (!heldMarks.has(chat)) {
+        heldMarks.set(chat, (options.clock ?? systemLater).later(wait, () => {
+          heldMarks.delete(chat);
+          markRead(chat, true);
+        }));
+      }
+      return;
+    }
+    heldMarks.get(chat)?.();
+    heldMarks.delete(chat);
     readAt.set(chat, now());
     client.readChat(chat).catch(() => undefined);
   }
@@ -181,7 +201,7 @@ export function createSession(options: SessionOptions): Session {
     }
   }
 
-  async function refreshChats(): Promise<void> {
+  async function readChats(): Promise<void> {
     try {
       const chats = await client.chats();
       apply(s => chatsLoaded(s, AGENT, chats));
@@ -191,6 +211,22 @@ export function createSession(options: SessionOptions): Session {
     } catch (e) {
       fail(e);
     }
+  }
+
+  /** Reads the list of chats; asked again while it reads, it reads once more after, not once per ask. */
+  function refreshChats(): Promise<void> {
+    if (listing !== null) {
+      listAgain = true;
+      return listing;
+    }
+    listing = (async () => {
+      do {
+        listAgain = false;
+        await readChats();
+      } while (listAgain);
+      listing = null;
+    })();
+    return listing;
   }
 
   /** Runs an action of the list of chats; the list is read again after it (the event may come later). */
@@ -223,6 +259,7 @@ export function createSession(options: SessionOptions): Session {
   async function uploads(chat: string, files: Attachment[]): Promise<string[] | null> {
     const put = options.putFile;
     if (put === undefined) {
+      error.value = t('unavailable');
       return null;
     }
     const ids: string[] = [];
@@ -258,6 +295,10 @@ export function createSession(options: SessionOptions): Session {
     usePolicy: (policy) => client.usePolicy(policy),
     stop: () => {
       shown.clear();
+      for (const cancel of heldMarks.values()) {
+        cancel();
+      }
+      heldMarks.clear();
       client.stop();
     },
     async open(chat) {
@@ -272,6 +313,10 @@ export function createSession(options: SessionOptions): Session {
     close(chat) {
       if (active.value === chat) {
         active.value = null;
+      }
+      // a mark held back goes now: the chat leaves the screen read
+      if (heldMarks.has(chat)) {
+        markRead(chat, true);
       }
     },
     async older(chat) {
@@ -291,7 +336,15 @@ export function createSession(options: SessionOptions): Session {
       const files = opts.files ?? [];
       // the server counts characters (code points)
       const limits = agent.value.limits;
-      if ((body === '' && files.length === 0) || (limits !== null && ([...body].length > limits.text || files.length > limits.files))) {
+      if (body === '' && files.length === 0) {
+        return false;
+      }
+      if (limits !== null && [...body].length > limits.text) {
+        error.value = fill('tooLong', { n: limits.text });
+        return false;
+      }
+      if (limits !== null && files.length > limits.files) {
+        error.value = fill('tooManyFiles', { n: limits.files });
         return false;
       }
       if (files.length === 0) {
@@ -341,6 +394,8 @@ export function createSession(options: SessionOptions): Session {
     has,
     createChat: (kind, title, project) => ask(async () => {
       const chat = await client.createChat(kind, title, project);
+      // shown at once: the view opens it before the list is read again
+      apply(s => chatsLoaded(s, AGENT, [...Object.values(own(s.agents, AGENT)?.chats ?? {}), chat]));
       void refreshChats();
       return chat;
     }),
@@ -352,7 +407,12 @@ export function createSession(options: SessionOptions): Session {
         return false;
       }
       apply(s => chatMarked(s, AGENT, chat, { pinned }));
-      return act(() => client.pinChat(chat, pinned));
+      const done = await act(() => client.pinChat(chat, pinned));
+      if (!done) {
+        // refused (too many pinned): the list says what is true
+        void refreshChats();
+      }
+      return done;
     },
     joinChat: (chat) => act(() => client.joinChat(chat)),
     leaveChat: (chat) => act(() => client.leaveChat(chat)),

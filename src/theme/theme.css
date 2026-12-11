@@ -162,9 +162,3 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
-
-/* a message of the chat feed off screen: the browser skips its layout and paint; the size is a guess until it draws */
-.m-feed-item {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 96px;
-}

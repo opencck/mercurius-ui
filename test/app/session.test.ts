@@ -279,4 +279,50 @@ describe('the session of a carrier', () => {
     expect(agent.calls.find(c => c.method === 'chat.submit')?.params).toMatchObject({ chat, text: '', files: [{ file: 'u-a.png' }], replyTo: 'm0' });
     session.stop();
   });
+
+  it('sends a read mark held back by the pace later, and on leaving the chat', async () => {
+    let time = 0;
+    // only the timers of the marks (1500 ms here) are run by hand; the rest of the client's timers never fire
+    const marks: (() => void)[] = [];
+    const clock = { later: (ms: number, fn: () => void) => { if (ms === 1500) marks.push(fn); return () => { const i = marks.indexOf(fn); if (i !== -1) marks.splice(i, 1); }; } };
+    let lists = 0;
+    const agent = fakeAgent({
+      'app.hello': () => ({ ...HELLO, features: ['marks'] }),
+      'chats.list': () => { lists++; return { items: [] }; },
+      'chat.history': () => ({ items: [], next: null }),
+      'chats.read': () => ({ ok: true }),
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example', clock, now: () => time });
+    session.start('wss://a.example/connect/ws');
+    await session.open('ws:c1');
+    await settle();
+    const reads = () => agent.calls.filter(c => c.method === 'chats.read').length;
+    expect(reads()).toBe(1);
+
+    time = 500;
+    agent.notify('chat.event', { chat: 'ws:c1', seq: 1, type: 'message', payload: { id: 'm1', author: 'bot', text: 'a' } });
+    await settle();
+    expect(reads()).toBe(1);
+    // the held mark goes when the pace allows
+    time = 2500;
+    expect(marks).toHaveLength(1);
+    marks.shift()?.();
+    await settle();
+    expect(reads()).toBe(2);
+
+    time = 3000;
+    agent.notify('chat.event', { chat: 'ws:c1', seq: 2, type: 'message', payload: { id: 'm2', author: 'bot', text: 'b' } });
+    session.close('ws:c1');
+    await settle();
+    expect(reads()).toBe(3);
+
+    // many changes while the list is read: one more read after, not one per change
+    const before = lists;
+    void session.refreshChats();
+    void session.refreshChats();
+    void session.refreshChats();
+    await settle();
+    expect(lists - before).toBe(2);
+    session.stop();
+  });
 });

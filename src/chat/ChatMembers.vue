@@ -21,11 +21,15 @@ const me = computed(() => props.session.agent.value.member?.id ?? null);
 const isMember = computed(() => members.value?.some(m => m.id === me.value) ?? true);
 
 async function load(): Promise<void> {
+  const chat = props.chat.id;
   loading.value = true;
   const [inChat, project] = await Promise.all([
-    props.session.members(props.chat.id),
+    props.session.members(chat),
     props.chat.project === null ? Promise.resolve(null) : props.session.project(props.chat.project),
   ]);
+  if (chat !== props.chat.id) {
+    return;
+  }
   members.value = inChat;
   const ids = new Set((inChat ?? []).map(m => m.id));
   candidates.value = (project?.members ?? []).filter(m => !ids.has(m.id));

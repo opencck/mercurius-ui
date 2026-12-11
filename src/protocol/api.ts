@@ -333,7 +333,7 @@ export function decodeProjectFiles(v: unknown): ProjectFiles | null {
     const size = f.size === undefined || f.size === null ? 0 : int(f.size, 0);
     const modified = optStr(f.modified, 40);
     // a name is one part of a path: never a separator, never a step up
-    return name === null || name === '' || name === '.' || name === '..' || [...'/\\\0'].some(c => name.includes(c)) || dir === null || size === null || modified === undefined
+    return name === null || name === '' || name === '.' || name === '..' || [...'/\0'].some(c => name.includes(c)) || dir === null || size === null || modified === undefined
       ? null : { name, dir, size, modified };
   });
   return path === null || list === null ? null : { path, items: list };
@@ -344,7 +344,8 @@ export function decodeChatInfo(v: unknown): ChatInfo | null {
     return null;
   }
   const project = v.project === null || v.project === undefined ? null : int(v.project, 1);
-  const model = optStr(v.model, 200);
+  // an unset model may come as '': nothing to show
+  const model = v.model === '' ? null : optStr(v.model, 200);
   const effort = optStr(v.effort, 40);
   // the spending of the agent since midnight UTC, in USD: shown as money, two places
   const day = isObj(v.usage) && typeof v.usage.day === 'number' && Number.isFinite(v.usage.day) && v.usage.day >= 0 ? v.usage.day : null;

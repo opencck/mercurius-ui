@@ -74,8 +74,13 @@ export function createImages(ticket: (chat: string, file: string) => Promise<str
     if (!known.has(key)) {
       known.set(key, null);
       void load(key, chat, file);
+      return null;
     }
-    return known.get(key) ?? null;
+    const hit = known.get(key) ?? null;
+    // used again: the newest, so a picture on screen is not the one that goes when the cache is full
+    known.delete(key);
+    known.set(key, hit);
+    return hit;
   }
 
   return {

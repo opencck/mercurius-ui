@@ -45,4 +45,24 @@ describe('pictures of a chat', () => {
     expect(isImage('photo.JPG', null)).toBe(true);
     expect(isImage('notes.txt', null)).toBe(false);
   });
+
+  it('keeps a picture used again over one not used since', async () => {
+    let made = 0;
+    const revoked: string[] = [];
+    const images = createImages((_c, f) => Promise.resolve('/t/' + f), () => Promise.resolve(new Blob(['x'], { type: 'image/png' })), {
+      make: () => 'blob:' + String(made++),
+      revoke: (u: string) => { revoked.push(u); },
+    });
+    images.url('c', 'first');
+    await tick();
+    for (let i = 0; i < 63; i++) {
+      images.url('c', 'f' + String(i));
+    }
+    await tick();
+    expect(images.url('c', 'first')).toBe('blob:0');
+    images.url('c', 'one-more');
+    await tick();
+    expect(revoked).not.toContain('blob:0');
+    expect(images.url('c', 'first')).toBe('blob:0');
+  });
 });

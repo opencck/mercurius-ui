@@ -4,3 +4,14 @@ import { addCollection } from '@iconify/vue';
 import { icons } from '@iconify-json/lucide';
 
 addCollection(icons);
+
+// jsdom lays nothing out: the feed of a chat gets the size of a window, so its virtual list draws a screenful.
+for (const side of typeof HTMLElement === 'undefined' ? [] : ['clientHeight', 'clientWidth'] as const) {
+  const base = Object.getOwnPropertyDescriptor(HTMLElement.prototype, side) ?? Object.getOwnPropertyDescriptor(Element.prototype, side);
+  Object.defineProperty(HTMLElement.prototype, side, {
+    configurable: true,
+    get(this: HTMLElement): number {
+      return this.hasAttribute('data-chat-feed') ? 800 : (base?.get?.call(this) as number | undefined) ?? 0;
+    },
+  });
+}

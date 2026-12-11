@@ -11,7 +11,7 @@ const msg = (id: string, over: Partial<ChatMessage>): ChatMessage => ({
   id, author: 'bot', member: null, name: 'Mercurius', text: '', replyTo: null, buttons: [], files: [], at: null, editedAt: null, ...over,
 });
 
-export function storySession(o: { working?: boolean; offline?: boolean; empty?: boolean } = {}): Session {
+export function storySession(o: { working?: boolean; offline?: boolean; empty?: boolean; long?: boolean } = {}): Session {
   let s = agentAdded(emptyState(), newAgent('main', 'https://agent.example'));
   s = helloReceived(s, 'main', { protocol: 1, epoch: 'e', member: { id: 1, name: 'Ann' }, messengers: ['telegram', 'slack'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true }, features: ['marks', 'members', 'project', 'info'] });
   s = { ...s, agents: { ...s.agents, main: { ...s.agents.main!, connection: o.offline === true ? 'offline' : 'online' } } };
@@ -36,6 +36,12 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
       ],
       next: 5,
     }, false);
+  }
+  if (o.long === true) {
+    const items = Array.from({ length: 3000 }, (_, i) => msg('l' + String(i), i % 3 === 0
+      ? { author: 'person', member: 1, name: 'Ann', text: 'Question ' + String(i) }
+      : { text: 'Answer ' + String(i) + (i % 5 === 0 ? '\n\n```\ncode line\nsecond line\n```' : '') }));
+    s = pageReceived(s, 'main', 'ws:p1', { items, next: null }, false);
   }
   if (o.working === true) {
     s = eventReceived(s, 'main', { chat: 'ws:p1', seq: 1, type: 'stream.start', stream: 's1', text: 'Checking the logs' });

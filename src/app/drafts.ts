@@ -26,6 +26,11 @@ function read(storage: SettingsStorage): Map<string, string> {
   }
 }
 
+/** Forgets every draft of the device: on signing out, so the next person on it does not read them. */
+export function clearDrafts(storage: SettingsStorage = defaultStorage()): void {
+  storage.set(DRAFTS_KEY, '[]');
+}
+
 export function createDrafts(storage: SettingsStorage = defaultStorage()): Drafts {
   const drafts = read(storage);
   return {

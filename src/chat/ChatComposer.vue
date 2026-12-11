@@ -45,6 +45,7 @@ watch(() => props.chat, (chat, before) => {
   text.value = props.drafts.get(chat);
   files.value = [];
   problem.value = '';
+  sending.value = false;
 });
 watch(text, (v) => props.drafts.set(props.chat, v));
 
@@ -91,11 +92,19 @@ async function submit(): Promise<void> {
   if (!canSend.value) {
     return;
   }
+  const chat = props.chat;
   sending.value = true;
-  const sent = await props.session.send(props.chat, text.value, {
+  const sent = await props.session.send(chat, text.value, {
     ...(files.value.length > 0 ? { files: files.value } : {}),
     ...(props.replyTo === null ? {} : { replyTo: props.replyTo.id }),
   });
+  if (props.chat !== chat) {
+    // the person moved to another chat while the files went: its draft stays, the sent chat's draft goes
+    if (sent) {
+      props.drafts.set(chat, '');
+    }
+    return;
+  }
   sending.value = false;
   if (sent) {
     text.value = '';
