@@ -284,7 +284,7 @@ export function decodeProjects(v: unknown): Project[] | null {
 }
 
 /** A one-time code to connect this computer as a machine of the member (`machines.code`). */
-export type MachineCode = { code: string; server: string; serverKey: string; expires: string };
+export type MachineCode = { code: string; server: string; serverKey: string; expires: number };
 
 export function decodeMachineCode(v: unknown): MachineCode | null {
   if (typeof v !== 'object' || v === null) {
@@ -292,7 +292,7 @@ export function decodeMachineCode(v: unknown): MachineCode | null {
   }
   const { code, server, serverKey, expires } = v as Record<string, unknown>;
   return typeof code === 'string' && code !== '' && code.length <= 256 && typeof server === 'string' && /^https?:\/\//.test(server) && server.length <= 512
-    && typeof serverKey === 'string' && /^SHA256:[0-9a-f]{64}$/.test(serverKey) && typeof expires === 'string' && expires.length <= 64
+    && typeof serverKey === 'string' && /^SHA256:[0-9a-f]{64}$/.test(serverKey) && typeof expires === 'number' && Number.isInteger(expires) && expires > 0
     ? { code, server, serverKey, expires }
     : null;
 }
