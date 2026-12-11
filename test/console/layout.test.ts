@@ -70,7 +70,16 @@ describe('the layout of the console view', () => {
     for (let i = 0; i < 20; i++) {
       deep = { type: 'branch', size: 1, children: [deep] };
     }
-    expect(readEnvelope({ schema: 1, panes: [{ id: 'pa', chat: 'ws:c1' }], tree: { orientation: 'HORIZONTAL', root: deep } })).toBeNull();
+    // too deep: nothing of it is shown
+    expect(readEnvelope({ schema: 1, panes: [{ id: 'pa', chat: 'ws:c1' }], tree: { orientation: 'HORIZONTAL', root: deep } })?.panes).toEqual([]);
+    // a group id repeated: the second gets its own
+    const twice = readEnvelope({ schema: 1, panes: [{ id: 'pa', chat: 'a' }, { id: 'pb', chat: 'b' }], tree: { orientation: 'HORIZONTAL', root: { type: 'branch', size: 1, children: [
+      { type: 'leaf', id: 'g1', views: ['pa'], size: 1 }, { type: 'leaf', id: 'g1', views: ['pb'], size: 1 },
+    ] } } });
+    const ids = twice?.tree.root.type === 'branch' ? twice.tree.root.children.map(c => (c.type === 'leaf' ? c.id : '')) : [];
+    expect(new Set(ids).size).toBe(2);
+    // every pane closed: an empty layout, kept as it is
+    expect(readEnvelope({ schema: 1, panes: [], tree: { orientation: 'HORIZONTAL', root: { type: 'branch', size: 1, children: [] } } })?.panes).toEqual([]);
   });
 
   it('makes ready layouts of one, two columns and a grid', () => {

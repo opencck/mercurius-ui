@@ -173,7 +173,7 @@ describe('the state of the client app', () => {
     s = layoutLoaded(s, 'a1', 2, { schema: 1, panes: [], tree: {} }, 4);
     expect(noticeReceived(s, 'a1', { type: 'layout.changed', project: 2, version: 4 })).toBe(s);
     s = noticeReceived(s, 'a1', { type: 'layout.changed', project: 2, version: 5 });
-    expect(s.agents.a1!.layouts['2']).toMatchObject({ version: 4, stale: true });
+    expect(s.agents.a1!.layouts['2']).toMatchObject({ version: 5, stale: true });
   });
 
   it('never changes the state it was given', () => {

@@ -80,7 +80,7 @@ describe('a console pane', () => {
     await input.trigger('keydown', { key: 'ArrowDown' });
     expect((input.element as HTMLTextAreaElement).value).toBe('');
     await input.setValue('half');
-    await input.trigger('keydown', { key: 'c', ctrlKey: true });
+    await input.trigger('keydown', { key: 'с', code: 'KeyC', ctrlKey: true });
     expect((input.element as HTMLTextAreaElement).value).toBe('');
   });
 

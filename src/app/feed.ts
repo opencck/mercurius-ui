@@ -181,7 +181,8 @@ export function useChatInfo(session: Session, chat: () => string, status: () => 
       info.value = got;
     }
   }
-  watch(() => [chat(), session.agent.value.connection === 'online'], () => {
+  // a string, so a new state of the agent with the same chat and link reads nothing again
+  watch(() => `${chat()}\n${session.agent.value.connection === 'online' ? 1 : 0}`, () => {
     info.value = null;
     void load();
   }, { immediate: true });

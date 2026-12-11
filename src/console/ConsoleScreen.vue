@@ -51,9 +51,12 @@ const narrow = ref(typeof window !== 'undefined' && window.matchMedia(NARROW).ma
 const tab = ref<string | null>(null);
 const paletteOpen = ref(false);
 const query = ref('');
-let applying = false;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let writtenVersion = -1;
+/** the layout as last read or written, so applying it (dockview tells of the change a moment later) writes nothing */
+let lastJson = '';
+/** saving waits for a layout read from the server: a failed read must not replace the layout kept there */
+let ready = false;
 
 const projects = computed(() => Object.values(agent.value.projects).sort((a, b) => a.name.localeCompare(b.name)));
 const projectItems = computed(() => [{ label: t('console.noProject'), value: 'none' as const }, ...projects.value.map(p => ({ label: p.name, value: p.id }))]);
@@ -80,34 +83,59 @@ const paneProps = (chat: string) => {
 
 // --- the layout: read, applied, written
 
+/** What the tiling shows now, as the server would keep it. */
+const current = (dock: DockviewApi): Envelope => fromDockview(dock.toJSON());
+
 function apply(next: Envelope): void {
   env.value = next;
   tab.value = next.panes.find(p => p.id === tab.value)?.id ?? next.panes[0]?.id ?? null;
   const dock = api.value;
   if (dock === null) {
+    lastJson = JSON.stringify(next);
     return;
   }
-  applying = true;
   try {
     dock.clear();
     if (next.panes.length > 0) {
       dock.fromJSON(toDockview(next, titleOf) as unknown as Parameters<DockviewApi['fromJSON']>[0]);
     }
-  } finally {
-    applying = false;
+  } catch {
+    // a layout dockview refuses: nothing of it is shown, and nothing is written over it
+    dock.clear();
   }
+  lastJson = JSON.stringify(current(dock));
 }
 
+/** Reads the layout of the project; a failed read shows a default and writes nothing until a read succeeds. */
 async function load(): Promise<void> {
   const at = projectId.value;
+  ready = false;
   const got = await props.session.layout(at);
   if (at !== projectId.value) {
     return;
   }
-  writtenVersion = got?.version ?? -1;
-  dropped.value = (got?.dropped.length ?? 0) > 0;
-  const read = got === null ? null : readEnvelope(got.layout);
-  apply(read ?? preset('one', chats.value.slice(0, 1)));
+  if (got === null) {
+    apply(preset('one', chats.value.slice(0, 1)));
+    return;
+  }
+  writtenVersion = got.version;
+  dropped.value = got.dropped.length > 0;
+  apply(readEnvelope(got.layout) ?? preset('one', chats.value.slice(0, 1)));
+  ready = true;
+}
+
+/** Writes the layout of the project, if it changed since it was last read or written. */
+function write(at: number | null, next: Envelope): void {
+  const json = JSON.stringify(next);
+  if (!ready || at !== projectId.value || json === lastJson) {
+    return;
+  }
+  lastJson = json;
+  void props.session.putLayout(at, next as unknown as Record<string, unknown>).then((v) => {
+    if (v !== null) {
+      writtenVersion = v;
+    }
+  });
 }
 
 function save(): void {
@@ -121,37 +149,50 @@ function save(): void {
     if (dock === null || at !== projectId.value) {
       return;
     }
-    const next = fromDockview(dock.toJSON());
+    const next = current(dock);
     env.value = next;
-    void props.session.putLayout(at, next as unknown as Record<string, unknown>).then((v) => {
-      if (v !== null) {
-        writtenVersion = v;
-      }
-    });
+    write(at, next);
   }, SAVE_AFTER);
 }
 
 function onReady(e: DockviewReadyEvent): void {
   api.value = e.api;
-  e.api.onDidLayoutChange(() => {
-    if (!applying) {
-      save();
-    }
-  });
+  e.api.onDidLayoutChange(save);
   if (env.value !== null) {
     apply(env.value);
   }
 }
 
 watch(projectId, () => {
+  // the tiles of the old project are not the layout of the new one
+  ready = false;
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
   env.value = null;
+  api.value?.clear();
   void load();
 }, { immediate: true });
+
+// the link is back after a failed read: read again
+watch(() => agent.value.connection === 'online', (online) => {
+  if (online && !ready) {
+    void load();
+  }
+});
 
 // another device of the member changed the layout of this project: take it
 watch(() => own(agent.value.layouts, layoutKey(projectId.value)), (known) => {
   if (known?.stale === true && known.version !== writtenVersion) {
     void load();
+  }
+});
+
+// the tiling is gone on a narrow screen: nothing may reach the disposed dockview
+watch(narrow, (isNarrow) => {
+  if (isNarrow) {
+    api.value = null;
   }
 });
 
@@ -182,6 +223,12 @@ function openChat(chat: string, direction: 'right' | 'below' = 'right'): void {
       tab.value = known.id;
       return;
     }
+    // no tiling here: the chat takes a place in the layout and is the tab on screen
+    const next = withPane(env.value ?? preset('one', []), chat);
+    env.value = next;
+    tab.value = next.panes.at(-1)?.id ?? null;
+    write(projectId.value, next);
+    return;
   }
   const dock = api.value;
   if (dock === null) {
@@ -209,21 +256,17 @@ async function newConsole(direction: 'right' | 'below' = 'right'): Promise<void>
   if (chat === null) {
     return;
   }
-  if (narrow.value) {
-    // no tiling here: the new console takes a place in the layout and is the tab on screen
-    const next = withPane(env.value ?? preset('one', []), chat.id);
-    apply(next);
-    tab.value = next.panes.at(-1)?.id ?? null;
-    void props.session.putLayout(projectId.value, next);
-    return;
-  }
   openChat(chat.id, direction);
 }
 
 function usePreset(kind: Preset | 'reset'): void {
   paletteOpen.value = false;
-  apply(preset(kind === 'reset' ? 'one' : kind, chats.value));
-  save();
+  const next = preset(kind === 'reset' ? 'one' : kind, chats.value);
+  const before = lastJson;
+  apply(next);
+  // the chosen layout is written, though applying it set what was last written
+  lastJson = before;
+  write(projectId.value, api.value === null ? next : current(api.value));
 }
 
 function closeActive(): void {
@@ -271,29 +314,33 @@ const paletteItems = computed(() => {
 });
 
 function onKey(e: KeyboardEvent): void {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+  // AltGr comes as Ctrl+Alt on Windows: it types characters, it is not a shortcut
+  if (e.defaultPrevented || e.getModifierState('AltGraph')) {
+    return;
+  }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyK') {
     e.preventDefault();
     query.value = '';
     paletteOpen.value = true;
     return;
   }
-  if (!e.ctrlKey || !e.altKey) {
+  if (!e.ctrlKey || !e.altKey || e.metaKey) {
     return;
   }
   const dock = api.value;
-  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+  if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
     e.preventDefault();
     dock?.moveToNext({ includePanel: true });
-  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+  } else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') {
     e.preventDefault();
     dock?.moveToPrevious({ includePanel: true });
-  } else if (e.key === '\\') {
+  } else if (e.code === 'Backslash') {
     e.preventDefault();
     void newConsole('right');
-  } else if (e.key === '-') {
+  } else if (e.code === 'Minus') {
     e.preventDefault();
     void newConsole('below');
-  } else if (e.key.toLowerCase() === 'w') {
+  } else if (e.code === 'KeyW') {
     e.preventDefault();
     closeActive();
   }

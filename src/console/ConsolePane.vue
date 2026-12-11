@@ -77,6 +77,9 @@ const folded = (m: ChatMessage): string => (opened.value.has(m.id) || lines(m.te
 const mark = (s: Step): string => (s.state === 'running' ? '○' : s.state === 'done' ? '✓' : '✗');
 const markColor = (s: Step): string => (s.state === 'failed' ? 'text-error' : s.state === 'done' ? 'text-success' : 'text-primary');
 
+/** The number of a button counted through all the rows of a card. */
+const number = (rows: { text: string }[][], r: number, j: number): number => rows.slice(0, r).reduce((n, row) => n + row.length, 0) + j + 1;
+
 function toggle(id: string): void {
   const next = new Set(opened.value);
   if (!next.delete(id)) {
@@ -102,11 +105,12 @@ function onKey(e: KeyboardEvent): void {
   if (e.isComposing) {
     return;
   }
-  if (suggestKey(e)) {
+  const area = e.target as HTMLTextAreaElement;
+  // walking the history goes on even when an entry looks like a command
+  if (!walker.walking() && suggestKey(e)) {
     e.preventDefault();
     return;
   }
-  const area = e.target as HTMLTextAreaElement;
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     if (!suggestEnter()) {
@@ -116,7 +120,7 @@ function onKey(e: KeyboardEvent): void {
     if (status.value === 'working') {
       void props.session.stopRun(props.chat);
     }
-  } else if (e.key === 'c' && e.ctrlKey && area.selectionStart === area.selectionEnd) {
+  } else if (e.code === 'KeyC' && e.ctrlKey && !e.altKey && area.selectionStart === area.selectionEnd) {
     // as in a terminal: Ctrl+C with nothing selected drops what was being typed
     text.value = '';
     walker.reset();
@@ -162,7 +166,7 @@ function onKey(e: KeyboardEvent): void {
             <p v-for="f in m.files" :key="f.name" class="text-muted">📎 {{ f.name }}</p>
             <div v-if="buttons && m.buttons.length > 0" class="mt-1 flex flex-wrap gap-1">
               <template v-for="(line, r) in m.buttons" :key="r">
-                <UButton v-for="(b, j) in line" :key="j" size="xs" color="secondary" variant="outline" :disabled="!online" @click="session.press(m.id, b.data)">[{{ r * 10 + j + 1 }}] {{ b.text }}</UButton>
+                <UButton v-for="(b, j) in line" :key="j" size="xs" color="secondary" variant="outline" :disabled="!online" @click="session.press(m.id, b.data)">[{{ number(m.buttons, r, j) }}] {{ b.text }}</UButton>
               </template>
             </div>
           </div>

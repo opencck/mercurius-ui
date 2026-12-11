@@ -88,5 +88,7 @@ export function historyWalker(entries: () => string[]) {
       at = null;
       typed = '';
     },
+    /** an entry of the history is on screen */
+    walking: (): boolean => at !== null,
   };
 }

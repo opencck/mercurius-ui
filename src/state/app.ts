@@ -172,7 +172,8 @@ export const noticeReceived = (s: ClientState, id: string, notice: Notice): Clie
     if (known !== undefined && known.version >= notice.version) {
       return a;
     }
-    return { ...a, layouts: put(a.layouts, key, { ...(known ?? { layout: null, version: 0, dropped: [] }), stale: true }) };
+    // the version of the notice: a view compares it with the version it wrote itself
+    return { ...a, layouts: put(a.layouts, key, { ...(known ?? { layout: null, dropped: [] }), version: notice.version, stale: true }) };
   });
 
 export const layoutLoaded = (s: ClientState, id: string, project: number | null, layout: Record<string, unknown>, version: number, dropped: string[] = []): ClientState =>

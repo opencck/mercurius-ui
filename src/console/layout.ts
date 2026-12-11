@@ -129,13 +129,16 @@ export function readEnvelope(raw: unknown): Envelope | null {
   }
   const orientation = raw.tree.orientation === 'VERTICAL' ? 'VERTICAL' : raw.tree.orientation === 'HORIZONTAL' ? 'HORIZONTAL' : null;
   const used = new Set<string>();
+  const groups = new Set<string>();
   const read = (v: unknown, depth: number): LayoutNode | null => {
     if (!isObj(v) || depth > MAX_DEPTH) {
       return null;
     }
     const size = typeof v.size === 'number' && Number.isFinite(v.size) && v.size >= 0 ? v.size : 0;
     if (v.type === 'leaf') {
-      const id = typeof v.id === 'string' && PANE_ID.test(v.id) ? v.id : paneId();
+      // dockview keys its groups by id: a repeated one gets a new id
+      const id = typeof v.id === 'string' && PANE_ID.test(v.id) && !groups.has(v.id) ? v.id : paneId();
+      groups.add(id);
       // a pane is in one group only, and only if the layout lists it
       const views = Array.isArray(v.views) ? v.views.filter((x): x is string => typeof x === 'string' && seen.has(x) && !used.has(x)) : [];
       views.forEach(x => used.add(x));
@@ -147,10 +150,11 @@ export function readEnvelope(raw: unknown): Envelope | null {
     return null;
   };
   const read0 = read(raw.tree.root, 0);
-  const root = orientation === null || read0 === null ? null : normalize({ ...read0, size: SCALE });
-  if (root === null || orientation === null) {
+  if (orientation === null || read0 === null) {
     return null;
   }
+  // every pane closed: an empty layout, not a broken one
+  const root = normalize({ ...read0, size: SCALE }) ?? emptyRoot();
   return { schema: LAYOUT_SCHEMA, panes: panes.filter(p => contains(root, p.id)), tree: { orientation, root } };
 }
 
