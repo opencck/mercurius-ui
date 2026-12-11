@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./protocol": "./src/protocol/index.ts",
     "./state": "./src/state/index.ts",
+    "./carrier": "./src/carrier.ts",
     "./theme.css": "./src/theme/theme.css"
   },
   "files": [
