@@ -13,7 +13,7 @@ import ChatHeader from './ChatHeader.vue';
 import './words.js';
 
 // One chat on screen: its head, the feed and the input (or why one cannot write here, and the way to join).
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository)
+// spec: brief/client-app.md#вид-чат (main repository)
 const props = defineProps<{
   session: Session;
   chat: string;

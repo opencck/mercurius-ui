@@ -16,7 +16,7 @@ import { fill } from './words.js';
 // cards, the sends waiting for a receipt. The list is virtual: only the messages near the view are in the page, each
 // measured as it draws, so a chat of thousands of messages stays light. Text of the agent and of people is never
 // markup.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — лента
+// spec: brief/client-app.md#вид-чат (main repository) — лента
 const props = defineProps<{
   session: Session;
   chat: string;

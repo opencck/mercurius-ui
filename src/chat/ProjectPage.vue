@@ -12,7 +12,7 @@ import './words.js';
 
 // The page of a project: its goal, owner and members, its chats, and the files of its folder one level at a time.
 // Settings, skills and MCP of the project are the section of management, not this page.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — страница проекта
+// spec: brief/client-app.md#вид-чат (main repository) — страница проекта
 const props = defineProps<{ session: Session; project: number }>();
 const emit = defineEmits<{ open: [chat: string]; sidebar: []; members: [chat: string] }>();
 

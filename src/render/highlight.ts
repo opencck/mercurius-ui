@@ -1,6 +1,6 @@
 // Code highlighting without markup: highlight.js core with a fixed set of grammars, read back as a tree of scopes
 // and text, so the code is drawn by components and never through innerHTML.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль — подсветка кода без eval
+// spec: brief/client-app.md#рендер-ответа-и-быстродействие — подсветка кода без eval
 import hljs from 'highlight.js/lib/core';
 import bash from 'highlight.js/lib/languages/bash';
 import css from 'highlight.js/lib/languages/css';

@@ -14,7 +14,7 @@ import { fill } from './words.js';
 // The input of a chat: several lines (Enter sends, Shift+Enter breaks the line), the commands of the member after
 // "/", files chosen, dropped or pasted, a reply to a message, the stop of a running turn, a draft kept per chat. In a
 // place of a messenger it says where the message goes.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — ввод
+// spec: brief/client-app.md#вид-чат (main repository) — ввод
 const props = defineProps<{
   session: Session;
   chat: string;

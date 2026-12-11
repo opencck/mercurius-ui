@@ -49,7 +49,7 @@ export type LinkConfirmState = {
  * Leaving the app for an address of an answer: the person sees the host and the whole address and agrees first,
  * because the text of a link is the model's and may name another site. `open` is the carrier's way out (a new tab,
  * the system browser); it gets only an http(s) address the person agreed to.
- * spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — переход по ссылке ответа
+ * spec: brief/client-app.md#рендер-ответа-и-быстродействие (main repository) — переход по ссылке ответа
  */
 export function useLinkConfirm(open: (url: string) => void): LinkConfirmState {
   const request = ref<LinkRequest | null>(null);

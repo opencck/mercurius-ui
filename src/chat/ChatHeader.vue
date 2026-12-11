@@ -14,7 +14,7 @@ import './words.js';
 
 // The head of a chat: its kind, title and project, the state of the turn; the model, the effort and today's spending
 // when the agent shows them to this member (`chat.info`); the members of a shared chat and the menu of the chat.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — шапка чата
+// spec: brief/client-app.md#вид-чат (main repository) — шапка чата
 const props = defineProps<{ session: Session; chat: string; item: ChatItem | null; title: string }>();
 const emit = defineEmits<{ sidebar: []; project: [project: number]; members: []; gone: [] }>();
 

@@ -16,7 +16,7 @@ import './words.js';
 // The chat view: the sidebar of projects and chats on the left, the open chat or the page of a project on the right.
 // On a narrow screen the sidebar slides over from the left. The carrier gives the session, the pictures, the way out
 // for links and, if it can, the way to save a file.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — вид «чат»
+// spec: brief/client-app.md#вид-чат (main repository) — вид «чат»
 const props = defineProps<{
   session: Session;
   images: Images;

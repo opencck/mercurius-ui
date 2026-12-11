@@ -1,6 +1,6 @@
 // Drafts of the input, one per chat, kept on the device: a chat left mid-sentence shows the text again, also after a
 // restart. Bounded: up to 100 chats (the oldest goes) and 16 000 characters each. Never sent anywhere.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — черновик на чат
+// spec: brief/client-app.md#вид-чат (main repository) — черновик на чат
 import { defaultStorage, type SettingsStorage } from '../settings/index.js';
 import { HISTORY_KEY } from './history.js';
 

@@ -1,7 +1,7 @@
 // Markdown of an answer → a tree of allowed nodes. The text comes from a model and from other people, so it is
 // parsed with HTML off and every token is mapped onto a short list of nodes; whatever is not on the list becomes
 // text. Links keep only http(s) without credentials; images keep their source for the application to resolve.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль — рендер ответа
+// spec: brief/client-app.md#рендер-ответа-и-быстродействие — рендер ответа
 // ref: references/hermes-agent/apps/desktop/src/components/assistant-ui/markdown-text.tsx@e96221fa:L285-L303
 // (PreviewOnlyMarkdownLink) — only an explicit http(s) URL without username or password becomes a link; Hermes also
 // refuses private-network hosts, we do not: the agent's own server is often on such an address.
@@ -202,7 +202,7 @@ export interface MdBlockPart {
  * may still change: it is built anew; every other block is finished and its tree comes from the cache by its source
  * and the message's reference definitions, the same array each time, so its block component is not rendered again. The whole text is parsed on each call —
  * linear and cheap next to rendering; what is saved is building trees and rendering finished blocks.
- * spec: brief/client-app.md#вид-чат-и-вид-консоль — законченные блоки Markdown не разбираются заново
+ * spec: brief/client-app.md#рендер-ответа-и-быстродействие — законченные блоки Markdown не разбираются заново
  * ref: references/hermes-agent/ui-tui/src/components/streamingMarkdown.tsx@e96221fa:L1-L35 — finished top-level
  * blocks frozen and only the tail redone; Hermes decides "finished" with its own blank-line scanner, which splits
  * loose lists, we take markdown-it's block tokens instead.

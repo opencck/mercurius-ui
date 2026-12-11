@@ -1,6 +1,6 @@
 // What was typed into a console, per chat, on the device: the arrows bring it back, as in a terminal. Bounded: 100
 // entries per chat, 50 chats (the oldest goes), 4000 characters an entry; cleared on signing out with the drafts.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — история ввода стрелками
+// spec: brief/client-app.md#вид-консоль (main repository) — история ввода стрелками
 import { defaultStorage, type SettingsStorage } from '../settings/index.js';
 
 export const HISTORY_KEY = 'mercurius.history';

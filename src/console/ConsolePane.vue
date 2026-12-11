@@ -18,7 +18,7 @@ import './words.js';
 // model and effort, the fill of the context, spending, the state of the turn — what the agent shows this member); an
 // input with the history of what was typed on the arrows, commands after "/", Esc stopping the turn. The feed is the
 // same virtual list as in the chat view.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — вид «консоль»
+// spec: brief/client-app.md#вид-консоль (main repository) — вид «консоль»
 // ref: references/hermes-agent/ui-tui/src/lib/text.ts@e96221fa:L170-L207 — строка инструмента `Имя(цель)` и итог ✓/✗; отступление: цель — заголовок шага с сервера, без времени
 // ref: references/hermes-agent/ui-tui/src/components/appChrome.tsx@e96221fa:L212-L230 — полоса контекста с порогами 50, 80, 95 %
 const props = defineProps<{

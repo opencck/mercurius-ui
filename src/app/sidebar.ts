@@ -1,7 +1,7 @@
 // What the sidebar of the chat view shows: the pinned chats first, then chats without a project, then each project
 // with its chats (the member's own, shared, places of messengers); archived ones apart, at the end of their group.
 // Search by the title of a chat or the name of its project. Pure: the component only draws it.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — слева проекты и их чаты
+// spec: brief/client-app.md#вид-чат (main repository) — слева проекты и их чаты
 import type { ChatItem } from '../protocol/index.js';
 import { own, personalChat, type AgentState } from '../state/index.js';
 

@@ -2,7 +2,7 @@
 // top-level blocks; a finished block keeps the same tree and its own block component, so while an answer streams
 // only the last block is built and rendered again. Each draw parses the whole text, so a streaming answer is drawn at
 // most once per animation frame, and once it is long, at most every 100 ms; the final text is drawn at once.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль — рендер ответа и быстродействие
+// spec: brief/client-app.md#рендер-ответа-и-быстродействие — рендер ответа и быстродействие
 import { computed, defineComponent, h, inject, onBeforeUnmount, ref, watch } from 'vue';
 import type { PropType } from 'vue';
 import { parseBlocks } from '../render/markdown.js';

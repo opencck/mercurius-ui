@@ -13,7 +13,7 @@ import './words.js';
 
 // The left side of the chat view: the private chat with the agent, search, a new chat, the pinned chats, then chats
 // without a project and each project with its chats; archived ones folded at the end of their group.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — слева проекты и их чаты
+// spec: brief/client-app.md#вид-чат (main repository) — слева проекты и их чаты
 const props = defineProps<{ session: Session; active: string | null; activeProject: number | null }>();
 const emit = defineEmits<{ open: [chat: string]; project: [project: number]; members: [chat: string] }>();
 

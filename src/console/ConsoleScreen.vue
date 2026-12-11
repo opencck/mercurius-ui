@@ -25,7 +25,7 @@ import './words.js';
 // Ctrl+Alt+arrows — the next pane, Ctrl+Alt+\ and Ctrl+Alt+- — a new console right or below, Ctrl+Alt+W — close the
 // pane, Ctrl+K — the palette.
 // spec: brief/client-app.md#раскладка-панелей (main repository)
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — вид «консоль»
+// spec: brief/client-app.md#вид-консоль (main repository) — вид «консоль»
 // ref: references/hermes-agent/apps/desktop/src/components/pane-shell/tree/store.ts@e96221fa:L58-L79 — раскладка читается, проверяется, иначе раскладка по умолчанию; отступление: хранится на сервере, а не на устройстве
 const props = defineProps<{
   session: Session;

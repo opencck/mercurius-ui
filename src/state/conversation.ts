@@ -2,7 +2,7 @@
 // the answer streams merged by stream id with their steps, the state of the agent and the last usage. Plain functions
 // that return a new value and never change the old one: Vue wraps them later (shallowRef), the tests call them as is.
 // spec: brief/client-app.md#протокол-клиентского-приложения (main repository)
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository)
+// spec: brief/client-app.md#вид-чат (main repository)
 import type { HistoryPage } from '../protocol/api.js';
 import type { ChatEvent, ChatMessage, StepState } from '../protocol/events.js';
 

@@ -2,7 +2,7 @@
 // being written and the sends without a receipt; a virtual list of its messages that loads the older pages as the
 // top is reached (the place on screen stays) and keeps a chat at its end while it is there; the steps of finished
 // turns; the commands after "/"; what the header of the chat shows.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository)
+// spec: brief/client-app.md#вид-чат (main repository)
 import { useVirtualizer } from '@tanstack/vue-virtual';
 import { computed, nextTick, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue';
 import type { ChatInfo, ChatMessage, Command } from '../protocol/index.js';

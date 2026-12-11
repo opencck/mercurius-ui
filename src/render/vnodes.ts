@@ -2,7 +2,7 @@
 // node gets innerHTML. A link has no href: it opens only through the application's handler, which asks before going
 // (a middle click or a dragged link cannot skip the question). An image shows only when the application resolves its
 // source to its own file.
-// spec: brief/client-app.md#вид-чат-и-вид-консоль — ссылка только http(s) и с подтверждением, картинка только свой файл
+// spec: brief/client-app.md#рендер-ответа-и-быстродействие — ссылка только http(s) и с подтверждением, картинка только свой файл
 import { h } from 'vue';
 import type { InjectionKey, VNode, VNodeChild } from 'vue';
 import { t } from '../i18n.js';

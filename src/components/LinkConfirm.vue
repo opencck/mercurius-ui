@@ -7,7 +7,7 @@ import { t } from '../i18n.js';
 
 // The question before leaving the app for an address of an answer: the host in large type (the text of the link may
 // name another site), the whole address below it, and the carrier's own question (a new tab, the system browser).
-// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — переход по ссылке ответа
+// spec: brief/client-app.md#рендер-ответа-и-быстродействие (main repository) — переход по ссылке ответа
 const props = defineProps<{ links: LinkConfirmState; question?: string }>();
 
 const open = computed({
