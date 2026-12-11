@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
 import { nextTick } from 'vue';
+import { canGoBack, goBack } from '../../src/app/guards.js';
 import { createDrafts } from '../../src/app/drafts.js';
 import { createImages } from '../../src/app/images.js';
 import ChatComposer from '../../src/chat/ChatComposer.vue';
@@ -250,6 +251,23 @@ describe('the head of a chat and the page of a project', () => {
 });
 
 describe('the chat view', () => {
+  it('opens the chat a link named once it is in the list, and a step back returns to the private chat', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })] });
+    const view = mount(ChatScreen, { props: { session, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), start: 'ws:c1' }, global });
+    await flushPromises();
+    expect(view.get('[data-chat-pane]').attributes('data-chat-pane')).toBe('ws:c1');
+    expect(canGoBack.value).toBe(true);
+    goBack();
+    await flushPromises();
+    expect(view.get('[data-chat-pane]').attributes('data-chat-pane')).toBe('ws:p5');
+    expect(canGoBack.value).toBe(false);
+    view.unmount();
+    const other = mount(ChatScreen, { props: { session, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), start: 'ws:c404' }, global });
+    await flushPromises();
+    expect(other.get('[data-chat-pane]').attributes('data-chat-pane')).toBe('ws:p5');
+    other.unmount();
+  });
+
   it('opens the private chat first and a chosen chat then', async () => {
     const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: { 'ws:p5': [message('m1', { text: 'Welcome' })] } });
     const view = mount(ChatScreen, { props: { session, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()) }, global });

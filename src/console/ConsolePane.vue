@@ -3,7 +3,9 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { Drafts } from '../app/drafts.js';
 import { ownMessage, useChatInfo, useCommands, useFeed } from '../app/feed.js';
+import { useUnsaved } from '../app/guards.js';
 import { historyWalker, type InputHistory } from '../app/history.js';
+import { mayCarrySecret } from '../protocol/manage.js';
 import { AGENT_NAME, type Session } from '../app/session.js';
 import { projectName } from '../app/sidebar.js';
 import MessageText from '../components/MessageText.js';
@@ -75,6 +77,8 @@ watch(() => props.chat, (chat, before) => {
 onMounted(() => void props.session.open(props.chat));
 onUnmounted(() => props.session.close(props.chat));
 watch(text, (v) => props.drafts.set(props.chat, v));
+// a text with a secret is not kept as a draft: closing now loses it
+useUnsaved(() => text.value.trim() !== '' && mayCarrySecret(text.value));
 
 const mine = (m: ChatMessage): boolean => ownMessage(m, me.value, props.group);
 const lines = (s: string): number => s.split('\n').length;

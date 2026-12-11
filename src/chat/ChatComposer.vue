@@ -8,6 +8,8 @@ import { MAX_UPLOAD, type Attachment, type Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { ChatItem, ChatMessage } from '../protocol/index.js';
 import { useCommands } from '../app/feed.js';
+import { useUnsaved } from '../app/guards.js';
+import { mayCarrySecret } from '../protocol/manage.js';
 import { emptyConversation, liveStream, own } from '../state/index.js';
 import { fill } from './words.js';
 
@@ -45,6 +47,8 @@ watch(() => props.chat, (chat, before) => {
   sending.value = false;
 });
 watch(text, (v) => props.drafts.set(props.chat, v));
+// a text with a secret is not kept as a draft, and files are uploading: closing now loses them
+useUnsaved(() => sending.value || files.value.length > 0 || (text.value.trim() !== '' && mayCarrySecret(text.value)));
 
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
 

@@ -2,6 +2,7 @@
 import USlideover from '@nuxt/ui/components/Slideover.vue';
 import { computed, ref, watch } from 'vue';
 import { createDrafts, type Drafts } from '../app/drafts.js';
+import { useBack } from '../app/guards.js';
 import type { Images } from '../app/images.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
@@ -23,6 +24,8 @@ const props = defineProps<{
   openLink: (url: string) => void;
   download: ((chat: string, file: FileRef) => void) | null;
   drafts?: Drafts;
+  /** a chat to open once it is in the list (a link that opened the app named it); once */
+  start?: string | null;
 }>();
 
 type Shown = { kind: 'chat'; id: string } | { kind: 'project'; id: number } | null;
@@ -48,6 +51,29 @@ function openProject(id: number): void {
   picked.value = { kind: 'project', id };
   narrowOpen.value = false;
 }
+
+// a step back: from a chat or a project to the private chat, and first of all the slid-over list closes
+useBack(() => picked.value !== null && !(picked.value.kind === 'chat' && picked.value.id === personal.value), () => {
+  picked.value = null;
+});
+useBack(() => narrowOpen.value, () => {
+  narrowOpen.value = false;
+});
+
+// the chat a link named opens when the list has it; a chat the member cannot see never shows up there
+let started = false;
+watch(() => [agent.value.chats, personal.value] as const, ([chats, mine]) => {
+  const start = props.start ?? null;
+  if (started || start === null) {
+    return;
+  }
+  if (start === mine || Object.hasOwn(chats, start)) {
+    started = true;
+    if (start !== mine) {
+      openChat(start);
+    }
+  }
+}, { immediate: true });
 
 // a chat that left the list (deleted, left, access taken away) gives way to the private chat
 watch(() => agent.value.chats, (chats) => {
