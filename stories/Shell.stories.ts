@@ -3,6 +3,8 @@ import AppShell from '../src/components/AppShell.vue';
 import ChatScreen from '../src/chat/ChatScreen.vue';
 import { createImages } from '../src/app/images.js';
 import SignIn from '../src/components/SignIn.vue';
+import TelegramSignIn from '../src/components/TelegramSignIn.vue';
+import { createBotLogin } from '../src/app/login.js';
 import { storySession } from './chat-session.js';
 
 // The shell in both themes and the three languages (also on the toolbar), signed in and on the sign-in screen.
@@ -43,5 +45,26 @@ export const SignInForm: StoryObj<typeof SignIn> = {
     components: { SignIn },
     setup: () => ({ signIn: () => Promise.resolve('code') }),
     template: '<SignIn :sign-in="signIn" notice="" />',
+  }),
+};
+
+/** The ways through Telegram under the form: the bot link waits with its number and QR (the poll never answers). */
+export const SignInThroughTelegram: StoryObj<typeof SignIn> = {
+  render: () => ({
+    components: { AppShell, SignIn, TelegramSignIn },
+    setup: () => {
+      const answers: Record<string, unknown> = {
+        '/web/login/start': { request: 'r', link: 'https://t.me/mercurius_bot?start=login_Zm9vYmFyYmF6cXV4', digits: 47 },
+        '/web/login/poll': { state: 'waiting' },
+      };
+      const fetchFn = (input: RequestInfo | URL): Promise<Response> => {
+        const path = new URL(input instanceof Request ? input.url : input.toString()).pathname;
+        return Promise.resolve(new Response(JSON.stringify(answers[path] ?? {}), { status: 200 }));
+      };
+      const bot = createBotLogin({ origin: 'https://agent.example', publicPem: 'PEM', device: 'Chrome (Windows)', fetch: fetchFn, onCode: () => undefined });
+      void bot.begin();
+      return { signIn: () => Promise.resolve('code'), bot, oidc: () => Promise.resolve(null), open: () => undefined };
+    },
+    template: '<AppShell :signed-in="false"><SignIn :sign-in="signIn" :with-address="false"><TelegramSignIn :bot="bot" :oidc="oidc" :open-link="open" /></SignIn></AppShell>',
   }),
 };

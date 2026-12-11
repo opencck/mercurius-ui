@@ -3,5 +3,6 @@ export * from './drafts.js';
 export * from './feed.js';
 export * from './history.js';
 export * from './images.js';
+export * from './login.js';
 export * from './session.js';
 export * from './sidebar.js';

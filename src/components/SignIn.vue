@@ -58,6 +58,8 @@ async function submit(): Promise<void> {
         <p v-if="error !== ''" class="text-sm text-error" role="alert">{{ error }}</p>
         <UButton type="submit" :loading="busy" block>{{ t('connect') }}</UButton>
       </form>
+      <!-- other ways to sign in the carrier offers (through Telegram) -->
+      <div v-if="$slots.default" class="mt-4"><slot /></div>
     </UCard>
   </div>
 </template>
