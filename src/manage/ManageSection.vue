@@ -10,7 +10,8 @@ import './words.js';
 // One management section as the server gave it: blocks of rows with their state and actions. An action with an
 // input opens a field under it (a secret one hides what is typed and empties at once after sending); a dangerous one
 // asks first. What to send is the server's command; the screen sends it.
-// spec: brief/client-app.md#управление-из-клиентского-приложения (main repository)
+// spec: brief/client-app.md#изменение-командой (main repository)
+// spec: brief/client-app.md#секрет-набранный-в-приложении (main repository) — ввод секрета скрыт и не остаётся на экране
 defineProps<{ view: ManageView; disabled: boolean }>();
 const emit = defineEmits<{ run: [command: string] }>();
 

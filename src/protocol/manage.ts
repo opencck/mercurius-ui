@@ -2,7 +2,7 @@
 // brought to one shape the client draws — blocks of rows with a state and actions — so the client knows no section
 // and no syntax of commands: an action is the text of a command the server made, with `{value}` for what is typed.
 // Everything is untrusted and bounded.
-// spec: brief/client-app.md#управление-из-клиентского-приложения (main repository)
+// spec: brief/client-app.md#чтения-разделов-управления (main repository)
 import { bool, int, isObj, optStr, str, type Obj } from './guard.js';
 
 export type InputKind = 'text' | 'multiline' | 'secret';
@@ -91,6 +91,7 @@ export function commandOf(a: ManageAction, value: string): string {
 const CARRIERS = /^\s*\/(secret|set|claude|antigravity|export|import|project|apikey)(@\S+)?(\s|$)/i;
 
 /** Whether a text may carry a secret: then it is kept neither in the drafts nor in the input history. */
+// spec: brief/client-app.md#секрет-набранный-в-приложении (main repository) — секрет не остаётся на устройстве
 export const mayCarrySecret = (text: string): boolean => text.split(BREAKS).some(line => CARRIERS.test(line));
 
 /** `manage.project` → the settings of a project; `words` names the blocks in the member's language. */

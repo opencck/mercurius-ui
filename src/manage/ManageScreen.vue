@@ -14,7 +14,7 @@ import './words.js';
 // member may open (the server names them in `app.hello`). Every change is a command the server made, sent to the
 // member's own chat: the same code, rights, cards and journal as in a messenger; the answer of the agent shows under
 // the section with the buttons of its card, and the section is read again.
-// spec: brief/client-app.md#управление-из-клиентского-приложения (main repository)
+// spec: brief/client-app.md#изменение-командой (main repository)
 const props = defineProps<{
   session: Session;
   openLink: (url: string) => void;
