@@ -41,9 +41,11 @@ describe('the answers the chat view reads', () => {
   });
 
   it('reads the header of a chat, nothing hidden shown as null', () => {
-    expect(decodeChatInfo({ project: 2, model: 'm', effort: 'high', usage: { day: 0.1234 } })).toEqual({ project: 2, model: 'm', effort: 'high', usage: '$0.12' });
+    expect(decodeChatInfo({ project: 2, model: 'm', effort: 'high', usage: { day: 0.1234 } })).toEqual({ project: 2, model: 'm', effort: 'high', usage: '$0.12', context: null });
     expect(decodeChatInfo({ project: 2, model: 'm', effort: 'high', usage: { day: -1 } })).toBeNull();
-    expect(decodeChatInfo({ project: null, model: null, effort: null, usage: null })).toEqual({ project: null, model: null, effort: null, usage: null });
+    expect(decodeChatInfo({ project: null, model: null, effort: null, usage: null })).toEqual({ project: null, model: null, effort: null, usage: null, context: null });
+    expect(decodeChatInfo({ project: null, model: 'm', effort: null, usage: null, context: { used: 120000, limit: 160000 } })?.context).toEqual({ used: 120000, limit: 160000 });
+    expect(decodeChatInfo({ project: null, model: 'm', effort: null, usage: null, context: { used: -1, limit: 0 } })?.context).toBeNull();
     expect(decodeChatInfo({ project: 'x' })).toBeNull();
   });
 });

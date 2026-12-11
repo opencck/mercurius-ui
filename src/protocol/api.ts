@@ -62,7 +62,14 @@ export type ProjectInfo = Project & { owner: { id: number; name: string } | null
 export type FolderItem = { name: string; dir: boolean; size: number; modified: string | null };
 export type ProjectFiles = { path: string; items: FolderItem[] };
 /** what the header of a chat shows; model, effort and usage (today's spending, as money) only for those allowed to see them */
-export type ChatInfo = { project: number | null; model: string | null; effort: string | null; usage: string | null };
+export type ChatInfo = {
+  project: number | null;
+  model: string | null;
+  effort: string | null;
+  usage: string | null;
+  /** the tokens of the last request of the conversation and the threshold of its compression; null — not shown */
+  context: { used: number; limit: number } | null;
+};
 
 const TICKET_PATH = /^\/api\/app\/files\/[A-Za-z0-9_-]{16,128}$/;
 
@@ -350,8 +357,14 @@ export function decodeChatInfo(v: unknown): ChatInfo | null {
   // the spending of the agent since midnight UTC, in USD: shown as money, two places
   const day = isObj(v.usage) && typeof v.usage.day === 'number' && Number.isFinite(v.usage.day) && v.usage.day >= 0 ? v.usage.day : null;
   const usage = v.usage === null || v.usage === undefined ? null : day === null ? undefined : '$' + day.toFixed(2);
+  let context: ChatInfo['context'] = null;
+  if (isObj(v.context)) {
+    const used = int(v.context.used, 0);
+    const limit = int(v.context.limit, 1);
+    context = used === null || limit === null ? null : { used, limit };
+  }
   if ((v.project !== null && v.project !== undefined && project === null) || model === undefined || effort === undefined || usage === undefined) {
     return null;
   }
-  return { project, model, effort, usage };
+  return { project, model, effort, usage, context };
 }

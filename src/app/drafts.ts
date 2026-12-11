@@ -2,6 +2,7 @@
 // restart. Bounded: up to 100 chats (the oldest goes) and 16 000 characters each. Never sent anywhere.
 // spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — черновик на чат
 import { defaultStorage, type SettingsStorage } from '../settings/index.js';
+import { HISTORY_KEY } from './history.js';
 
 export const DRAFTS_KEY = 'mercurius.drafts';
 const MAX_DRAFTS = 100;
@@ -26,9 +27,13 @@ function read(storage: SettingsStorage): Map<string, string> {
   }
 }
 
-/** Forgets every draft of the device: on signing out, so the next person on it does not read them. */
+/**
+ * Forgets every draft and the input history of the consoles on the device: on signing out, so the next person on it
+ * does not read them.
+ */
 export function clearDrafts(storage: SettingsStorage = defaultStorage()): void {
   storage.set(DRAFTS_KEY, '[]');
+  storage.set(HISTORY_KEY, '[]');
 }
 
 export function createDrafts(storage: SettingsStorage = defaultStorage()): Drafts {

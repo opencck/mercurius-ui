@@ -6,7 +6,8 @@ import { computed, ref, watch } from 'vue';
 import type { Drafts } from '../app/drafts.js';
 import { MAX_UPLOAD, type Attachment, type Session } from '../app/session.js';
 import { t } from '../i18n.js';
-import type { ChatItem, ChatMessage, Command } from '../protocol/index.js';
+import type { ChatItem, ChatMessage } from '../protocol/index.js';
+import { useCommands } from '../app/feed.js';
 import { emptyConversation, liveStream, own } from '../state/index.js';
 import { fill } from './words.js';
 
@@ -23,8 +24,6 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ clearReply: [] }>();
 
-const MAX_SUGGESTIONS = 8;
-
 const agent = computed(() => props.session.agent.value);
 const online = computed(() => agent.value.connection === 'online');
 const conversation = computed(() => own(agent.value.conversations, props.chat) ?? emptyConversation(props.chat));
@@ -37,8 +36,6 @@ const problem = ref('');
 const sending = ref(false);
 const dragging = ref(false);
 const picker = ref<HTMLInputElement | null>(null);
-const commands = ref<Command[]>([]);
-const chosen = ref(0);
 
 watch(() => props.chat, (chat, before) => {
   props.drafts.set(before, text.value);
@@ -49,19 +46,7 @@ watch(() => props.chat, (chat, before) => {
 });
 watch(text, (v) => props.drafts.set(props.chat, v));
 
-const suggestions = computed(() => {
-  const v = text.value;
-  if (!v.startsWith('/') || /\s/.test(v)) {
-    return [];
-  }
-  return commands.value.filter(c => c.name.startsWith(v.toLowerCase())).slice(0, MAX_SUGGESTIONS);
-});
-watch(() => text.value.startsWith('/'), async (slash) => {
-  if (slash && commands.value.length === 0) {
-    commands.value = await props.session.commands();
-  }
-});
-watch(suggestions, () => { chosen.value = 0; });
+const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
 
 const place = computed(() => (props.item?.kind === 'place' ? props.item.messenger ?? '' : null));
 const canSend = computed(() => (text.value.trim() !== '' || files.value.length > 0) && !sending.value && (files.value.length === 0 || online.value));
@@ -82,10 +67,6 @@ function take(list: FileList | File[] | null | undefined): void {
     }
     files.value = [...files.value, { name: f.name, size: f.size, type: f.type, blob: f }];
   }
-}
-
-function choose(c: Command): void {
-  text.value = c.name + ' ';
 }
 
 async function submit(): Promise<void> {
@@ -117,18 +98,11 @@ function onKey(e: KeyboardEvent): void {
   if (e.isComposing) {
     return;
   }
-  const list = suggestions.value;
-  if (list.length > 0 && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+  if (suggestKey(e)) {
     e.preventDefault();
-    chosen.value = (chosen.value + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length;
-  } else if (list.length > 0 && e.key === 'Tab') {
-    e.preventDefault();
-    choose(list[chosen.value]!);
   } else if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
-    if (list.length > 0 && list[chosen.value]!.name !== text.value.trim()) {
-      choose(list[chosen.value]!);
-    } else {
+    if (!suggestEnter()) {
       void submit();
     }
   } else if (e.key === 'Escape') {

@@ -2,11 +2,12 @@
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
+import { useChatInfo } from '../app/feed.js';
 import type { Session } from '../app/session.js';
 import { markOf, projectName } from '../app/sidebar.js';
 import { t } from '../i18n.js';
-import type { ChatInfo, ChatItem } from '../protocol/index.js';
+import type { ChatItem } from '../protocol/index.js';
 import { emptyConversation, liveStream, own } from '../state/index.js';
 import ChatActions from './ChatActions.vue';
 import './words.js';
@@ -21,7 +22,7 @@ const agent = computed(() => props.session.agent.value);
 const conversation = computed(() => own(agent.value.conversations, props.chat) ?? emptyConversation(props.chat));
 const status = computed(() => (liveStream(conversation.value) !== null ? 'working' : conversation.value.status));
 const mark = computed(() => (props.item === null ? 'personal' : markOf(props.item)));
-const info = ref<ChatInfo | null>(null);
+const info = useChatInfo(props.session, () => props.chat, () => status.value);
 const project = computed(() => props.item?.project ?? info.value?.project ?? null);
 const details = computed(() => [
   info.value?.model === null || info.value?.model === undefined ? null : `${t('model')}: ${info.value.model}`,
@@ -29,24 +30,6 @@ const details = computed(() => [
   info.value?.usage === null || info.value?.usage === undefined ? null : `${t('usage')}: ${info.value.usage}`,
 ].filter((x): x is string => x !== null));
 
-async function loadInfo(): Promise<void> {
-  const chat = props.chat;
-  const got = await props.session.chatInfo(chat);
-  if (chat === props.chat) {
-    info.value = got;
-  }
-}
-
-// read again when a turn ends: the spending changed, the model may have
-watch(() => [props.chat, agent.value.connection === 'online'], () => {
-  info.value = null;
-  void loadInfo();
-}, { immediate: true });
-watch(status, (now, before) => {
-  if (before === 'working' && now !== 'working') {
-    void loadInfo();
-  }
-});
 </script>
 
 <template>

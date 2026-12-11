@@ -1,0 +1,408 @@
+<script setup lang="ts">
+import UButton from '@nuxt/ui/components/Button.vue';
+import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
+import UInput from '@nuxt/ui/components/Input.vue';
+import UModal from '@nuxt/ui/components/Modal.vue';
+import USelect from '@nuxt/ui/components/Select.vue';
+import { DockviewVue, type DockviewApi, type DockviewReadyEvent, type IDockviewPanel } from 'dockview-vue';
+import 'dockview-vue/dist/styles/dockview.css';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { createDrafts, type Drafts } from '../app/drafts.js';
+import { createInputHistory, type InputHistory } from '../app/history.js';
+import type { Images } from '../app/images.js';
+import type { Session } from '../app/session.js';
+import { markOf, sidebarOf } from '../app/sidebar.js';
+import { t } from '../i18n.js';
+import { layoutKey, own, personalChat } from '../state/index.js';
+import ConsolePane from './ConsolePane.vue';
+import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, type Envelope, type Preset } from './layout.js';
+import './words.js';
+
+// The console view: the chats of one project as consoles tiled with dockview — split, resized, dragged, grouped in
+// tabs, one filling the window. The layout lives on the server per member and project: read on opening, written a
+// second after the last change, taken again when another device of the member changed it. Below `sm` there is no
+// tiling: the consoles of the project are tabs, one on screen, and the layout on the server stays as it is. Keys:
+// Ctrl+Alt+arrows — the next pane, Ctrl+Alt+\ and Ctrl+Alt+- — a new console right or below, Ctrl+Alt+W — close the
+// pane, Ctrl+K — the palette.
+// spec: brief/client-app.md#раскладка-панелей (main repository)
+// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — вид «консоль»
+// ref: references/hermes-agent/apps/desktop/src/components/pane-shell/tree/store.ts@e96221fa:L58-L79 — раскладка читается, проверяется, иначе раскладка по умолчанию; отступление: хранится на сервере, а не на устройстве
+const props = defineProps<{
+  session: Session;
+  images: Images;
+  openLink: (url: string) => void;
+  drafts?: Drafts;
+  history?: InputHistory;
+}>();
+
+/** a change of the layout is written this long after the last one */
+const SAVE_AFTER = 1000;
+const NARROW = '(max-width: 639px)';
+
+const agent = computed(() => props.session.agent.value);
+const drafts = props.drafts ?? createDrafts();
+const history = props.history ?? createInputHistory();
+const project = ref<number | 'none'>('none');
+const projectId = computed(() => (project.value === 'none' ? null : project.value));
+const api = shallowRef<DockviewApi | null>(null);
+const env = ref<Envelope | null>(null);
+const dropped = ref(false);
+const narrow = ref(typeof window !== 'undefined' && window.matchMedia(NARROW).matches);
+const tab = ref<string | null>(null);
+const paletteOpen = ref(false);
+const query = ref('');
+let applying = false;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let writtenVersion = -1;
+
+const projects = computed(() => Object.values(agent.value.projects).sort((a, b) => a.name.localeCompare(b.name)));
+const projectItems = computed(() => [{ label: t('console.noProject'), value: 'none' as const }, ...projects.value.map(p => ({ label: p.name, value: p.id }))]);
+const group = computed(() => sidebarOf(agent.value).groups.find(g => g.project === projectId.value) ?? null);
+/** the chats a console of this project may show: its chats, and the private chat without a project */
+const chats = computed(() => {
+  const list = (group.value?.chats ?? []).map(c => c.chat.id);
+  const personal = agent.value.member === null ? null : personalChat(agent.value.member.id);
+  return projectId.value === null && personal !== null ? [personal, ...list] : list;
+});
+const titleOf = (chat: string): string => {
+  const personal = agent.value.member !== null && chat === personalChat(agent.value.member.id);
+  return personal ? t('privateChat') : own(agent.value.chats, chat)?.title ?? chat;
+};
+const paneProps = (chat: string) => {
+  const item = own(agent.value.chats, chat) ?? null;
+  const personal = agent.value.member !== null && chat === personalChat(agent.value.member.id);
+  return {
+    group: item?.kind === 'shared' || item?.kind === 'place',
+    canWrite: personal || (item?.canWrite ?? false),
+    buttons: personal,
+  };
+};
+
+// --- the layout: read, applied, written
+
+function apply(next: Envelope): void {
+  env.value = next;
+  tab.value = next.panes.find(p => p.id === tab.value)?.id ?? next.panes[0]?.id ?? null;
+  const dock = api.value;
+  if (dock === null) {
+    return;
+  }
+  applying = true;
+  try {
+    dock.clear();
+    if (next.panes.length > 0) {
+      dock.fromJSON(toDockview(next, titleOf) as unknown as Parameters<DockviewApi['fromJSON']>[0]);
+    }
+  } finally {
+    applying = false;
+  }
+}
+
+async function load(): Promise<void> {
+  const at = projectId.value;
+  const got = await props.session.layout(at);
+  if (at !== projectId.value) {
+    return;
+  }
+  writtenVersion = got?.version ?? -1;
+  dropped.value = (got?.dropped.length ?? 0) > 0;
+  const read = got === null ? null : readEnvelope(got.layout);
+  apply(read ?? preset('one', chats.value.slice(0, 1)));
+}
+
+function save(): void {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+  }
+  const at = projectId.value;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    const dock = api.value;
+    if (dock === null || at !== projectId.value) {
+      return;
+    }
+    const next = fromDockview(dock.toJSON());
+    env.value = next;
+    void props.session.putLayout(at, next as unknown as Record<string, unknown>).then((v) => {
+      if (v !== null) {
+        writtenVersion = v;
+      }
+    });
+  }, SAVE_AFTER);
+}
+
+function onReady(e: DockviewReadyEvent): void {
+  api.value = e.api;
+  e.api.onDidLayoutChange(() => {
+    if (!applying) {
+      save();
+    }
+  });
+  if (env.value !== null) {
+    apply(env.value);
+  }
+}
+
+watch(projectId, () => {
+  env.value = null;
+  void load();
+}, { immediate: true });
+
+// another device of the member changed the layout of this project: take it
+watch(() => own(agent.value.layouts, layoutKey(projectId.value)), (known) => {
+  if (known?.stale === true && known.version !== writtenVersion) {
+    void load();
+  }
+});
+
+// a pane whose chat left the list (deleted, access taken away) goes
+watch(() => agent.value.chats, () => {
+  const dock = api.value;
+  if (dock === null || env.value === null || agent.value.connection !== 'online') {
+    return;
+  }
+  const personal = agent.value.member === null ? null : personalChat(agent.value.member.id);
+  for (const p of env.value.panes) {
+    if (p.chat !== personal && !Object.hasOwn(agent.value.chats, p.chat)) {
+      const panel = dock.getPanel(p.id);
+      if (panel !== undefined) {
+        dock.removePanel(panel);
+      }
+    }
+  }
+});
+
+// --- actions
+
+function openChat(chat: string, direction: 'right' | 'below' = 'right'): void {
+  paletteOpen.value = false;
+  if (narrow.value) {
+    const known = env.value?.panes.find(p => p.chat === chat);
+    if (known !== undefined) {
+      tab.value = known.id;
+      return;
+    }
+  }
+  const dock = api.value;
+  if (dock === null) {
+    return;
+  }
+  const existing = dock.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === chat);
+  if (existing !== undefined) {
+    existing.api.setActive();
+    return;
+  }
+  const active = dock.activePanel;
+  dock.addPanel({
+    id: paneId(),
+    component: CONSOLE_COMPONENT,
+    title: titleOf(chat),
+    params: { chat },
+    renderer: 'always',
+    ...(active === undefined ? {} : { position: { referencePanel: active.id, direction } }),
+  });
+}
+
+async function newConsole(direction: 'right' | 'below' = 'right'): Promise<void> {
+  const n = (group.value?.chats.length ?? 0) + 1;
+  const chat = await props.session.createChat('private', `${t('console.title')} ${n}`, projectId.value);
+  if (chat === null) {
+    return;
+  }
+  if (narrow.value) {
+    // no tiling here: the new console takes a place in the layout and is the tab on screen
+    const next = withPane(env.value ?? preset('one', []), chat.id);
+    apply(next);
+    tab.value = next.panes.at(-1)?.id ?? null;
+    void props.session.putLayout(projectId.value, next);
+    return;
+  }
+  openChat(chat.id, direction);
+}
+
+function usePreset(kind: Preset | 'reset'): void {
+  paletteOpen.value = false;
+  apply(preset(kind === 'reset' ? 'one' : kind, chats.value));
+  save();
+}
+
+function closeActive(): void {
+  const dock = api.value;
+  const active = dock?.activePanel;
+  if (dock !== null && active !== undefined) {
+    dock.removePanel(active);
+  }
+}
+
+async function archiveActive(): Promise<void> {
+  paletteOpen.value = false;
+  const active = api.value?.activePanel;
+  const chat = (active?.params as { chat?: string } | undefined)?.chat;
+  if (chat !== undefined && own(agent.value.chats, chat) !== undefined && await props.session.archiveChat(chat, true)) {
+    closeActive();
+  }
+}
+
+function toggleMaximize(panel: IDockviewPanel | undefined): void {
+  const dock = api.value;
+  if (dock === null || panel === undefined) {
+    return;
+  }
+  if (dock.hasMaximizedGroup()) {
+    dock.exitMaximizedGroup();
+  } else {
+    dock.maximizeGroup(panel);
+  }
+}
+
+const actions = computed(() => [
+  { label: t('console.new'), run: () => void newConsole('right') },
+  { label: t('console.splitDown'), run: () => void newConsole('below') },
+  { label: t('console.one'), run: () => usePreset('one') },
+  { label: t('console.columns'), run: () => usePreset('columns') },
+  { label: t('console.grid'), run: () => usePreset('grid') },
+  { label: t('console.reset'), run: () => usePreset('reset') },
+  { label: t('console.archiveChat'), run: () => void archiveActive() },
+]);
+const paletteItems = computed(() => {
+  const q = query.value.trim().toLocaleLowerCase();
+  const openers = chats.value.map(chat => ({ label: titleOf(chat), hint: t('kind.' + (own(agent.value.chats, chat) === undefined ? 'personal' : markOf(own(agent.value.chats, chat)!))), run: () => openChat(chat) }));
+  return [...openers, ...actions.value.map(a => ({ ...a, hint: '' }))].filter(i => q === '' || i.label.toLocaleLowerCase().includes(q)).slice(0, 30);
+});
+
+function onKey(e: KeyboardEvent): void {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    query.value = '';
+    paletteOpen.value = true;
+    return;
+  }
+  if (!e.ctrlKey || !e.altKey) {
+    return;
+  }
+  const dock = api.value;
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    dock?.moveToNext({ includePanel: true });
+  } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    dock?.moveToPrevious({ includePanel: true });
+  } else if (e.key === '\\') {
+    e.preventDefault();
+    void newConsole('right');
+  } else if (e.key === '-') {
+    e.preventDefault();
+    void newConsole('below');
+  } else if (e.key.toLowerCase() === 'w') {
+    e.preventDefault();
+    closeActive();
+  }
+}
+
+let media: MediaQueryList | null = null;
+const onMedia = (e: MediaQueryListEvent): void => {
+  narrow.value = e.matches;
+};
+onMounted(() => {
+  window.addEventListener('keydown', onKey);
+  media = window.matchMedia(NARROW);
+  media.addEventListener('change', onMedia);
+});
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKey);
+  media?.removeEventListener('change', onMedia);
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+  }
+});
+
+const presetItems = computed(() => [[
+  { label: t('console.one'), icon: 'i-lucide-square', onSelect: () => usePreset('one') },
+  { label: t('console.columns'), icon: 'i-lucide-columns-2', onSelect: () => usePreset('columns') },
+  { label: t('console.grid'), icon: 'i-lucide-layout-grid', onSelect: () => usePreset('grid') },
+], [
+  { label: t('console.reset'), icon: 'i-lucide-rotate-ccw', onSelect: () => usePreset('reset') },
+]]);
+</script>
+
+<template>
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-console-screen>
+    <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default px-3 py-1.5">
+      <USelect v-model="project" :items="projectItems" size="sm" class="w-48" :aria-label="t('console.project')" data-console-project />
+      <UButton size="sm" icon="i-lucide-square-terminal" data-console-new @click="newConsole('right')">{{ t('console.new') }}</UButton>
+      <UDropdownMenu :items="presetItems">
+        <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-layout-dashboard" data-console-layouts>{{ t('console.layouts') }}</UButton>
+      </UDropdownMenu>
+      <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-command" :aria-label="t('console.palette')" :title="t('console.palette')" data-console-palette @click="query = ''; paletteOpen = true" />
+      <span class="ms-auto hidden truncate text-xs text-dimmed xl:inline">{{ t('console.keys') }}</span>
+    </div>
+    <p v-if="dropped" class="shrink-0 bg-warning/10 px-3 py-1 text-xs text-warning">{{ t('console.dropped') }}</p>
+
+    <template v-if="narrow">
+      <div class="flex shrink-0 gap-1 overflow-x-auto border-b border-default px-2 py-1" role="tablist" data-console-tabs>
+        <button
+          v-for="p in env?.panes ?? []"
+          :key="p.id"
+          type="button"
+          role="tab"
+          :aria-selected="tab === p.id"
+          class="shrink-0 rounded px-2 py-0.5 text-xs"
+          :class="tab === p.id ? 'bg-elevated font-medium' : 'text-muted'"
+          @click="tab = p.id"
+        >
+          {{ titleOf(p.chat) }}
+        </button>
+      </div>
+      <template v-for="p in env?.panes ?? []" :key="p.id">
+        <ConsolePane
+          v-if="tab === p.id"
+          class="min-h-0 flex-1"
+          :session="session"
+          :chat="p.chat"
+          v-bind="paneProps(p.chat)"
+          :open-link="openLink"
+          :resolve-image="images.resolver(p.chat)"
+          :drafts="drafts"
+          :history="history"
+        />
+      </template>
+      <p v-if="(env?.panes.length ?? 0) === 0" class="p-4 text-sm text-muted">{{ t('console.empty') }}</p>
+    </template>
+
+    <DockviewVue v-else class="dockview-theme-dark m-dockview min-h-0 flex-1" :disable-floating-groups="true" @ready="onReady">
+      <template #panel-console="{ params }">
+        <ConsolePane
+          :session="session"
+          :chat="params.chat"
+          v-bind="paneProps(params.chat)"
+          :open-link="openLink"
+          :resolve-image="images.resolver(params.chat)"
+          :drafts="drafts"
+          :history="history"
+        />
+      </template>
+      <template #rightHeaderActions="{ activePanel }">
+        <button type="button" class="px-1 text-muted hover:text-default" :title="api?.hasMaximizedGroup() ? t('console.restore') : t('console.maximize')" data-console-maximize @click="toggleMaximize(activePanel)">⤢</button>
+      </template>
+      <template #watermark>
+        <div class="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted">
+          <p>{{ t('console.empty') }}</p>
+          <UButton size="sm" icon="i-lucide-square-terminal" @click="newConsole('right')">{{ t('console.new') }}</UButton>
+        </div>
+      </template>
+    </DockviewVue>
+
+    <UModal v-model:open="paletteOpen" :title="t('console.palette')">
+      <template #body>
+        <UInput v-model="query" autofocus :placeholder="t('console.paletteHint')" class="mb-2 w-full" data-console-query @keydown.enter="paletteItems[0]?.run()" />
+        <ul class="max-h-80 overflow-y-auto text-sm" data-console-palette-list>
+          <li v-for="(i, n) in paletteItems" :key="n">
+            <button type="button" class="flex w-full items-center gap-2 rounded px-2 py-1 text-start hover:bg-elevated" @click="i.run()">
+              <span class="truncate">{{ i.label }}</span><span v-if="i.hint" class="ms-auto shrink-0 text-xs text-muted">{{ i.hint }}</span>
+            </button>
+          </li>
+        </ul>
+      </template>
+    </UModal>
+  </div>
+</template>

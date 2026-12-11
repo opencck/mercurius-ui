@@ -5,13 +5,13 @@
 // spec: brief/client-app.md#досылка-и-квитанции — sends keep their clientId; a retry reuses it
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatMember, type Clock, type Command, type Dial, type Liveness,
+  AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatMember, type Clock, type Command, type Dial, type Layout, type Liveness,
   type Outgoing, type ProjectFiles, type ProjectInfo, type State,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
 import {
-  agentAdded, chatMarked, chatsLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
+  agentAdded, chatMarked, chatsLoaded, layoutLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
   own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
   unreadBumped, type AgentState, type ClientState,
 } from '../state/index.js';
@@ -91,6 +91,10 @@ export interface Session {
   chatInfo(chat: string): Promise<ChatInfo | null>;
   /** the commands of the member, asked once per session */
   commands(): Promise<Command[]>;
+  /** The layout of the console view of a project (null — chats without a project) as the server keeps it. */
+  layout(project: number | null): Promise<Layout | null>;
+  /** Keeps the layout of a project on the server; the new version, or null when it was refused. */
+  putLayout(project: number | null, layout: Record<string, unknown>): Promise<number | null>;
 }
 
 const messageOf = (e: unknown): string => (e instanceof RpcError || e instanceof Error ? e.message : String(e)).slice(0, 300);
@@ -422,6 +426,16 @@ export function createSession(options: SessionOptions): Session {
     project: (project) => (has('project') ? ask(() => client.project(project)) : Promise.resolve(null)),
     projectFiles: (project, path) => (has('project') ? ask(() => client.projectFiles(project, path)) : Promise.resolve(null)),
     chatInfo: (chat) => (has('info') ? client.chatInfo(chat).catch(() => null) : Promise.resolve(null)),
+    layout: (project) => ask(async () => {
+      const got = await client.layout(project);
+      apply(s => layoutLoaded(s, AGENT, project, got.layout, got.version, got.dropped));
+      return got;
+    }),
+    putLayout: (project, layout) => ask(async () => {
+      const version = await client.putLayout(project, layout);
+      apply(s => layoutLoaded(s, AGENT, project, layout, version));
+      return version;
+    }),
     commands() {
       commandList ??= client.commands().catch(() => {
         commandList = null;

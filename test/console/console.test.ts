@@ -1,0 +1,104 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import ui from '@nuxt/ui/vue-plugin';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createDrafts } from '../../src/app/drafts.js';
+import { createInputHistory } from '../../src/app/history.js';
+import ConsolePane from '../../src/console/ConsolePane.vue';
+import { withPane, preset } from '../../src/console/layout.js';
+import { useLang } from '../../src/i18n.js';
+import { eventReceived } from '../../src/state/index.js';
+import { memoryStorage } from '../../src/settings/index.js';
+import { chat, fakeSession, message } from '../chat/fake-session.js';
+
+const global = { plugins: [ui] };
+
+afterEach(() => {
+  useLang('en');
+  document.body.innerHTML = '';
+});
+
+function pane(session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } }), over: Record<string, unknown> = {}) {
+  const storage = memoryStorage();
+  return mount(ConsolePane, {
+    props: {
+      session, chat: 'ws:c1', group: false, canWrite: true, buttons: false, openLink: () => undefined, resolveImage: () => null,
+      drafts: createDrafts(storage), history: createInputHistory(storage), ...over,
+    },
+    global,
+  });
+}
+
+describe('a console pane', () => {
+  it('shows what was typed after a prompt and the steps of a turn as tool lines', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { author: 'person', member: 5, name: 'Ann', text: 'deploy' })] } });
+    const ev = (seq: number, payload: object) => ({ chat: 'ws:c1', seq, ...payload }) as never;
+    session.set(s => eventReceived(s, 'main', ev(1, { type: 'stream.start', stream: 's1', text: '' })));
+    session.set(s => eventReceived(s, 'main', ev(2, { type: 'stream.step', stream: 's1', step: 't1', title: 'terminal(docker ps)', state: 'done' })));
+    session.set(s => eventReceived(s, 'main', ev(3, { type: 'stream.stop', stream: 's1', text: 'All up.', message: 'm2' })));
+    const view = pane(session);
+    await flushPromises();
+    const lines = view.findAll('[data-console-line]').map(l => l.text());
+    expect(lines[0]).toMatch(/^›\s*deploy$/);
+    expect(lines[1]).toContain('● terminal(docker ps) ✓');
+    expect(lines[1]).toContain('All up.');
+  });
+
+  it('folds more than three steps and long output', async () => {
+    const long = Array.from({ length: 60 }, (_, i) => 'line ' + String(i)).join('\n');
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { text: long })] } });
+    for (let i = 0; i < 5; i++) {
+      session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: i + 1, type: 'stream.step', stream: 's0', step: 't' + String(i), title: 'read(' + String(i) + ')', state: 'done' } as never));
+    }
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 9, type: 'stream.stop', stream: 's0', text: long, message: 'm1' } as never));
+    const view = pane(session);
+    await flushPromises();
+    expect(view.get('[data-console-steps] summary').text()).toBe('● 5 steps');
+    expect(view.text()).not.toContain('line 59');
+    await view.get('[data-console-more]').trigger('click');
+    expect(view.text()).toContain('line 59');
+  });
+
+  it('shows the model, the fill of the context and the state on its status line', async () => {
+    const view = pane();
+    await flushPromises();
+    expect(view.get('[data-console-model]').text()).toBe('model-x (high)');
+    expect(view.get('[data-console-context]').text()).toBe('▮▮▮▮▮▮▯▯▯▯ 60%');
+    expect(view.get('[data-console-context]').classes()).toContain('text-primary');
+    expect(view.get('[data-console-state]').text()).toBe('● Idle');
+  });
+
+  it('sends on Enter, keeps it in the history and brings it back on the arrow up', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
+    const view = pane(session);
+    const input = view.get('textarea[data-console-input]');
+    await input.setValue('uptime');
+    await input.trigger('keydown', { key: 'Enter' });
+    expect(session.calls.send).toHaveBeenCalledWith('ws:c1', 'uptime');
+    expect((input.element as HTMLTextAreaElement).value).toBe('');
+    await input.trigger('keydown', { key: 'ArrowUp' });
+    expect((input.element as HTMLTextAreaElement).value).toBe('uptime');
+    await input.trigger('keydown', { key: 'ArrowDown' });
+    expect((input.element as HTMLTextAreaElement).value).toBe('');
+    await input.setValue('half');
+    await input.trigger('keydown', { key: 'c', ctrlKey: true });
+    expect((input.element as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('stops a running turn on Esc', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 1, type: 'status', status: 'working' }));
+    const view = pane(session);
+    await view.get('textarea[data-console-input]').trigger('keydown', { key: 'Escape' });
+    expect(session.calls.stopRun).toHaveBeenCalledWith('ws:c1');
+  });
+});
+
+describe('a new console in the layout', () => {
+  it('takes a place beside the others', () => {
+    const one = preset('one', ['a']);
+    const two = withPane(one, 'b');
+    expect(two.panes.map(p => p.chat)).toEqual(['a', 'b']);
+    expect(two.tree.root.type === 'branch' && two.tree.root.children.map(c => c.size)).toEqual([500, 500]);
+    expect(withPane(preset('one', []), 'x').panes.map(p => p.chat)).toEqual(['x']);
+  });
+});

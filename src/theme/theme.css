@@ -162,3 +162,34 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* The tiling of the console view: the structure of dockview's dark theme, the colours of this design system, in both
+   themes (the tokens follow the class of the root). */
+.m-dockview {
+  --dv-background-color: var(--ui-bg);
+  --dv-group-view-background-color: var(--ui-bg);
+  --dv-tabs-and-actions-container-background-color: var(--ui-bg-muted);
+  --dv-tabs-and-actions-container-height: 30px;
+  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-activegroup-visiblepanel-tab-background-color: var(--ui-bg);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--ui-bg-muted);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--ui-bg);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--ui-bg-muted);
+  --dv-activegroup-visiblepanel-tab-color: var(--ui-text-highlighted);
+  --dv-activegroup-hiddenpanel-tab-color: var(--ui-text-muted);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--ui-text);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--ui-text-dimmed);
+  --dv-tab-divider-color: var(--ui-border);
+  --dv-separator-border: var(--ui-border);
+  --dv-paneview-header-border-color: var(--ui-border);
+  --dv-drag-over-background-color: color-mix(in oklab, var(--ui-primary) 20%, transparent);
+  --dv-active-sash-color: var(--ui-primary);
+  --dv-icon-hover-background-color: var(--ui-bg-accented);
+  --dv-tabs-container-scrollbar-color: var(--ui-border);
+}
+
+/* the input of a console grows with its lines, up to ten */
+.m-console-input {
+  field-sizing: content;
+  max-height: 10lh;
+}

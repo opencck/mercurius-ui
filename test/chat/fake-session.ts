@@ -54,13 +54,15 @@ function makeCalls() {
     members: vi.fn(() => Promise.resolve([{ id: 5, name: 'Ann', creator: true }])),
     project: vi.fn((id: number) => Promise.resolve({ id, name: 'Site', goal: 'Ship it', status: 'active', access: 'own', owner: { id: 5, name: 'Ann' }, members: [{ id: 5, name: 'Ann', level: 'own' }, { id: 7, name: 'Bob', level: 'write' }] })),
     projectFiles: vi.fn(() => Promise.resolve({ path: '', items: [{ name: 'docs', dir: true, size: 0, modified: null }, { name: 'a.md', dir: false, size: 2048, modified: null }] })),
-    chatInfo: vi.fn(() => Promise.resolve({ project: null, model: 'model-x', effort: 'high', usage: '$0.10' })),
+    chatInfo: vi.fn(() => Promise.resolve({ project: null, model: 'model-x', effort: 'high', usage: '$0.10', context: { used: 60000, limit: 100000 } })),
     commands: vi.fn(() => Promise.resolve([{ name: '/new', args: '', about: 'A new conversation' }, { name: '/model', args: '[name]', about: 'The model' }])),
     refreshChats: vi.fn(() => Promise.resolve()),
     refreshProjects: vi.fn(() => Promise.resolve()),
     retry: vi.fn(),
     drop: vi.fn(),
     press: vi.fn(() => Promise.resolve()),
+    layout: vi.fn((_project: number | null) => Promise.resolve<{ layout: Record<string, unknown>; version: number; dropped: string[] } | null>({ layout: {}, version: 0, dropped: [] })),
+    putLayout: vi.fn((_project: number | null, _layout: Record<string, unknown>) => Promise.resolve<number | null>(1)),
   };
 }
 

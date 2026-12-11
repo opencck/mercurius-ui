@@ -1,0 +1,194 @@
+// The layout of the console view as the server keeps it: `{schema, panes: [{id, chat}], tree}`. The tree is the
+// geometry of the tiling only — splits with their parts in shares of 1000 (not pixels, so it fits any window) and
+// groups listing their panes; what a pane shows comes from `panes`. A layout read back is untrusted (another device,
+// another version): it is checked, panes it does not list are dropped, the tree is put back into shape, and a broken
+// one gives nothing rather than a half.
+// spec: brief/client-app.md#раскладка-панелей (main repository)
+// ref: references/hermes-agent/apps/desktop/src/components/pane-shell/tree/model.ts@e96221fa:L153-L217 (normalize) — пустые группы убираются, деление с одним ребёнком разворачивается; отступление: дерево dockview, доли — тысячные
+import { isObj } from '../protocol/guard.js';
+
+export const LAYOUT_SCHEMA = 1;
+/** the parts of a split add up to this */
+export const SCALE = 1000;
+/** as the server's bound of panes */
+export const MAX_PANES = 64;
+const MAX_DEPTH = 8;
+const MAX_CHILDREN = 64;
+const PANE_ID = /^[A-Za-z0-9_-]{1,40}$/;
+
+export type Orientation = 'HORIZONTAL' | 'VERTICAL';
+export type Leaf = { type: 'leaf'; id: string; views: string[]; active: string | null; size: number };
+export type Branch = { type: 'branch'; children: LayoutNode[]; size: number };
+export type LayoutNode = Leaf | Branch;
+export type Pane = { id: string; chat: string };
+export type LayoutTree = { orientation: Orientation; root: LayoutNode };
+export type Envelope = { schema: number; panes: Pane[]; tree: LayoutTree };
+
+/** The parts of the serialized dockview this module reads and writes. */
+export type DockLeafData = { views: string[]; activeView?: string; id: string };
+export type DockNode = { type: 'leaf' | 'branch'; data: DockLeafData | DockNode[]; size?: number; visible?: boolean };
+export type DockPanel = { id: string; contentComponent?: string; title?: string; params?: Record<string, unknown>; renderer?: 'always' | 'onlyWhenVisible' };
+export type DockJson = {
+  grid: { root: DockNode; width: number; height: number; orientation: Orientation };
+  panels: Record<string, DockPanel>;
+  activeGroup?: string;
+};
+
+export const CONSOLE_COMPONENT = 'console';
+
+let counter = 0;
+/** A new id of a pane: short, unique on this device. */
+export function paneId(): string {
+  counter = (counter + 1) % 1_000_000;
+  return 'p' + Date.now().toString(36) + counter.toString(36);
+}
+
+/** Parts of a split in shares: each a positive share, all together SCALE. */
+function shares(sizes: number[]): number[] {
+  const clean = sizes.map(s => (Number.isFinite(s) && s > 0 ? s : 0));
+  const sum = clean.reduce((a, b) => a + b, 0);
+  if (sum <= 0) {
+    return sizes.map(() => Math.round(SCALE / sizes.length));
+  }
+  return clean.map(s => Math.max(1, Math.round((s / sum) * SCALE)));
+}
+
+/** Puts a tree into shape: no empty groups, no split of one part, parts in shares. Null — nothing is left. */
+export function normalize(node: LayoutNode): LayoutNode | null {
+  if (node.type === 'leaf') {
+    if (node.views.length === 0) {
+      return null;
+    }
+    const active = node.active !== null && node.views.includes(node.active) ? node.active : node.views[0]!;
+    return { ...node, active };
+  }
+  const children = node.children.map(normalize).filter((c): c is LayoutNode => c !== null);
+  if (children.length === 0) {
+    return null;
+  }
+  if (children.length === 1) {
+    return { ...children[0]!, size: node.size };
+  }
+  const parts = shares(children.map(c => c.size));
+  return { type: 'branch', size: node.size, children: children.map((c, i) => ({ ...c, size: parts[i]! })) };
+}
+
+/** The geometry of a live dockview and its panes, as the server keeps it. */
+export function fromDockview(json: DockJson): Envelope {
+  const panes: Pane[] = [];
+  for (const p of Object.values(json.panels)) {
+    const chat = p.params?.chat;
+    if (typeof chat === 'string' && PANE_ID.test(p.id) && panes.length < MAX_PANES) {
+      panes.push({ id: p.id, chat });
+    }
+  }
+  const known = new Set(panes.map(p => p.id));
+  const convert = (n: DockNode): LayoutNode => {
+    if (n.type === 'leaf') {
+      const d = n.data as DockLeafData;
+      return { type: 'leaf', id: d.id, views: d.views.filter(v => known.has(v)), active: d.activeView ?? null, size: n.size ?? 0 };
+    }
+    return { type: 'branch', size: n.size ?? 0, children: (n.data as DockNode[]).map(convert) };
+  };
+  const root = normalize({ ...convert(json.grid.root), size: SCALE }) ?? emptyRoot();
+  return { schema: LAYOUT_SCHEMA, panes: panes.filter(p => contains(root, p.id)), tree: { orientation: json.grid.orientation, root } };
+}
+
+const emptyRoot = (): LayoutNode => ({ type: 'branch', size: SCALE, children: [] });
+
+function contains(node: LayoutNode, pane: string): boolean {
+  return node.type === 'leaf' ? node.views.includes(pane) : node.children.some(c => contains(c, pane));
+}
+
+/** A layout for dockview to restore; each pane titled by its chat. */
+export function toDockview(env: Envelope, title: (chat: string) => string): DockJson {
+  const panels: Record<string, DockPanel> = Object.create(null) as Record<string, DockPanel>;
+  for (const p of env.panes) {
+    panels[p.id] = { id: p.id, contentComponent: CONSOLE_COMPONENT, title: title(p.chat), params: { chat: p.chat }, renderer: 'always' };
+  }
+  const convert = (n: LayoutNode): DockNode => (n.type === 'leaf'
+    ? { type: 'leaf', size: n.size, data: { id: n.id, views: n.views, ...(n.active === null ? {} : { activeView: n.active }) } }
+    : { type: 'branch', size: n.size, data: n.children.map(convert) });
+  // dockview takes a split as its root: a single group goes in one of one part
+  const root = env.tree.root.type === 'branch' ? env.tree.root : { type: 'branch' as const, size: SCALE, children: [{ ...env.tree.root, size: SCALE }] };
+  return { grid: { root: convert(root), width: SCALE, height: SCALE, orientation: env.tree.orientation }, panels };
+}
+
+/** Reads a layout given by the server; null — not a layout of this client, or nothing left of it. */
+export function readEnvelope(raw: unknown): Envelope | null {
+  if (!isObj(raw) || raw.schema !== LAYOUT_SCHEMA || !Array.isArray(raw.panes) || !isObj(raw.tree)) {
+    return null;
+  }
+  const panes: Pane[] = [];
+  const seen = new Set<string>();
+  for (const p of raw.panes.slice(0, MAX_PANES)) {
+    if (isObj(p) && typeof p.id === 'string' && PANE_ID.test(p.id) && typeof p.chat === 'string' && p.chat !== '' && p.chat.length <= 160 && !seen.has(p.id)) {
+      seen.add(p.id);
+      panes.push({ id: p.id, chat: p.chat });
+    }
+  }
+  const orientation = raw.tree.orientation === 'VERTICAL' ? 'VERTICAL' : raw.tree.orientation === 'HORIZONTAL' ? 'HORIZONTAL' : null;
+  const used = new Set<string>();
+  const read = (v: unknown, depth: number): LayoutNode | null => {
+    if (!isObj(v) || depth > MAX_DEPTH) {
+      return null;
+    }
+    const size = typeof v.size === 'number' && Number.isFinite(v.size) && v.size >= 0 ? v.size : 0;
+    if (v.type === 'leaf') {
+      const id = typeof v.id === 'string' && PANE_ID.test(v.id) ? v.id : paneId();
+      // a pane is in one group only, and only if the layout lists it
+      const views = Array.isArray(v.views) ? v.views.filter((x): x is string => typeof x === 'string' && seen.has(x) && !used.has(x)) : [];
+      views.forEach(x => used.add(x));
+      return { type: 'leaf', id, views, active: typeof v.active === 'string' ? v.active : null, size };
+    }
+    if (v.type === 'branch' && Array.isArray(v.children)) {
+      return { type: 'branch', size, children: v.children.slice(0, MAX_CHILDREN).map(c => read(c, depth + 1)).filter((c): c is LayoutNode => c !== null) };
+    }
+    return null;
+  };
+  const read0 = read(raw.tree.root, 0);
+  const root = orientation === null || read0 === null ? null : normalize({ ...read0, size: SCALE });
+  if (root === null || orientation === null) {
+    return null;
+  }
+  return { schema: LAYOUT_SCHEMA, panes: panes.filter(p => contains(root, p.id)), tree: { orientation, root } };
+}
+
+export type Preset = 'one' | 'columns' | 'grid';
+
+/** A ready layout over the given chats: one pane, two columns, or a grid of two by two. */
+export function preset(kind: Preset, chats: string[]): Envelope {
+  const want = kind === 'one' ? 1 : kind === 'columns' ? 2 : 4;
+  const panes = chats.slice(0, want).map(chat => ({ id: paneId(), chat }));
+  const leaf = (p: Pane): Leaf => ({ type: 'leaf', id: 'g' + p.id, views: [p.id], active: p.id, size: 0 });
+  let root: LayoutNode;
+  if (panes.length <= 1 || kind === 'one') {
+    root = panes.length === 0 ? emptyRoot() : { ...leaf(panes[0]!), size: SCALE };
+  } else if (kind === 'columns' || panes.length < 4) {
+    root = { type: 'branch', size: SCALE, children: panes.map(leaf) };
+  } else {
+    // rows of two: the root runs across, each column splits down
+    root = { type: 'branch', size: SCALE, children: [
+      { type: 'branch', size: 0, children: [leaf(panes[0]!), leaf(panes[2]!)] },
+      { type: 'branch', size: 0, children: [leaf(panes[1]!), leaf(panes[3]!)] },
+    ] };
+  }
+  const shaped = normalize(root) ?? emptyRoot();
+  return { schema: LAYOUT_SCHEMA, panes: panes.filter(p => contains(shaped, p.id)), tree: { orientation: 'HORIZONTAL', root: shaped } };
+}
+
+/** The layout with one more pane showing `chat`, beside the others (to the right of all of them). */
+export function withPane(env: Envelope, chat: string): Envelope {
+  const pane = { id: paneId(), chat };
+  const root = env.tree.root;
+  const others = root.type === 'branch' ? root.children : [root];
+  // the new pane takes as much as an average one of the others
+  const size = others.length === 0 ? SCALE : others.reduce((n, c) => n + c.size, 0) / others.length;
+  const leaf: Leaf = { type: 'leaf', id: 'g' + pane.id, views: [pane.id], active: pane.id, size };
+  const children = [...others, leaf];
+  const shaped = normalize({ type: 'branch', size: SCALE, children }) ?? leaf;
+  return { schema: LAYOUT_SCHEMA, panes: [...env.panes, pane].filter(p => contains(shaped, p.id)), tree: { orientation: env.tree.orientation, root: shaped } };
+}
+
+/** The chats of the panes of a layout, in the order of the panes. */
+export const chatsOf = (env: Envelope): string[] => env.panes.map(p => p.chat);

@@ -1,0 +1,211 @@
+<script setup lang="ts">
+import UButton from '@nuxt/ui/components/Button.vue';
+import { computed, ref, watch } from 'vue';
+import type { Drafts } from '../app/drafts.js';
+import { ownMessage, useChatInfo, useCommands, useFeed } from '../app/feed.js';
+import { historyWalker, type InputHistory } from '../app/history.js';
+import { AGENT_NAME, type Session } from '../app/session.js';
+import { projectName } from '../app/sidebar.js';
+import MessageText from '../components/MessageText.js';
+import { t } from '../i18n.js';
+import type { ChatMessage } from '../protocol/index.js';
+import { own, type Step } from '../state/index.js';
+import { fill } from '../chat/words.js';
+import './words.js';
+
+// One chat as a terminal session: what the person typed after a prompt, the answer as text, the steps of a turn as
+// lines `● tool(target)` with their outcome, long output folded, buttons of a card in the line; a status line (project,
+// model and effort, the fill of the context, spending, the state of the turn — what the agent shows this member); an
+// input with the history of what was typed on the arrows, commands after "/", Esc stopping the turn. The feed is the
+// same virtual list as in the chat view.
+// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — вид «консоль»
+// ref: references/hermes-agent/ui-tui/src/lib/text.ts@e96221fa:L170-L207 — строка инструмента `Имя(цель)` и итог ✓/✗; отступление: цель — заголовок шага с сервера, без времени
+// ref: references/hermes-agent/ui-tui/src/components/appChrome.tsx@e96221fa:L212-L230 — полоса контекста с порогами 50, 80, 95 %
+const props = defineProps<{
+  session: Session;
+  chat: string;
+  /** a group chat or a place: names of people are shown */
+  group: boolean;
+  canWrite: boolean;
+  /** buttons of cards work in the member's own chat only */
+  buttons: boolean;
+  openLink: (url: string) => void;
+  resolveImage: (src: string) => string | null;
+  drafts: Drafts;
+  history: InputHistory;
+}>();
+
+/** steps beyond this fold into one line */
+const STEPS_SHOWN = 3;
+/** lines of an answer beyond this fold */
+const LINES_SHOWN = 40;
+const GUESS = 64;
+
+const feed = useFeed({ session: props.session, chat: () => props.chat, guess: GUESS });
+const { agent, conversation, draft, sends, messages, list, rows, before, after, measure, stepsOf, onScroll } = feed;
+const me = computed(() => agent.value.member?.id ?? null);
+const online = computed(() => agent.value.connection === 'online');
+const status = computed(() => (draft.value !== null ? 'working' : conversation.value.status));
+const info = useChatInfo(props.session, () => props.chat, () => status.value);
+const item = computed(() => own(agent.value.chats, props.chat) ?? null);
+const project = computed(() => item.value?.project ?? info.value?.project ?? null);
+const fillOf = computed(() => {
+  const c = info.value?.context ?? null;
+  return c === null ? null : Math.min(100, Math.round((c.used / c.limit) * 100));
+});
+const fillColor = computed(() => (fillOf.value === null ? '' : fillOf.value >= 95 ? 'text-error' : fillOf.value >= 80 ? 'text-warning' : fillOf.value >= 50 ? 'text-primary' : 'text-success'));
+const fillBar = computed(() => {
+  const n = fillOf.value === null ? 0 : Math.round(fillOf.value / 10);
+  return '▮'.repeat(n) + '▯'.repeat(10 - n);
+});
+
+const text = ref(props.drafts.get(props.chat));
+const opened = ref(new Set<string>());
+const walker = historyWalker(() => props.history.of(props.chat));
+const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
+
+watch(() => props.chat, (chat, before) => {
+  props.drafts.set(before, text.value);
+  text.value = props.drafts.get(chat);
+  walker.reset();
+});
+watch(text, (v) => props.drafts.set(props.chat, v));
+
+const mine = (m: ChatMessage): boolean => ownMessage(m, me.value, props.group);
+const lines = (s: string): number => s.split('\n').length;
+const folded = (m: ChatMessage): string => (opened.value.has(m.id) || lines(m.text) <= LINES_SHOWN ? m.text : m.text.split('\n').slice(0, LINES_SHOWN).join('\n'));
+const mark = (s: Step): string => (s.state === 'running' ? '○' : s.state === 'done' ? '✓' : '✗');
+const markColor = (s: Step): string => (s.state === 'failed' ? 'text-error' : s.state === 'done' ? 'text-success' : 'text-primary');
+
+function toggle(id: string): void {
+  const next = new Set(opened.value);
+  if (!next.delete(id)) {
+    next.add(id);
+  }
+  opened.value = next;
+}
+
+function send(): void {
+  const body = text.value;
+  if (body.trim() === '') {
+    return;
+  }
+  const sent = props.session.send(props.chat, body);
+  if (sent === true) {
+    props.history.add(props.chat, body);
+    text.value = '';
+    walker.reset();
+  }
+}
+
+function onKey(e: KeyboardEvent): void {
+  if (e.isComposing) {
+    return;
+  }
+  if (suggestKey(e)) {
+    e.preventDefault();
+    return;
+  }
+  const area = e.target as HTMLTextAreaElement;
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    if (!suggestEnter()) {
+      send();
+    }
+  } else if (e.key === 'Escape') {
+    if (status.value === 'working') {
+      void props.session.stopRun(props.chat);
+    }
+  } else if (e.key === 'c' && e.ctrlKey && area.selectionStart === area.selectionEnd) {
+    // as in a terminal: Ctrl+C with nothing selected drops what was being typed
+    text.value = '';
+    walker.reset();
+  } else if ((e.key === 'ArrowUp' && !area.value.slice(0, area.selectionStart).includes('\n'))
+    || (e.key === 'ArrowDown' && !area.value.slice(area.selectionEnd).includes('\n'))) {
+    // on the first (last) line the arrows walk the history, as in a shell
+    const next = walker.step(e.key === 'ArrowUp' ? 'up' : 'down', text.value);
+    if (next !== null) {
+      e.preventDefault();
+      text.value = next;
+    }
+  }
+}
+</script>
+
+<template>
+  <div class="m-console flex h-full min-h-0 flex-col font-mono text-sm" :data-console="chat">
+    <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-3 py-2" data-console-feed @scroll.passive="onScroll">
+      <p v-if="typeof conversation.older === 'number'" class="mb-2 text-xs text-dimmed">…</p>
+      <p v-if="conversation.older !== undefined && messages.length === 0 && draft === null" class="text-dimmed">{{ t('noMessages') }}</p>
+      <div :style="{ height: before + 'px' }" aria-hidden="true" />
+      <div v-for="row in rows" :key="String(row.key)" :ref="measure" :data-index="row.index" class="pb-2" data-console-line>
+        <template v-for="m in [messages[row.index]!]" :key="m.id">
+          <div v-if="m.author === 'person'" class="flex gap-2 whitespace-pre-wrap break-words" :class="mine(m) ? 'text-highlighted' : 'text-default'">
+            <span class="shrink-0 text-primary">›</span>
+            <span class="min-w-0"><span v-if="!mine(m)" class="text-dimmed">{{ m.name }}: </span>{{ m.text }}</span>
+          </div>
+          <div v-else>
+            <template v-if="stepsOf.get(m.id) !== undefined">
+              <details v-if="stepsOf.get(m.id)!.length > STEPS_SHOWN" class="text-muted" data-console-steps>
+                <summary class="cursor-pointer select-none">● {{ fill('console.steps', { n: stepsOf.get(m.id)!.length }) }}</summary>
+                <p v-for="s in stepsOf.get(m.id)" :key="s.id" class="truncate ps-4">● {{ s.title }} <span :class="markColor(s)">{{ mark(s) }}</span></p>
+              </details>
+              <template v-else>
+                <p v-for="s in stepsOf.get(m.id)" :key="s.id" class="truncate text-muted" data-console-step>● {{ s.title }} <span :class="markColor(s)">{{ mark(s) }}</span></p>
+              </template>
+            </template>
+            <p v-if="group && m.name !== '' && m.name !== AGENT_NAME" class="text-xs text-dimmed">{{ m.name }}</p>
+            <MessageText :text="folded(m)" :open-link="openLink" :resolve-image="resolveImage" class="m-console-answer" />
+            <button v-if="lines(m.text) > LINES_SHOWN" type="button" class="text-xs text-primary hover:underline" data-console-more @click="toggle(m.id)">
+              {{ opened.has(m.id) ? t('console.less') : fill('console.more', { n: lines(m.text) }) }}
+            </button>
+            <p v-for="f in m.files" :key="f.name" class="text-muted">📎 {{ f.name }}</p>
+            <div v-if="buttons && m.buttons.length > 0" class="mt-1 flex flex-wrap gap-1">
+              <template v-for="(line, r) in m.buttons" :key="r">
+                <UButton v-for="(b, j) in line" :key="j" size="xs" color="secondary" variant="outline" :disabled="!online" @click="session.press(m.id, b.data)">[{{ r * 10 + j + 1 }}] {{ b.text }}</UButton>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+      <div :style="{ height: after + 'px' }" aria-hidden="true" />
+      <div v-if="draft !== null" class="pb-2" data-console-draft>
+        <p v-for="s in draft.steps.slice(-STEPS_SHOWN)" :key="s.id" class="truncate text-muted">● {{ s.title }} <span :class="markColor(s)">{{ mark(s) }}</span></p>
+        <MessageText v-if="draft.text !== ''" :text="draft.text" streaming :open-link="openLink" :resolve-image="resolveImage" class="m-console-answer" />
+        <p v-else class="text-dimmed">{{ t('working') }}</p>
+      </div>
+      <div v-for="p in sends" :key="p.clientId" class="flex gap-2 pb-2 whitespace-pre-wrap break-words" :class="p.status === 'sending' ? 'opacity-60' : ''" data-console-pending>
+        <span class="shrink-0 text-primary">›</span>
+        <span class="min-w-0">{{ p.text }}
+          <template v-if="p.status === 'failed'"> <span class="text-error">— {{ t('console.notSent') }}</span>
+            <button type="button" class="text-primary hover:underline" @click="session.retry(p.clientId)">[{{ t('retry') }}]</button>
+          </template>
+        </span>
+      </div>
+    </div>
+    <div class="flex shrink-0 flex-wrap items-center gap-x-3 border-t border-default px-3 py-0.5 text-xs text-muted" data-console-status>
+      <span v-if="project !== null" class="truncate">{{ projectName(agent, project) }}</span>
+      <span v-if="info?.model" class="truncate" data-console-model>{{ info.model }}<template v-if="info.effort"> ({{ info.effort }})</template></span>
+      <span v-if="fillOf !== null" :class="fillColor" :title="t('console.context')" data-console-context>{{ fillBar }} {{ fillOf }}%</span>
+      <span v-if="info?.usage" data-console-usage>{{ info.usage }}</span>
+      <span class="ms-auto" :class="status === 'working' ? 'text-primary' : ''" data-console-state>● {{ t('status.' + (status === 'working' || status === 'waiting' ? status : 'idle')) }}</span>
+    </div>
+    <div v-if="canWrite" class="relative flex shrink-0 items-start gap-2 border-t border-default px-3 py-2">
+      <ul v-if="suggestions.length > 0" class="absolute bottom-full start-3 end-3 z-20 mb-1 overflow-hidden rounded border border-default bg-default shadow" role="listbox" :aria-label="t('commands')">
+        <li v-for="(c, i) in suggestions" :key="c.name" role="option" :aria-selected="i === chosen" class="cursor-pointer px-2 py-0.5" :class="i === chosen ? 'bg-elevated' : ''" @mousedown.prevent="choose(c)">
+          {{ c.name }}<span v-if="c.args !== ''" class="text-muted"> {{ c.args }}</span><span v-if="c.about !== ''" class="ms-2 text-xs text-muted">{{ c.about }}</span>
+        </li>
+      </ul>
+      <span class="pt-0.5 text-primary">❯</span>
+      <textarea
+        v-model="text"
+        rows="1"
+        class="m-console-input min-h-6 flex-1 resize-none bg-transparent outline-none"
+        :aria-label="t('write')"
+        data-console-input
+        @keydown="onKey"
+      />
+    </div>
+    <p v-else class="shrink-0 border-t border-default px-3 py-2 text-xs text-muted">{{ t('readOnly') }}</p>
+  </div>
+</template>

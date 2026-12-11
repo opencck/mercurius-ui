@@ -31,9 +31,10 @@
     "vue": "^3.5.0"
   },
   "dependencies": {
-    "@tanstack/vue-virtual": "3.13.58",
     "@fontsource/onest": "5.3.1",
     "@fontsource/unbounded": "5.3.0",
+    "@tanstack/vue-virtual": "3.13.58",
+    "dockview-vue": "8.11.1",
     "highlight.js": "11.12.0",
     "markdown-it": "15.0.3"
   },

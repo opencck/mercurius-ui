@@ -1,0 +1,198 @@
+// What a feed of one chat needs whatever it looks like (the chat view, a console pane): its conversation, the answer
+// being written and the sends without a receipt; a virtual list of its messages that loads the older pages as the
+// top is reached (the place on screen stays) and keeps a chat at its end while it is there; the steps of finished
+// turns; the commands after "/"; what the header of the chat shows.
+// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository)
+import { useVirtualizer } from '@tanstack/vue-virtual';
+import { computed, nextTick, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue';
+import type { ChatInfo, ChatMessage, Command } from '../protocol/index.js';
+import { emptyConversation, liveStream, own, pendingOf, type Conversation, type PendingSend, type Step, type StreamDraft } from '../state/index.js';
+import type { Session } from './session.js';
+
+/** closer than this to the bottom, new messages keep the view at the bottom; closer to the top, older ones load */
+const STICK = 80;
+
+export type FeedOptions = { session: Session; chat: () => string; guess: number };
+
+export function useFeed(o: FeedOptions) {
+  const agent = computed(() => o.session.agent.value);
+  const conversation: ComputedRef<Conversation> = computed(() => own(agent.value.conversations, o.chat()) ?? emptyConversation(o.chat()));
+  const draft: ComputedRef<StreamDraft | null> = computed(() => liveStream(conversation.value));
+  const sends: ComputedRef<PendingSend[]> = computed(() => pendingOf(agent.value, o.chat()).filter(p => p.status !== 'sent'));
+  const messages = computed(() => conversation.value.messages);
+  const list = ref<HTMLElement | null>(null);
+  const atBottom = ref(true);
+  const loadingOlder = ref(false);
+
+  const virtualizer = useVirtualizer(computed(() => ({
+    count: messages.value.length,
+    getScrollElement: () => list.value,
+    estimateSize: () => o.guess,
+    overscan: 6,
+    getItemKey: (i: number) => messages.value[i]?.id ?? i,
+    // a page before the first layout (and a test without layout) draws a screenful
+    initialRect: { width: 800, height: 800 },
+  })));
+  const rows = computed(() => virtualizer.value.getVirtualItems());
+  /** the space of the messages above and below the drawn ones, so the scroll bar is the whole chat */
+  const before = computed(() => rows.value[0]?.start ?? 0);
+  const after = computed(() => Math.max(0, virtualizer.value.getTotalSize() - (rows.value.at(-1)?.end ?? 0)));
+  const measure = (el: unknown): void => {
+    if (el instanceof Element) {
+      virtualizer.value.measureElement(el);
+    }
+  };
+  /** the steps of each finished turn, by the message its answer became */
+  const stepsOf = computed(() => {
+    const out = new Map<string, Step[]>();
+    for (const s of conversation.value.streams) {
+      if (s.done && s.message !== null && s.steps.length > 0) {
+        out.set(s.message, s.steps);
+      }
+    }
+    return out;
+  });
+  const byId = computed(() => new Map(messages.value.map(m => [m.id, m] as const)));
+
+  const stickToEnd = (): void => {
+    const el = list.value;
+    if (el !== null) {
+      el.scrollTop = el.scrollHeight;
+    }
+  };
+
+  /** To the end of the chat; again on the next frame, when the messages just drawn are measured. */
+  function toBottom(): void {
+    stickToEnd();
+    requestAnimationFrame(stickToEnd);
+  }
+
+  /** Loads the older page and keeps what the person looks at where it was. */
+  async function loadOlder(): Promise<void> {
+    const el = list.value;
+    if (loadingOlder.value || typeof conversation.value.older !== 'number') {
+      return;
+    }
+    loadingOlder.value = true;
+    const fromBottom = el === null ? 0 : el.scrollHeight - el.scrollTop;
+    await o.session.older(o.chat());
+    await nextTick();
+    if (el !== null) {
+      el.scrollTop = el.scrollHeight - fromBottom;
+    }
+    loadingOlder.value = false;
+  }
+
+  async function onScroll(): Promise<void> {
+    const el = list.value;
+    if (el === null) {
+      return;
+    }
+    atBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < STICK;
+    if (el.scrollTop <= STICK) {
+      await loadOlder();
+    }
+  }
+
+  function scrollTo(id: string): void {
+    const at = messages.value.findIndex(m => m.id === id);
+    if (at !== -1) {
+      virtualizer.value.scrollToIndex(at, { align: 'center' });
+    }
+  }
+
+  watch(o.chat, async () => {
+    atBottom.value = true;
+    await nextTick();
+    toBottom();
+  });
+  watch(() => [messages.value.at(-1)?.id, draft.value?.text.length, draft.value?.steps.length, sends.value.length], async () => {
+    if (atBottom.value) {
+      await nextTick();
+      toBottom();
+    }
+  });
+  // the heights of messages are known only once drawn: a chat at its end stays at its end while they are measured
+  watch(() => virtualizer.value.getTotalSize(), () => {
+    if (atBottom.value) {
+      stickToEnd();
+    }
+  });
+  onMounted(toBottom);
+
+  return { agent, conversation, draft, sends, messages, list, atBottom, loadingOlder, rows, before, after, measure, stepsOf, byId, loadOlder, onScroll, scrollTo, toBottom };
+}
+
+/** The commands of the member after "/" in an input: those that start with what is typed, up to `max`. */
+export function useCommands(session: Session, text: Ref<string>, max = 8) {
+  const commands = ref<Command[]>([]);
+  const chosen = ref(0);
+  const suggestions = computed(() => {
+    const v = text.value;
+    if (!v.startsWith('/') || /\s/.test(v)) {
+      return [];
+    }
+    return commands.value.filter(c => c.name.startsWith(v.toLowerCase())).slice(0, max);
+  });
+  watch(() => text.value.startsWith('/'), async (slash) => {
+    if (slash && commands.value.length === 0) {
+      commands.value = await session.commands();
+    }
+  });
+  watch(suggestions, () => { chosen.value = 0; });
+  const choose = (c: Command): void => {
+    text.value = c.name + ' ';
+  };
+  /** Moves the choice (ArrowUp, ArrowDown) or takes it (Tab); true — the key was the suggestions'. */
+  function key(e: KeyboardEvent): boolean {
+    const list = suggestions.value;
+    if (list.length === 0) {
+      return false;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      chosen.value = (chosen.value + (e.key === 'ArrowDown' ? 1 : list.length - 1)) % list.length;
+      return true;
+    }
+    if (e.key === 'Tab') {
+      choose(list[chosen.value]!);
+      return true;
+    }
+    return false;
+  }
+  /** Enter with a suggestion not yet taken takes it; true — it did. */
+  function enter(): boolean {
+    const list = suggestions.value;
+    if (list.length > 0 && list[chosen.value]!.name !== text.value.trim()) {
+      choose(list[chosen.value]!);
+      return true;
+    }
+    return false;
+  }
+  return { suggestions, chosen, choose, key, enter };
+}
+
+/** What the header of a chat shows (`chat.info`), read again when a turn ends and when the link is back. */
+export function useChatInfo(session: Session, chat: () => string, status: () => string) {
+  const info = ref<ChatInfo | null>(null);
+  async function load(): Promise<void> {
+    const at = chat();
+    const got = await session.chatInfo(at);
+    if (at === chat()) {
+      info.value = got;
+    }
+  }
+  watch(() => [chat(), session.agent.value.connection === 'online'], () => {
+    info.value = null;
+    void load();
+  }, { immediate: true });
+  watch(status, (now, before) => {
+    if (before === 'working' && now !== 'working') {
+      void load();
+    }
+  });
+  return info;
+}
+
+/** Whether a message is the member's own: a person's with their number (or, in a private chat, with none). */
+export const ownMessage = (m: ChatMessage, me: number | null, group: boolean): boolean =>
+  m.author === 'person' && (m.member === null ? !group : m.member === me);

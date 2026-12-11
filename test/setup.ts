@@ -11,7 +11,7 @@ for (const side of typeof HTMLElement === 'undefined' ? [] : ['clientHeight', 'c
   Object.defineProperty(HTMLElement.prototype, side, {
     configurable: true,
     get(this: HTMLElement): number {
-      return this.hasAttribute('data-chat-feed') ? 800 : (base?.get?.call(this) as number | undefined) ?? 0;
+      return this.hasAttribute('data-chat-feed') || this.hasAttribute('data-console-feed') ? 800 : (base?.get?.call(this) as number | undefined) ?? 0;
     },
   });
 }

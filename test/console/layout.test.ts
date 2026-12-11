@@ -1,0 +1,93 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { fromDockview, normalize, preset, readEnvelope, SCALE, toDockview, type DockJson, type Envelope } from '../../src/console/layout.js';
+
+const dock: DockJson = {
+  grid: {
+    width: 1600, height: 900, orientation: 'HORIZONTAL',
+    root: { type: 'branch', size: 900, data: [
+      { type: 'leaf', size: 1200, data: { id: 'g1', views: ['pa', 'pb'], activeView: 'pb' } },
+      { type: 'branch', size: 400, data: [
+        { type: 'leaf', size: 300, data: { id: 'g2', views: ['pc'], activeView: 'pc' } },
+        { type: 'leaf', size: 600, data: { id: 'g3', views: [] } },
+      ] },
+    ] },
+  },
+  panels: {
+    pa: { id: 'pa', contentComponent: 'console', params: { chat: 'ws:c1' } },
+    pb: { id: 'pb', contentComponent: 'console', params: { chat: 'ws:c2' } },
+    pc: { id: 'pc', contentComponent: 'console', params: { chat: 'telegram:-1#7' } },
+  },
+};
+
+describe('the layout of the console view', () => {
+  it('keeps the geometry in shares, not pixels, and drops what is empty', () => {
+    const env = fromDockview(dock);
+    expect(env.panes).toEqual([{ id: 'pa', chat: 'ws:c1' }, { id: 'pb', chat: 'ws:c2' }, { id: 'pc', chat: 'telegram:-1#7' }]);
+    const root = env.tree.root;
+    expect(root.type).toBe('branch');
+    if (root.type !== 'branch') return;
+    expect(root.children.map(c => c.size)).toEqual([750, 250]);
+    // the split of one group left after the empty one went is the group itself
+    expect(root.children[1]).toMatchObject({ type: 'leaf', id: 'g2', views: ['pc'] });
+    expect(root.children[0]).toMatchObject({ type: 'leaf', views: ['pa', 'pb'], active: 'pb' });
+  });
+
+  it('gives dockview back the same tiling with each pane titled by its chat', () => {
+    const back = toDockview(fromDockview(dock), chat => 'T ' + chat);
+    expect(back.grid).toMatchObject({ width: SCALE, height: SCALE, orientation: 'HORIZONTAL' });
+    expect(back.panels.pb).toEqual({ id: 'pb', contentComponent: 'console', title: 'T ws:c2', params: { chat: 'ws:c2' }, renderer: 'always' });
+    expect(fromDockview(back)).toEqual(fromDockview(dock));
+  });
+
+  it('gives dockview a split as the root, also for one console', () => {
+    const one = toDockview(preset('one', ['ws:c1']), chat => chat);
+    expect(one.grid.root.type).toBe('branch');
+    expect(fromDockview(one).panes.map(p => p.chat)).toEqual(['ws:c1']);
+  });
+
+  it('reads a layout of the server as untrusted', () => {
+    const env = fromDockview(dock);
+    expect(readEnvelope(JSON.parse(JSON.stringify(env)))).toEqual(env);
+    expect(readEnvelope({ ...env, schema: 2 })).toBeNull();
+    expect(readEnvelope({ ...env, tree: { ...env.tree, orientation: 'DIAGONAL' } })).toBeNull();
+    expect(readEnvelope('x')).toBeNull();
+
+    // a pane the layout does not list, a pane in two groups, a bad id, a deep tree
+    const evil = {
+      schema: 1,
+      panes: [{ id: 'pa', chat: 'ws:c1' }, { id: '../x', chat: 'ws:c9' }, { id: 'pz', chat: '' }],
+      tree: { orientation: 'VERTICAL', root: { type: 'branch', size: 5, children: [
+        { type: 'leaf', id: 'g1', views: ['pa', 'ghost', '__proto__'], size: -3 },
+        { type: 'leaf', id: 'g2', views: ['pa'], size: Infinity },
+      ] } },
+    };
+    const read = readEnvelope(evil);
+    expect(read?.panes).toEqual([{ id: 'pa', chat: 'ws:c1' }]);
+    expect(read?.tree.root).toMatchObject({ type: 'leaf', id: 'g1', views: ['pa'], active: 'pa', size: SCALE });
+
+    let deep: unknown = { type: 'leaf', id: 'g', views: ['pa'], size: 1 };
+    for (let i = 0; i < 20; i++) {
+      deep = { type: 'branch', size: 1, children: [deep] };
+    }
+    expect(readEnvelope({ schema: 1, panes: [{ id: 'pa', chat: 'ws:c1' }], tree: { orientation: 'HORIZONTAL', root: deep } })).toBeNull();
+  });
+
+  it('makes ready layouts of one, two columns and a grid', () => {
+    const chats = ['a', 'b', 'c', 'd', 'e'];
+    expect(preset('one', chats).panes.map(p => p.chat)).toEqual(['a']);
+    const cols = preset('columns', chats);
+    expect(cols.panes.map(p => p.chat)).toEqual(['a', 'b']);
+    expect(cols.tree.root.type === 'branch' && cols.tree.root.children.map(c => c.size)).toEqual([500, 500]);
+    const grid: Envelope = preset('grid', chats);
+    expect(grid.panes.map(p => p.chat)).toEqual(['a', 'b', 'c', 'd']);
+    expect(grid.tree.root.type === 'branch' && grid.tree.root.children.every(c => c.type === 'branch')).toBe(true);
+    expect(preset('grid', ['a']).tree.root).toMatchObject({ type: 'leaf' });
+    expect(preset('grid', []).panes).toEqual([]);
+  });
+
+  it('puts a tree into shape', () => {
+    expect(normalize({ type: 'branch', size: 1, children: [] })).toBeNull();
+    expect(normalize({ type: 'leaf', id: 'g', views: ['a'], active: 'zz', size: 3 })).toMatchObject({ active: 'a' });
+  });
+});

@@ -28,3 +28,6 @@ export { default as ChatScreen } from './chat/ChatScreen.vue';
 export { default as ChatPane } from './chat/ChatPane.vue';
 export { default as ChatSidebar } from './chat/ChatSidebar.vue';
 export { default as ConfirmDialog } from './chat/ConfirmDialog.vue';
+export { default as ConsoleScreen } from './console/ConsoleScreen.vue';
+export { default as ConsolePane } from './console/ConsolePane.vue';
+export * from './console/layout.js';
