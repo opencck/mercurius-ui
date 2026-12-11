@@ -2,13 +2,14 @@
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import type { Drafts } from '../app/drafts.js';
 import { MAX_UPLOAD, type Attachment, type Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { ChatItem, ChatMessage } from '../protocol/index.js';
 import { useCommands } from '../app/feed.js';
 import { useUnsaved } from '../app/guards.js';
+import { canRecord, createRecorder, type Recording } from '../app/recorder.js';
 import { mayCarrySecret } from '../protocol/manage.js';
 import { emptyConversation, liveStream, own } from '../state/index.js';
 import { fill } from './words.js';
@@ -47,8 +48,41 @@ watch(() => props.chat, (chat, before) => {
   sending.value = false;
 });
 watch(text, (v) => props.drafts.set(props.chat, v));
-// a text with a secret is not kept as a draft, and files are uploading: closing now loses them
-useUnsaved(() => sending.value || files.value.length > 0 || (text.value.trim() !== '' && mayCarrySecret(text.value)));
+// a text with a secret is not kept as a draft, files are uploading, a voice is being recorded: closing now loses them
+useUnsaved(() => sending.value || files.value.length > 0 || recorder.state.value === 'recording' || (text.value.trim() !== '' && mayCarrySecret(text.value)));
+
+// spec: brief/client-app.md#голос-в-клиентском-приложении — the button only where the agent recognizes speech
+const recorder = createRecorder((r) => void sendVoice(r));
+const canVoice = computed(() => props.session.canAttach && props.session.has('voice') && canRecord());
+const recording = computed(() => recorder.state.value === 'recording' || recorder.state.value === 'asking');
+const clock = computed(() => `${Math.floor(recorder.seconds.value / 60)}:${String(recorder.seconds.value % 60).padStart(2, '0')}`);
+
+async function record(): Promise<void> {
+  problem.value = '';
+  await recorder.start();
+  if (recorder.state.value === 'failed') {
+    problem.value = t('voice.' + recorder.error.value);
+  }
+}
+
+/** Sends the recorded voice as a file of a message of its own, marked as a voice. */
+async function sendVoice(r: Recording | null): Promise<void> {
+  if (r === null) {
+    return;
+  }
+  sending.value = true;
+  const sent = await props.session.send(props.chat, '', {
+    files: [{ name: r.name, size: r.blob.size, type: r.type, blob: r.blob, voice: { duration: r.duration } }],
+    ...(props.replyTo === null ? {} : { replyTo: props.replyTo.id }),
+  });
+  sending.value = false;
+  if (sent) {
+    emit('clearReply');
+  }
+}
+
+watch(() => props.chat, () => recorder.cancel());
+onUnmounted(() => recorder.cancel());
 
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
 
@@ -178,9 +212,21 @@ function onPick(e: Event): void {
       <form class="flex items-end gap-2" @submit.prevent="submit">
         <input ref="picker" type="file" multiple class="hidden" @change="onPick" />
         <UButton v-if="session.canAttach" color="neutral" variant="ghost" icon="i-lucide-paperclip" :aria-label="t('attach')" :disabled="!online" data-attach @click="picker?.click()" />
-        <UTextarea v-model="text" :rows="1" autoresize :maxrows="10" :placeholder="t('write')" class="flex-1" data-input @keydown="onKey" @paste="onPaste" />
+        <div v-if="recording" class="flex flex-1 items-center gap-2 rounded-md border border-error/40 px-3 py-1.5 text-sm" role="status" data-recording>
+          <span class="size-2 animate-pulse rounded-full bg-error" aria-hidden="true" />
+          <span class="font-mono">{{ clock }}</span>
+          <span class="text-xs text-muted">{{ t('voice.recording') }}</span>
+        </div>
+        <UTextarea v-else v-model="text" :rows="1" autoresize :maxrows="10" :placeholder="t('write')" class="flex-1" data-input @keydown="onKey" @paste="onPaste" />
         <UButton v-if="working" color="error" variant="soft" icon="i-lucide-square" :disabled="!online" :aria-label="t('stop')" data-stop @click="session.stopRun(chat)" />
-        <UButton type="submit" icon="i-lucide-send" :disabled="!canSend" :loading="sending" :aria-label="t('send')" data-send />
+        <template v-if="recording">
+          <UButton color="neutral" variant="ghost" icon="i-lucide-trash-2" :aria-label="t('voice.cancel')" data-voice-cancel @click="recorder.cancel()" />
+          <UButton icon="i-lucide-send" :aria-label="t('voice.send')" data-voice-send @click="recorder.stop().then(sendVoice)" />
+        </template>
+        <template v-else>
+          <UButton v-if="canVoice && text.trim() === '' && files.length === 0" color="neutral" variant="ghost" icon="i-lucide-mic" :disabled="!online || sending" :aria-label="t('voice.record')" data-voice-record @click="record" />
+          <UButton v-else type="submit" icon="i-lucide-send" :disabled="!canSend" :loading="sending" :aria-label="t('send')" data-send />
+        </template>
       </form>
     </div>
   </div>

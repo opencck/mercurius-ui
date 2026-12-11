@@ -20,10 +20,17 @@ const MAX_BUTTON = 512;
 const MAX_FILES = 10;
 /** a file event carries at most 256 KiB inline: base64 of it, with room for padding */
 const MAX_INLINE = 360_000;
+/** the words of one voice message the client shows */
+const MAX_TRANSCRIPT = 20_000;
 const MAX_USAGE_KEYS = 32;
 
 export type Button = { text: string; data: string };
-export type FileRef = { name: string; mime: string | null; size: number; file: string | null };
+/**
+ * A file of a message. `kind` — what the messenger calls it (voice, audio, photo, video, document); `duration` — of a
+ * voice or audio in seconds; `transcript` — the words of a voice the agent recognized (null — not yet or none).
+ * spec: brief/client-app.md#голос-в-клиентском-приложении (main repository)
+ */
+export type FileRef = { name: string; mime: string | null; size: number; file: string | null; kind?: string; duration?: number | null; transcript?: string | null };
 export type Author = 'bot' | 'person';
 
 /** A message of a chat as the client shows it, from a live event, a replay or a page of the history. */
@@ -57,6 +64,8 @@ export type ChatPayload =
   | { type: 'usage'; usage: Record<string, number | string> }
   | { type: 'ack'; id: string; clientId: string | null }
   | { type: 'answer'; callbackId: string; text: string | null; alert: boolean }
+  /** the words of a voice of a person's message, recognized by the agent */
+  | { type: 'transcript'; message: string; file: string; text: string }
   | { type: 'typing' };
 
 /** An event of a chat; `seq` — its number in the chat, null for those that carry none (ack, answer, typing). */
@@ -113,10 +122,13 @@ export function decodeFiles(v: unknown): FileRef[] | null {
     const mime = optStr(f.mime, 255);
     const size = f.size === undefined || f.size === null ? 0 : int(f.size, 0);
     const file = optStr(f.file, MAX_ID);
-    if (name === null || mime === undefined || size === null || file === undefined) {
+    const kind = f.kind === undefined || f.kind === null ? null : str(f.kind, 32);
+    const duration = f.duration === undefined || f.duration === null ? null : int(f.duration, 0);
+    const transcript = optStr(f.transcript, MAX_TRANSCRIPT);
+    if (name === null || mime === undefined || size === null || file === undefined || duration === undefined || transcript === undefined) {
       return null;
     }
-    out.push({ name, mime, size, file });
+    out.push({ name, mime, size, file, ...(kind === null ? {} : { kind }), ...(duration === null ? {} : { duration }), ...(transcript === null ? {} : { transcript }) });
   }
   return out;
 }
@@ -239,6 +251,12 @@ function decodePayload(type: string, p: Obj, seq: number | null): ChatPayload | 
       const text = optStr(p.text, 2000);
       const alert = p.alert === undefined ? false : bool(p.alert);
       return callbackId === null || text === undefined || alert === null ? null : { type, callbackId, text, alert };
+    }
+    case 'transcript': {
+      const message = id(p.message);
+      const file = id(p.file);
+      const text = str(p.text, MAX_TRANSCRIPT);
+      return message === null || file === null || text === null ? null : { type, message, file, text };
     }
     case 'typing':
       return { type };

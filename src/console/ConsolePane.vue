@@ -6,6 +6,8 @@ import { ownMessage, useChatInfo, useCommands, useFeed } from '../app/feed.js';
 import { useUnsaved } from '../app/guards.js';
 import { historyWalker, type InputHistory } from '../app/history.js';
 import { mayCarrySecret } from '../protocol/manage.js';
+import { isAudio, type Images } from '../app/images.js';
+import VoiceMessage from '../chat/VoiceMessage.vue';
 import { AGENT_NAME, type Session } from '../app/session.js';
 import { projectName } from '../app/sidebar.js';
 import MessageText from '../components/MessageText.js';
@@ -33,6 +35,8 @@ const props = defineProps<{
   buttons: boolean;
   openLink: (url: string) => void;
   resolveImage: (src: string) => string | null;
+  /** the sounds of the chat (voice messages); without it a sound is named only */
+  images?: Images;
   drafts: Drafts;
   history: InputHistory;
 }>();
@@ -172,7 +176,10 @@ function onKey(e: KeyboardEvent): void {
             <button v-if="lines(m.text) > LINES_SHOWN" type="button" class="text-xs text-primary hover:underline" data-console-more @click="toggle(m.id)">
               {{ opened.has(m.id) ? t('console.less') : fill('console.more', { n: lines(m.text) }) }}
             </button>
-            <p v-for="f in m.files" :key="f.name" class="text-muted">📎 {{ f.name }}</p>
+            <template v-for="f in m.files" :key="f.name">
+              <VoiceMessage v-if="images !== undefined && isAudio(f)" :chat="chat" :file="f" :images="images" class="my-1" />
+              <p v-else class="text-muted">📎 {{ f.name }}</p>
+            </template>
             <div v-if="buttons && m.buttons.length > 0" class="mt-1 flex flex-wrap gap-1">
               <template v-for="(line, r) in m.buttons" :key="r">
                 <UButton v-for="(b, j) in line" :key="j" size="xs" color="secondary" variant="outline" :disabled="!online" @click="session.press(m.id, b.data)">[{{ number(m.buttons, r, j) }}] {{ b.text }}</UButton>

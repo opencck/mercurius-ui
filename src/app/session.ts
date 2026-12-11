@@ -22,7 +22,7 @@ export const AGENT = 'main';
 /** the name the answers of the agent go under */
 export const AGENT_NAME = 'Mercurius';
 /** a file the person attaches: the bytes the carrier sends by the ticket path */
-export type Attachment = { name: string; size: number; type: string; blob: Blob };
+export type Attachment = { name: string; size: number; type: string; blob: Blob; voice?: { duration: number } };
 /** Sends the bytes of an upload to its ticket path (`PUT /api/app/files/<token>`); false — not sent. */
 export type PutFile = (path: string, file: Attachment) => Promise<boolean>;
 /** a file bigger than this is not offered for upload (the server's bound) */
@@ -327,7 +327,7 @@ export function createSession(options: SessionOptions): Session {
     const ids: string[] = [];
     for (const f of files) {
       try {
-        const ticket = await client.upload(chat, f.name, f.size, f.type === '' ? undefined : f.type);
+        const ticket = await client.upload(chat, f.name, f.size, f.type === '' ? undefined : f.type, f.voice);
         if (!(await put(ticket.url, f))) {
           error.value = f.name;
           return null;

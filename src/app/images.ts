@@ -1,4 +1,4 @@
-// Pictures of a chat, shown only from the agent's own files: a one-time ticket (files.get), the bytes fetched by the
+// Pictures and sounds of a chat, shown and played only from the agent's own files: a one-time ticket (files.get), the bytes fetched by the
 // carrier (from the page's origin, through the main process), a blob: address the page made itself. Any other address of an image is shown as text.
 // spec: brief/client-app.md#файлы-клиентского-приложения (main repository) — pictures through blob:
 import { shallowRef, type ShallowRef } from 'vue';
@@ -11,12 +11,30 @@ const IMAGE = /^image\/(png|jpeg|gif|webp|avif)$/;
 /** Whether bytes of this type are a picture the page may show. */
 export const isImageType = (type: string): boolean => IMAGE.test(type);
 
+/** a sound bigger than this is named, not played (the bound of an upload) */
+export const MAX_AUDIO = 20_000_000;
+const AUDIO = /^audio\/(webm|ogg|mpeg|mp4|aac|wav|x-wav|flac)(;.*)?$/;
+const AUDIO_NAME = /\.(webm|ogg|oga|opus|mp3|m4a|aac|wav|flac)$/i;
+
+/** Whether bytes of this type are a sound the page may play (voice messages; the same files, the same tickets). */
+export const isAudioType = (type: string): boolean => AUDIO.test(type);
+
+/** Whether a file of a message is a sound: a voice or audio by its kind, else by its type or name. */
+export function isAudio(f: { name: string; mime: string | null; kind?: string }): boolean {
+  if (f.kind === 'voice' || f.kind === 'audio') {
+    return true;
+  }
+  return f.mime !== null ? AUDIO.test(f.mime) : AUDIO_NAME.test(f.name);
+}
+
 /** The bytes behind a ticket path, or null when there are none to show (an error, too big, not a picture). */
 export type FetchImage = (path: string) => Promise<Blob | null>;
 
 export interface Images {
   /** a blob: address of the file, or null while it loads or when it cannot be shown; asking starts the load */
   url(chat: string, file: string): string | null;
+  /** the file was asked and cannot be shown (an error, too big, not a picture or a sound) */
+  failed(chat: string, file: string): boolean;
   /** an `attachment:<file>` source of an answer, resolved in its chat */
   resolver(chat: string): (src: string) => string | null;
   clear(): void;
@@ -39,17 +57,17 @@ export function createImages(ticket: (chat: string, file: string) => Promise<str
   revoke: (u: string) => URL.revokeObjectURL(u),
 }): Images {
   const version = shallowRef(0);
-  /** null — loading or cannot be shown; the order of keys is the order of use */
-  const known = new Map<string, string | null>();
+  /** null — loading, false — cannot be shown; the order of keys is the order of use */
+  const known = new Map<string, string | null | false>();
   let generation = 0;
 
-  function remember(key: string, value: string | null): void {
+  function remember(key: string, value: string | false): void {
     known.delete(key);
     known.set(key, value);
     while (known.size > MAX_KEPT) {
-      const [oldest, url] = known.entries().next().value as [string, string | null];
+      const [oldest, url] = known.entries().next().value as [string, string | null | false];
       known.delete(oldest);
-      if (url !== null) {
+      if (typeof url === 'string') {
         urls.revoke(url);
       }
     }
@@ -65,7 +83,7 @@ export function createImages(ticket: (chat: string, file: string) => Promise<str
       blob = null;
     }
     if (mine === generation) {
-      remember(key, blob === null ? null : urls.make(blob));
+      remember(key, blob === null ? false : urls.make(blob));
     }
   }
 
@@ -80,11 +98,13 @@ export function createImages(ticket: (chat: string, file: string) => Promise<str
     // used again: the newest, so a picture on screen is not the one that goes when the cache is full
     known.delete(key);
     known.set(key, hit);
-    return hit;
+    return typeof hit === 'string' ? hit : null;
   }
 
   return {
     url,
+    failed: (chat, file) => known.get(`${chat}
+${file}`) === false,
     resolver: (chat) => (src) => {
       const m = ATTACHMENT.exec(src);
       return m === null ? null : url(chat, m[1]!);
@@ -92,7 +112,7 @@ export function createImages(ticket: (chat: string, file: string) => Promise<str
     clear() {
       generation++;
       for (const u of known.values()) {
-        if (u !== null) {
+        if (typeof u === 'string') {
           urls.revoke(u);
         }
       }

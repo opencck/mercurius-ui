@@ -414,6 +414,7 @@ const presetItems = computed(() => [[
           v-bind="paneProps(p.chat)"
           :open-link="openLink"
           :resolve-image="images.resolver(p.chat)"
+          :images="images"
           :drafts="drafts"
           :history="history"
         />
@@ -429,6 +430,7 @@ const presetItems = computed(() => [[
           v-bind="paneProps(params.chat)"
           :open-link="openLink"
           :resolve-image="images.resolver(params.chat)"
+          :images="images"
           :drafts="drafts"
           :history="history"
         />

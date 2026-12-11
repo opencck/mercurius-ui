@@ -3,7 +3,8 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, ref } from 'vue';
 import { ownMessage, useFeed } from '../app/feed.js';
-import { isImage, type Images } from '../app/images.js';
+import { isAudio, isImage, type Images } from '../app/images.js';
+import VoiceMessage from './VoiceMessage.vue';
 import { AGENT_NAME, type Session } from '../app/session.js';
 import MessageText from '../components/MessageText.js';
 import { t } from '../i18n.js';
@@ -110,7 +111,8 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
             <MessageText v-if="m.author === 'bot'" :text="m.text" :open-link="openLink" :resolve-image="resolve" />
             <p v-else class="whitespace-pre-wrap break-words text-sm">{{ m.text }}</p>
             <div v-for="(f, i) in m.files" :key="i" class="mt-2 text-sm">
-              <img v-if="imageOf(f) !== null" :src="imageOf(f) ?? undefined" :alt="f.name" class="max-h-80 max-w-full rounded" />
+              <VoiceMessage v-if="isAudio(f)" :chat="chat" :file="f" :images="images" />
+              <img v-else-if="imageOf(f) !== null" :src="imageOf(f) ?? undefined" :alt="f.name" class="max-h-80 max-w-full rounded" />
               <span v-else class="inline-flex max-w-full items-center gap-1 text-muted">
                 <UIcon name="i-lucide-paperclip" class="shrink-0" />
                 <span class="truncate">{{ f.name }}</span>

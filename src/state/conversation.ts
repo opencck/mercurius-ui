@@ -111,7 +111,7 @@ export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Con
       // a file of the bot is fetched by the id of its message (files.get): the content of the event is not kept
       return upsert(c, {
         id: e.id, author: 'bot', member: null, name: agentName, text: e.caption, replyTo: null, buttons: [],
-        files: [{ name: e.name, mime: null, size: e.contentBase64 === null ? 0 : Math.floor(e.contentBase64.length * 3 / 4), file: e.file ?? e.id }],
+        files: [{ name: e.name, mime: null, size: e.contentBase64 === null ? 0 : Math.floor(e.contentBase64.length * 3 / 4), file: e.file ?? e.id, kind: e.kind }],
         at: null, editedAt: null,
       });
     case 'stream.start':
@@ -143,6 +143,17 @@ export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Con
       return { ...c, usage: e.usage };
     case 'answer':
       return e.text === null || e.text === '' ? c : { ...c, answer: { text: e.text, alert: e.alert } };
+    case 'transcript': {
+      // the words go to the file of the message they were said in; a message not shown here waits for its page
+      const at = c.messages.findIndex(m => m.id === e.message);
+      if (at === -1) {
+        return c;
+      }
+      const old = c.messages[at]!;
+      const messages = c.messages.slice();
+      messages[at] = { ...old, files: old.files.map(f => (f.file === e.file ? { ...f, transcript: e.text } : f)) };
+      return { ...c, messages };
+    }
     case 'ack':
     case 'typing':
       return c;
