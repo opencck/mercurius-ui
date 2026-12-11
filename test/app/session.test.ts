@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Dial, LinkEvents } from '../../src/protocol/index.js';
 import { liveStream, pendingOf } from '../../src/state/index.js';
 import { createSession, personalChat } from '../../src/app/session.js';
+import { memoryOfflineStore } from '../../src/app/offline.js';
 
 type Call = { id: number; method: string; params?: Record<string, unknown> };
 type Handler = (params: Record<string, unknown>) => unknown;
@@ -340,5 +341,63 @@ describe('the session of a carrier', () => {
     expect(Object.values(session.agent.value.projects).map(p => p.name)).toEqual(['Site']);
     expect(agent.calls.map(c => c.method)).not.toContain('chat.send');
     session.stop();
+  });
+});
+
+describe('work without the network', () => {
+  const chat = personalChat(5);
+  const kept = (): [string, unknown][] => [
+    ['agent', { member: { id: 5, name: 'Ann' }, rights: { agentOwner: true }, limits: HELLO.limits, messengers: ['telegram'], features: [], manage: [] }],
+    ['chats', [{ id: chat, kind: 'personal', project: null, title: 'Me', mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true, messenger: null, pinned: false, unread: 0 }]],
+    ['chat:' + chat, [{ id: 'm1', author: 'bot', member: null, name: 'Mercurius', text: 'Kept', replyTo: null, buttons: [], files: [], at: '2026-12-10T10:00:00Z', editedAt: null }]],
+    ['chat:gone', [{ id: 'g1', author: 'bot', member: null, name: '', text: 'Old', replyTo: null, buttons: [], files: [], at: null, editedAt: null }]],
+    ['queue', [{ chat, text: 'written offline', clientId: 'q-1' }, { chat: 7, text: 'broken' }]],
+  ];
+
+  it('shows what the device kept before the link, then sends the queue with its own clientId', async () => {
+    const store = memoryOfflineStore(kept());
+    const agent = fakeAgent({
+      'app.hello': () => HELLO,
+      'chats.list': () => ({ items: [] }),
+      'chat.history': () => ({ items: [{ id: 'm2', author: 'bot', text: 'Fresh', at: '2026-12-11T10:00:00Z' }], next: null }),
+      'chat.submit': () => ({ ack: 'm3', duplicate: false }),
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example', offline: store, clock: instant });
+    session.start('wss://a.example/connect/ws');
+    await Promise.resolve();
+    await Promise.resolve();
+    // before the link: the member, the chat and its last messages, and the send that waits
+    expect(session.agent.value.member?.id).toBe(5);
+    expect(session.agent.value.conversations[chat]!.messages.map(m => m.text)).toEqual(['Kept']);
+    expect(pendingOf(session.agent.value, chat).map(p => [p.clientId, p.status])).toEqual([['q-1', 'sending']]);
+    expect(agent.calls).toEqual([]);
+    await session.open(chat);
+    await settle();
+    expect(agent.calls.filter(c => c.method === 'chat.submit').map(c => c.params?.clientId)).toEqual(['q-1']);
+    // the newest page replaced what was kept
+    expect(session.agent.value.conversations[chat]!.messages.map(m => m.text)).toEqual(['Fresh']);
+    await settle();
+    // what is new is kept; a chat that left the list is gone from the device
+    expect((store.data.get('chat:' + chat) as { text: string }[]).map(m => m.text)).toEqual(['Fresh']);
+    expect(store.data.has('chat:gone')).toBe(false);
+    session.stop();
+  });
+
+  it('keeps no send with a secret and writes nothing after stop', async () => {
+    const store = memoryOfflineStore();
+    const agent = fakeAgent({ 'app.hello': () => HELLO, 'chats.list': () => ({ items: [] }), 'chat.history': () => ({ items: [], next: null }) });
+    agent.setUp(false);
+    const session = createSession({ dial: agent.dial, server: 'https://a.example', offline: store, clock: instant });
+    session.start('wss://a.example/connect/ws');
+    await settle();
+    void session.send(chat, '/secret db hunter2');
+    void session.send(chat, 'plain words');
+    await settle();
+    expect((store.data.get('queue') as { text: string }[]).map(q => q.text)).toEqual(['plain words']);
+    session.stop();
+    await store.clear();
+    void session.send(chat, 'after');
+    await settle();
+    expect(store.data.size).toBe(0);
   });
 });

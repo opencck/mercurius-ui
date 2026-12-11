@@ -156,6 +156,7 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
         <div class="max-w-[85%] rounded-lg bg-primary/15 px-3 py-2" :class="p.status === 'sending' ? 'opacity-60' : ''">
           <p class="whitespace-pre-wrap break-words text-sm">{{ p.text }}</p>
           <p v-if="(p.files?.length ?? 0) > 0" class="mt-1 flex items-center gap-1 text-xs text-muted"><UIcon name="i-lucide-paperclip" />{{ p.files!.length }}</p>
+          <p v-if="p.status === 'sending' && !online" class="mt-1 flex items-center gap-1 text-xs text-muted" data-queued><UIcon name="i-lucide-clock" />{{ t('queued') }}</p>
           <p v-if="p.status === 'failed'" class="mt-1 flex flex-wrap items-center gap-2 text-xs text-error">
             <span>{{ p.error }}</span>
             <UButton size="xs" variant="link" data-retry @click="session.retry(p.clientId)">{{ t('retry') }}</UButton>

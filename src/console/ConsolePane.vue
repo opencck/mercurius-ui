@@ -186,6 +186,7 @@ function onKey(e: KeyboardEvent): void {
       <div v-for="p in sends" :key="p.clientId" class="flex gap-2 pb-2 whitespace-pre-wrap break-words" :class="p.status === 'sending' ? 'opacity-60' : ''" data-console-pending>
         <span class="shrink-0 text-primary">›</span>
         <span class="min-w-0">{{ p.text }}
+          <template v-if="p.status === 'sending' && !online"> <span class="text-dimmed" data-queued>— {{ t('queued') }}</span></template>
           <template v-if="p.status === 'failed'"> <span class="text-error">— {{ t('console.notSent') }}</span>
             <button type="button" class="text-primary hover:underline" @click="session.retry(p.clientId)">[{{ t('retry') }}]</button>
           </template>

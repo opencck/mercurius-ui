@@ -8,7 +8,7 @@ import type { AgentSection } from '../protocol/manage.js';
 import type { ChatItem, Hello, HistoryPage, Limits, Project, Receipt } from '../protocol/api.js';
 import type { Outgoing } from '../protocol/client.js';
 import type { State } from '../protocol/connection.js';
-import type { ChatEvent, Notice } from '../protocol/events.js';
+import type { ChatEvent, ChatMessage, Notice } from '../protocol/events.js';
 import { emptyConversation, eventApplied, pageLoaded, type Conversation } from './conversation.js';
 
 export type PendingSend = Outgoing & {
@@ -121,6 +121,32 @@ export const connectionChanged = (s: ClientState, id: string, connection: State,
 
 export const helloReceived = (s: ClientState, id: string, hello: Hello): ClientState =>
   withAgent(s, id, a => ({ ...a, member: hello.member, rights: hello.rights, limits: hello.limits, messengers: hello.messengers, features: hello.features, manage: hello.manage }));
+
+/**
+ * What the device kept from the last time, shown before the link is up: the member, the projects, the chats and the
+ * last messages of each. A conversation restored here has no page yet (`older` undefined), so the first hello loads
+ * the newest page, which replaces it; a kept live message gets a time mark, so that page does not keep it after itself.
+ * spec: brief/client-app.md#работа-без-сети (main repository)
+ */
+export const offlineRestored = (
+  s: ClientState, id: string,
+  data: { agent: Pick<AgentState, 'member' | 'rights' | 'limits' | 'messengers' | 'features' | 'manage'> | null; projects: Project[]; chats: ChatItem[]; messages: Map<string, ChatMessage[]> },
+): ClientState =>
+  withAgent(s, id, a => {
+    let conversations = a.conversations;
+    for (const [chat, messages] of data.messages) {
+      if (messages.length > 0 && own(conversations, chat) === undefined) {
+        conversations = put(conversations, chat, { ...emptyConversation(chat), messages: messages.map(m => (m.at === null ? { ...m, at: '' } : m)) });
+      }
+    }
+    return {
+      ...a,
+      ...(data.agent ?? {}),
+      projects: data.projects.length > 0 ? record(data.projects.map(p => [p.id, p] as const)) : a.projects,
+      chats: data.chats.length > 0 ? record(data.chats.map(c => [c.id, c] as const)) : a.chats,
+      conversations,
+    };
+  });
 
 export const projectsLoaded = (s: ClientState, id: string, projects: Project[]): ClientState =>
   withAgent(s, id, a => ({ ...a, projects: record(projects.map(p => [p.id, p] as const)) }));

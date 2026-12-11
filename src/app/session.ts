@@ -10,9 +10,10 @@ import {
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
+import { offlineWriter, readOffline, type OfflineStore } from './offline.js';
 import {
   agentAdded, chatMarked, chatsLoaded, layoutLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
-  own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
+  offlineRestored, own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
   unreadBumped, type AgentState, type ClientState,
 } from '../state/index.js';
 
@@ -28,6 +29,8 @@ export type PutFile = (path: string, file: Attachment) => Promise<boolean>;
 export const MAX_UPLOAD = 20_000_000;
 /** the chat is read again on screen at most this often */
 const READ_EVERY = 2000;
+/** what changed is written to the device at most this often */
+const KEEP_EVERY = 1000;
 const systemLater = systemClock;
 
 export interface SessionOptions {
@@ -42,6 +45,8 @@ export interface SessionOptions {
   /** the time in ms, for marking a chat read once in a while */
   now?: () => number;
   newId?: () => string;
+  /** where this carrier keeps chats for work without the network; without it nothing is kept */
+  offline?: OfflineStore;
 }
 
 export type SendOptions = { files?: Attachment[]; replyTo?: string };
@@ -119,8 +124,18 @@ export function createSession(options: SessionOptions): Session {
   let listing: Promise<void> | null = null;
   let listAgain = false;
   let commandList: Promise<Command[]> | null = null;
+  const clock = options.clock ?? systemLater;
+  /** writes what changed to the device; null — nothing is kept (no store, not read back yet, or stopped) */
+  let keep: ((a: AgentState) => Promise<void>) | null = null;
+  let keepTimer: (() => void) | null = null;
   const apply = (change: (s: ClientState) => ClientState): void => {
     state.value = change(state.value);
+    if (keep !== null && keepTimer === null) {
+      keepTimer = clock.later(KEEP_EVERY, () => {
+        keepTimer = null;
+        void keep?.(agent.value);
+      });
+    }
   };
   const fail = (e: unknown): void => {
     error.value = messageOf(e);
@@ -175,6 +190,29 @@ export function createSession(options: SessionOptions): Session {
     },
   });
 
+  let stopped = false;
+  /**
+   * What the device kept is shown first and the sends it kept wait for the link again, with their own clientId; the
+   * link starts after that, so nothing it brings is overwritten by older data.
+   */
+  const restored: Promise<void> = (async () => {
+    const store = options.offline;
+    if (store === undefined) {
+      return;
+    }
+    const data = await readOffline(store);
+    if (stopped) {
+      return;
+    }
+    apply(s => offlineRestored(s, AGENT, data));
+    for (const outgoing of data.queue) {
+      apply(s => sendStarted(s, AGENT, outgoing));
+      submit(outgoing);
+    }
+    keep = offlineWriter(store, data.messages.keys());
+    void keep(agent.value);
+  })();
+
   /** Marks a chat read on the server (when it can) and here; `force` — now, not once in a while. */
   function markRead(chat: string, force: boolean): void {
     apply(s => chatMarked(s, AGENT, chat, { read: true }));
@@ -185,7 +223,7 @@ export function createSession(options: SessionOptions): Session {
     if (!force && wait > 0) {
       // too soon: one mark later, not none — or the chat comes back unread
       if (!heldMarks.has(chat)) {
-        heldMarks.set(chat, (options.clock ?? systemLater).later(wait, () => {
+        heldMarks.set(chat, clock.later(wait, () => {
           heldMarks.delete(chat);
           markRead(chat, true);
         }));
@@ -299,9 +337,24 @@ export function createSession(options: SessionOptions): Session {
     error,
     active,
     canAttach: options.putFile !== undefined,
-    start: (url) => client.start(url),
+    start: (url) => {
+      if (options.offline === undefined) {
+        client.start(url);
+        return;
+      }
+      void restored.then(() => {
+        if (!stopped) {
+          client.start(url);
+        }
+      });
+    },
     usePolicy: (policy) => client.usePolicy(policy),
     stop: () => {
+      // nothing more is written: the carrier may wipe the store right after
+      stopped = true;
+      keep = null;
+      keepTimer?.();
+      keepTimer = null;
       shown.clear();
       for (const cancel of heldMarks.values()) {
         cancel();
