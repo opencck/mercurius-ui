@@ -6,7 +6,7 @@
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatMember, type Clock, type Command, type Dial, type Layout, type Liveness,
-  type Outgoing, type ProjectFiles, type ProjectInfo, type State,
+  type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type State,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
@@ -89,6 +89,10 @@ export interface Session {
   project(project: number): Promise<ProjectInfo | null>;
   projectFiles(project: number, path: string): Promise<ProjectFiles | null>;
   chatInfo(chat: string): Promise<ChatInfo | null>;
+  /** A management section; a refusal or a broken answer — its text, for the place of the section. */
+  manage(what: ManageRead): Promise<ManageView | { error: string }>;
+  /** The settings of the agent for a form (owner of the agent only); a refusal — its text. */
+  settings(): Promise<Setting[] | { error: string }>;
   /** the commands of the member, asked once per session */
   commands(): Promise<Command[]>;
   /** The layout of the console view of a project (null — chats without a project) as the server keeps it. */
@@ -426,6 +430,8 @@ export function createSession(options: SessionOptions): Session {
     project: (project) => (has('project') ? ask(() => client.project(project)) : Promise.resolve(null)),
     projectFiles: (project, path) => (has('project') ? ask(() => client.projectFiles(project, path)) : Promise.resolve(null)),
     chatInfo: (chat) => (has('info') ? client.chatInfo(chat).catch(() => null) : Promise.resolve(null)),
+    manage: (what) => client.manage(what, t).catch((e: unknown) => ({ error: messageOf(e) })),
+    settings: () => client.settings().catch((e: unknown) => ({ error: messageOf(e) })),
     layout: (project) => ask(async () => {
       const got = await client.layout(project);
       apply(s => layoutLoaded(s, AGENT, project, got.layout, got.version, got.dropped));

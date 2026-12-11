@@ -73,7 +73,7 @@ describe('decodeEvent', () => {
 describe('the answers of the methods', () => {
   it('reads the hello and refuses a broken one', () => {
     const hello = { protocol: 1, epoch: 'e1', member: { id: 3, name: 'Ann' }, messengers: ['ws', 'telegram'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true } };
-    expect(decodeHello(hello)).toEqual({ ...hello, features: [] });
+    expect(decodeHello(hello)).toEqual({ ...hello, features: [], manage: [] });
     expect(decodeHello({ ...hello, rights: { agentOwner: 'yes' } })).toBeNull();
     expect(decodeHello({ ...hello, member: { id: 0 } })).toBeNull();
   });

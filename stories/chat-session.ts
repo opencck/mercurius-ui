@@ -1,3 +1,4 @@
+import { sampleManage, sampleSettings } from './manage-sample.js';
 import { computed, ref, shallowRef } from 'vue';
 import type { Session } from '../src/app/session.js';
 import type { ChatItem, ChatMessage } from '../src/protocol/index.js';
@@ -13,7 +14,7 @@ const msg = (id: string, over: Partial<ChatMessage>): ChatMessage => ({
 
 export function storySession(o: { working?: boolean; offline?: boolean; empty?: boolean; long?: boolean } = {}): Session {
   let s = agentAdded(emptyState(), newAgent('main', 'https://agent.example'));
-  s = helloReceived(s, 'main', { protocol: 1, epoch: 'e', member: { id: 1, name: 'Ann' }, messengers: ['telegram', 'slack'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true }, features: ['marks', 'members', 'project', 'info'] });
+  s = helloReceived(s, 'main', { protocol: 1, epoch: 'e', member: { id: 1, name: 'Ann' }, messengers: ['telegram', 'slack'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true }, features: ['marks', 'members', 'project', 'info', 'manage'], manage: ['skills', 'mcp', 'settings', 'members', 'keys'] });
   s = { ...s, agents: { ...s.agents, main: { ...s.agents.main!, connection: o.offline === true ? 'offline' : 'online' } } };
   s = projectsLoaded(s, 'main', [
     { id: 1, name: 'Site', goal: 'Build and run the company site', status: 'active', access: 'own' },
@@ -58,6 +59,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     has: () => true,
     createChat: () => Promise.resolve(null), renameChat: nothing, archiveChat: nothing, deleteChat: nothing, pinChat: nothing,
     joinChat: nothing, leaveChat: nothing, inviteToChat: nothing, setMentionOnly: nothing,
+    manage: what => Promise.resolve(sampleManage(what)), settings: () => Promise.resolve(sampleSettings),
     members: () => Promise.resolve([{ id: 1, name: 'Ann', creator: true }, { id: 2, name: 'Bob', creator: false }]),
     project: (id) => Promise.resolve({ id, name: 'Site', goal: 'Build and run the company site', status: 'active', access: 'own', owner: { id: 1, name: 'Ann' }, members: [{ id: 2, name: 'Bob', level: 'write' }, { id: 3, name: 'Eve', level: 'read' }] }),
     projectFiles: () => Promise.resolve({ path: '', items: [{ name: 'src', dir: true, size: 0, modified: null }, { name: 'README.md', dir: false, size: 4200, modified: null }] }),

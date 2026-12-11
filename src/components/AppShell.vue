@@ -4,7 +4,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import { t } from '../i18n.js';
 import { useSettings } from '../settings/index.js';
-import type { SettingsStore, ViewKind } from '../settings/index.js';
+import type { SettingsStore, ShellMode } from '../settings/index.js';
 import type { ConnectionState } from '../types.js';
 import SettingsMenu from './SettingsMenu.vue';
 import ViewSwitch from './ViewSwitch.vue';
@@ -20,20 +20,20 @@ const props = withDefaults(defineProps<{
   /** false — the sign-in screen: only the header with the settings, the slot below it */
   signedIn?: boolean;
   /** the view shown now (v-model:mode); without it the shell starts from the view at start of the settings */
-  mode?: ViewKind | undefined;
+  mode?: ShellMode | undefined;
   store?: SettingsStore | undefined;
 }>(), { server: '', state: 'idle', signedIn: true, mode: undefined, store: undefined });
-const emit = defineEmits<{ signOut: []; 'update:mode': [mode: ViewKind] }>();
+const emit = defineEmits<{ signOut: []; 'update:mode': [mode: ShellMode] }>();
 
 const settings = props.store ?? useSettings();
-const current = ref<ViewKind>(props.mode ?? settings.state.view);
+const current = ref<ShellMode>(props.mode ?? settings.state.view);
 watch(() => props.mode, m => {
   if (m !== undefined) {
     current.value = m;
   }
 });
 
-function setMode(mode: ViewKind): void {
+function setMode(mode: ShellMode): void {
   current.value = mode;
   emit('update:mode', mode);
 }

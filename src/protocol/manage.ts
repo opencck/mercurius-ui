@@ -1,0 +1,182 @@
+// The reads of the management sections: a project, its skills and MCP, the sections of the agent. Every answer is
+// brought to one shape the client draws — blocks of rows with a state and actions — so the client knows no section
+// and no syntax of commands: an action is the text of a command the server made, with `{value}` for what is typed.
+// Everything is untrusted and bounded.
+// spec: brief/client-app.md#управление-из-клиентского-приложения (main repository)
+import { bool, int, isObj, optStr, str, type Obj } from './guard.js';
+
+export type InputKind = 'text' | 'multiline' | 'secret';
+export type ManageAction = {
+  id: string;
+  label: string;
+  /** the command sent to the member's own chat; `{value}` is what was typed */
+  command: string;
+  input: { label: string; kind: InputKind; placeholder: string } | null;
+  danger: boolean;
+  /** a question asked before a dangerous action; '' — the general one */
+  confirm: string;
+};
+export type ManageState = 'on' | 'off' | 'running' | 'stopped' | 'failed' | 'pending' | null;
+export type ManageRow = { title: string; detail: string; state: ManageState; actions: ManageAction[] };
+export type ManageBlock = { title: string; rows: ManageRow[]; actions: ManageAction[] };
+export type ManageView = { title: string; blocks: ManageBlock[]; actions: ManageAction[] };
+
+const MAX_ACTIONS = 20;
+const MAX_ROWS = 500;
+const MAX_BLOCKS = 20;
+const TEXT = 2000;
+const INPUTS: readonly InputKind[] = ['text', 'multiline', 'secret'];
+const STATES: readonly NonNullable<ManageState>[] = ['on', 'off', 'running', 'stopped', 'failed', 'pending'];
+
+/** An action; null — a broken one, left out. */
+export function decodeAction(v: unknown): ManageAction | null {
+  if (!isObj(v)) {
+    return null;
+  }
+  const id = str(v.id, 100);
+  const label = str(v.label, 200);
+  const command = str(v.command, TEXT);
+  // a command starts with "/": anything else would be a message to the agent
+  if (id === null || label === null || command === null || !command.startsWith('/')) {
+    return null;
+  }
+  let input: ManageAction['input'] = null;
+  const raw = v.input;
+  if (isObj(raw)) {
+    const kind = INPUTS.find(k => k === raw.kind);
+    const inLabel = str(raw.label, 200);
+    const placeholder = optStr(raw.placeholder, 200);
+    if (kind === undefined || inLabel === null || placeholder === undefined || !command.includes('{value}')) {
+      return null;
+    }
+    input = { label: inLabel, kind, placeholder: placeholder ?? '' };
+  }
+  const confirm = optStr(v.confirm, 500);
+  return { id, label, command, input, danger: bool(v.danger) === true, confirm: confirm ?? '' };
+}
+
+export const decodeActions = (v: unknown): ManageAction[] =>
+  (Array.isArray(v) ? v.slice(0, MAX_ACTIONS) : []).map(decodeAction).filter((a): a is ManageAction => a !== null);
+
+const text = (v: unknown): string => {
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    return String(v);
+  }
+  return typeof v === 'string' ? v.slice(0, TEXT) : '';
+};
+/** the words a server uses for a state of a job or a module, brought to the states the client draws */
+const ALIASES: Record<string, NonNullable<ManageState>> = { active: 'on', enabled: 'on', paused: 'off', disabled: 'off', done: 'stopped', error: 'failed' };
+const stateOf = (v: unknown): ManageState =>
+  STATES.find(s => s === v) ?? (typeof v === 'string' && Object.hasOwn(ALIASES, v) ? ALIASES[v]! : null);
+const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.slice(0, MAX_ROWS).filter(isObj) : []);
+const row = (title: string, detail: string, state: ManageState = null, actions: ManageAction[] = []): ManageRow => ({ title, detail, state, actions });
+const block = (title: string, rows: ManageRow[], actions: ManageAction[] = []): ManageBlock => ({ title, rows, actions });
+
+/** Command text with what was typed: one line, unless the input takes several. */
+export function commandOf(a: ManageAction, value: string): string {
+  if (a.input === null) {
+    return a.command;
+  }
+  const typed = a.input.kind === 'multiline' ? value : value.replace(/[\r\n]+/g, ' ');
+  return a.command.replace('{value}', typed.trim());
+}
+
+/** `manage.project` → the settings of a project; `words` names the blocks in the member's language. */
+export function decodeManageProject(v: unknown, words: (key: string) => string): ManageView | null {
+  if (!isObj(v) || str(v.name, 200) === null) {
+    return null;
+  }
+  const about = [
+    row(words('manage.goal'), text(v.goal)),
+    row(words('manage.about'), text(v.about)),
+    row(words('manage.timezone'), text(v.timezone)),
+  ].filter(r => r.detail !== '');
+  return {
+    title: text(v.name),
+    actions: decodeActions(v.actions),
+    blocks: [
+      block(words('manage.project'), about),
+      block(words('manage.policy'), list(v.policy).map(p => row(text(p.label) || text(p.key), text(p.value)))),
+      block(words('manage.members'), list(v.members).map(m => row(text(m.name), text(m.access), null, decodeActions(m.actions)))),
+      block(words('manage.places'), list(v.places).map(p => row(text(p.title), text(p.kind), null, decodeActions(p.actions)))),
+      block(words('manage.jobs'), list(v.jobs).map(j => row(text(j.title), text(j.schedule), stateOf(j.state), decodeActions(j.actions)))),
+    ].filter(b => b.rows.length > 0),
+  };
+}
+
+/** `manage.skills` → one block of skills: where each comes from, whether it is on. */
+export function decodeManageSkills(v: unknown, words: (key: string) => string): ManageView | null {
+  if (!isObj(v) || !Array.isArray(v.items)) {
+    return null;
+  }
+  const rows = list(v.items).map((s) => {
+    const source = text(s.source);
+    const detail = [text(s.about), source === '' ? '' : words('manage.source.' + source)].filter(x => x !== '').join(' · ');
+    const enabled = bool(s.enabled);
+    return row(text(s.name), detail, enabled === null ? null : enabled ? 'on' : 'off', decodeActions(s.actions));
+  });
+  return { title: words('manage.skills'), actions: decodeActions(v.actions), blocks: [block(words('manage.skills'), rows)] };
+}
+
+/** `manage.mcp` → the connected servers (state, error, tools, names of secrets) and the ones that can be connected. */
+export function decodeManageMcp(v: unknown, words: (key: string) => string): ManageView | null {
+  if (!isObj(v) || !Array.isArray(v.items)) {
+    return null;
+  }
+  const names = (x: unknown): string => (Array.isArray(x) ? x.slice(0, 100).filter((n): n is string => typeof n === 'string').map(n => n.slice(0, 100)).join(', ') : '');
+  const rows = list(v.items).map((m) => {
+    const parts = [
+      text(m.about),
+      text(m.error),
+      names(m.tools) === '' ? '' : words('manage.tools') + ': ' + names(m.tools),
+      names(m.secrets) === '' ? '' : words('manage.secrets') + ': ' + names(m.secrets),
+      bool(m.pending) === true ? words('manage.waitsApproval') : '',
+    ];
+    return row(text(m.name), parts.filter(p => p !== '').join(' · '), stateOf(m.state), decodeActions(m.actions));
+  });
+  const available = list(v.available).map(m => row(text(m.name), text(m.about), null, decodeActions(m.actions)));
+  return {
+    title: words('manage.mcp'),
+    actions: decodeActions(v.actions),
+    // the connected ones always (an empty block says there are none), the available ones when there are some
+    blocks: [block(words('manage.connected'), rows), ...(available.length > 0 ? [block(words('manage.available'), available)] : [])],
+  };
+}
+
+/** `manage.agent` → a section of the agent, already in blocks of rows. */
+export function decodeManageAgent(v: unknown): ManageView | null {
+  if (!isObj(v) || !Array.isArray(v.blocks)) {
+    return null;
+  }
+  const blocks = v.blocks.slice(0, MAX_BLOCKS).filter(isObj).map(b => block(
+    text(b.title),
+    list(b.rows).map(r => row(text(r.title), text(r.detail), stateOf(r.state), decodeActions(r.actions))),
+    decodeActions(b.actions),
+  ));
+  return { title: text(v.title), blocks, actions: decodeActions(v.actions) };
+}
+
+/** The sections of the agent the member may open, in the order they are shown. */
+export const AGENT_SECTIONS = ['skills', 'mcp', 'settings', 'members', 'machines', 'jobs', 'models', 'modules', 'keys', 'version'] as const;
+export type AgentSection = (typeof AGENT_SECTIONS)[number];
+
+export const decodeSections = (v: unknown): AgentSection[] =>
+  Array.isArray(v) ? AGENT_SECTIONS.filter(s => v.includes(s)) : [];
+
+/** A positive project id or null — no project. */
+export const projectParam = (project: number | null): { project: number | null } => ({ project: project === null ? null : int(project, 1) });
+
+/** The settings of the agent as a section: by group, the value (a secret — only whether it is set), and `/set` to change. */
+export function settingsView(settings: { key: string; group: string; kind: string; about: string; value: string; source: string }[], words: (key: string) => string): ManageView {
+  const groups = new Map<string, ManageRow[]>();
+  for (const s of settings.slice(0, MAX_ROWS)) {
+    const secret = s.kind === 'secret';
+    const detail = [s.about, (secret ? words('manage.secretSet') + ': ' : '') + s.value, s.source].filter(x => x !== '').join(' · ');
+    const change: ManageAction = {
+      id: 'set', label: words('manage.change'), command: `/set ${s.key} {value}`, danger: false, confirm: '',
+      input: { label: s.key, kind: secret ? 'secret' : 'text', placeholder: '' },
+    };
+    groups.set(s.group, [...(groups.get(s.group) ?? []), row(s.key, detail, null, [change])]);
+  }
+  return { title: words('manage.settings'), actions: [], blocks: [...groups].map(([g, rows]) => block(g, rows)) };
+}

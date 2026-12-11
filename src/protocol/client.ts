@@ -16,6 +16,13 @@ import {
 } from './api.js';
 import { Connection, systemClock, type Clock, type Dial, type State } from './connection.js';
 import { decodeEvent, decodeNotice, type ChatEvent, type Notice } from './events.js';
+import { decodeManageAgent, decodeManageMcp, decodeManageProject, decodeManageSkills, projectParam, type AgentSection, type ManageView } from './manage.js';
+
+/** What a management section reads. */
+export type ManageRead =
+  | { kind: 'project'; project: number }
+  | { kind: 'skills' | 'mcp'; project: number | null }
+  | { kind: 'agent'; section: Exclude<AgentSection, 'skills' | 'mcp' | 'settings'> };
 import { isObj, str } from './guard.js';
 import { CALL_TIMEOUT, RPC_CLOSED, RPC_INVALID_PARAMS, RPC_NOT_FOUND, RPC_TIMEOUT, RpcClient, RpcError } from './rpc.js';
 
@@ -296,6 +303,20 @@ export class AppClient {
 
   async settings(): Promise<Setting[]> {
     return this.typed('manage.settings', {}, decodeSettings);
+  }
+
+  /** A management section: a project, the skills or MCP of a project (null — of the agent), a section of the agent. */
+  async manage(what: ManageRead, words: (key: string) => string): Promise<ManageView> {
+    switch (what.kind) {
+      case 'project':
+        return this.typed('manage.project', { project: what.project }, v => decodeManageProject(v, words));
+      case 'skills':
+        return this.typed('manage.skills', projectParam(what.project), v => decodeManageSkills(v, words));
+      case 'mcp':
+        return this.typed('manage.mcp', projectParam(what.project), v => decodeManageMcp(v, words));
+      case 'agent':
+        return this.typed('manage.agent', { section: what.section }, decodeManageAgent);
+    }
   }
 
   /** A file to send with a message: its id for `submit` and the path to PUT its bytes to. */

@@ -10,6 +10,8 @@ import type { Lang } from '../i18n.js';
 export type Theme = 'dark' | 'light';
 /** The two views of the same chats: chat view and console view. */
 export type ViewKind = 'chat' | 'console';
+/** what the header switches between: the two views of the chats and the management (never the view at start) */
+export type ShellMode = ViewKind | 'manage';
 
 export interface Settings {
   lang: Lang;

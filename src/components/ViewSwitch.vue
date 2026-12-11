@@ -2,16 +2,18 @@
 import UButton from '@nuxt/ui/components/Button.vue';
 import UFieldGroup from '@nuxt/ui/components/FieldGroup.vue';
 import { t } from '../i18n.js';
-import type { ViewKind } from '../settings/index.js';
+import type { ShellMode } from '../settings/index.js';
+import '../manage/words.js';
 
-// The switch in the header between the chat view and the console view of the same chats.
+// The switch in the header between the chat view and the console view of the same chats, and the management.
 // spec: brief/client-app.md#вид-чат-и-вид-консоль — переключатель в шапке
-defineProps<{ modelValue: ViewKind }>();
-const emit = defineEmits<{ 'update:modelValue': [view: ViewKind] }>();
+defineProps<{ modelValue: ShellMode }>();
+const emit = defineEmits<{ 'update:modelValue': [view: ShellMode] }>();
 
-const kinds: { view: ViewKind; icon: string }[] = [
+const kinds: { view: ShellMode; icon: string }[] = [
   { view: 'chat', icon: 'i-lucide-message-square' },
   { view: 'console', icon: 'i-lucide-square-terminal' },
+  { view: 'manage', icon: 'i-lucide-sliders-horizontal' },
 ];
 </script>
 

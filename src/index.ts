@@ -7,7 +7,8 @@ export {
   applyTheme, createSettings, DEFAULT_SETTINGS, defaultStorage, loadSettings, memoryStorage, provideSettings, SETTINGS,
   SETTINGS_KEYS, THEMES, useSettings, VIEW_KINDS,
 } from './settings/index.js';
-export type { Settings, SettingsStorage, SettingsStore, Theme, ViewKind } from './settings/index.js';
+export type { Settings, SettingsStorage, SettingsStore, ShellMode, Theme, ViewKind } from './settings/index.js';
+export { default as ManageScreen } from './manage/ManageScreen.vue';
 export {
   codeLanguage, highlightCode, MAX_HIGHLIGHT, MAX_MARKDOWN, parseBlock, parseBlocks, parseMarkdown, provideRender,
   RENDER_CONTEXT, renderNodes, safeHref, safeImageUrl,

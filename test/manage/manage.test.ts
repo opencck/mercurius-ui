@@ -1,0 +1,110 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import ui from '@nuxt/ui/vue-plugin';
+import { afterEach, describe, expect, it } from 'vitest';
+import ManageScreen from '../../src/manage/ManageScreen.vue';
+import { useLang } from '../../src/i18n.js';
+import { commandOf, decodeAction, decodeManageMcp, decodeManageProject, decodeManageSkills, decodeSections, settingsView } from '../../src/protocol/index.js';
+import { pageReceived } from '../../src/state/index.js';
+import { fakeSession, message } from '../chat/fake-session.js';
+import { sampleSettings } from '../../stories/manage-sample.js';
+
+const global = { plugins: [ui] };
+const words = (k: string) => k;
+
+afterEach(() => {
+  useLang('en');
+  document.body.innerHTML = '';
+});
+
+describe('the reads of management', () => {
+  it('keeps only commands, and an input only where the command takes it', () => {
+    expect(decodeAction({ id: 'a', label: 'On', command: '/skill x on' })).toMatchObject({ command: '/skill x on', input: null, danger: false });
+    expect(decodeAction({ id: 'a', label: 'Hi', command: 'hello agent' })).toBeNull();
+    expect(decodeAction({ id: 'a', label: 'Goal', command: '/project goal', input: { label: 'Goal', kind: 'text' } })).toBeNull();
+    expect(decodeAction({ id: 'a', label: 'Key', command: '/secret K {value}', input: { label: 'Key', kind: 'html' } })).toBeNull();
+  });
+
+  it('puts what was typed into the command on one line', () => {
+    const a = decodeAction({ id: 'g', label: 'Goal', command: '/project goal {value}', input: { label: 'Goal', kind: 'text' } })!;
+    expect(commandOf(a, '  ship\nit  ')).toBe('/project goal ship it');
+  });
+
+  it('brings every read to blocks of rows', () => {
+    const project = decodeManageProject({ name: 'Site', goal: 'Ship', members: [{ name: 'Ann', access: 'own' }], policy: [], places: [], jobs: [{ title: 'Report', schedule: '0 9 * * *', state: 'active' }] }, words)!;
+    expect(project.blocks.at(-1)!.rows[0]!.state).toBe('on');
+    expect(project.blocks.map(b => b.title)).toEqual(['manage.project', 'manage.members', 'manage.jobs']);
+    const skills = decodeManageSkills({ items: [{ name: 'pdf', about: 'PDF', source: 'builtin', enabled: false }] }, words)!;
+    expect(skills.blocks[0]!.rows[0]).toMatchObject({ title: 'pdf', detail: 'PDF · manage.source.builtin', state: 'off' });
+    const mcp = decodeManageMcp({ items: [{ name: 'gh', state: 'failed', error: 'exit 1', tools: ['a'], secrets: ['TOKEN'] }], available: [] }, words)!;
+    expect(mcp.blocks).toHaveLength(1);
+    expect(mcp.blocks[0]!.rows[0]!.detail).toBe('exit 1 · manage.tools: a · manage.secrets: TOKEN');
+    expect(decodeSections(['keys', 'skills', 'evil'])).toEqual(['skills', 'keys']);
+  });
+
+  it('shows a secret setting as set, and changes it with a hidden input', () => {
+    const view = settingsView(sampleSettings, words);
+    const key = view.blocks.find(b => b.title === 'keys')!.rows[0]!;
+    expect(key.detail).toContain('manage.secretSet: set');
+    expect(key.actions[0]).toMatchObject({ command: '/set OPENROUTER_API_KEY {value}', input: { kind: 'secret' } });
+  });
+});
+
+describe('the management screen', () => {
+  it('opens the sections of the agent the server named', async () => {
+    const session = fakeSession({ chats: [], manage: ['skills', 'members'] });
+    const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global });
+    await flushPromises();
+    expect(view.findAll('[data-manage-place]').map(b => b.attributes('data-manage-place'))).toEqual(['a.skills', 'a.members']);
+    expect(session.calls.manage).toHaveBeenCalledWith({ kind: 'skills', project: null });
+    expect(view.text()).toContain('deploy');
+  });
+
+  it('shows no section of the agent to a member without the right', async () => {
+    const session = fakeSession({ chats: [], manage: [] });
+    const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global });
+    await flushPromises();
+    expect(view.findAll('[data-manage-place]')).toHaveLength(0);
+    expect(session.calls.manage).not.toHaveBeenCalled();
+  });
+
+  it('shows the refusal of the server in place of the section', async () => {
+    const session = fakeSession({ chats: [], manage: ['keys'] });
+    const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global });
+    await flushPromises();
+    expect(view.get('[data-manage-error]').text()).toBe('Only the owner of the agent may do this.');
+  });
+
+  it('sends the command to the own chat, empties a secret and shows the answer of the agent', async () => {
+    const session = fakeSession({ chats: [], manage: ['settings'] });
+    const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global, attachTo: document.body });
+    await flushPromises();
+    const keyRow = view.findAll('[data-manage-row]').find(r => r.text().includes('OPENROUTER_API_KEY'))!;
+    await keyRow.get('[data-manage-action="set"]').trigger('click');
+    const input = keyRow.get('input');
+    expect(input.attributes('type')).toBe('password');
+    await input.setValue('sk-test');
+    await keyRow.get('form').trigger('submit');
+    expect(session.calls.send).toHaveBeenCalledWith('ws:p5', '/set OPENROUTER_API_KEY sk-test');
+    expect(view.find('[data-manage-row] input').exists()).toBe(false);
+    expect(view.get('[data-manage-answer]').text()).toContain('Sent; waiting for the agent');
+    session.set(s => pageReceived(s, 'main', 'ws:p5', { items: [message('m9', { text: 'Saved.', buttons: [[{ text: 'Undo', data: 'u' }]] })], next: null }, false));
+    await flushPromises();
+    expect(view.get('[data-manage-answer]').text()).toContain('Saved.');
+    await view.get('[data-manage-card-button]').trigger('click');
+    expect(session.calls.press).toHaveBeenCalledWith('m9', 'u');
+    view.unmount();
+  });
+
+  it('asks before a dangerous action', async () => {
+    const session = fakeSession({ chats: [], manage: ['mcp'] });
+    const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global, attachTo: document.body });
+    await flushPromises();
+    await view.get('[data-manage-action="off"]').trigger('click');
+    expect(session.calls.send).not.toHaveBeenCalled();
+    document.body.querySelector<HTMLElement>('[data-confirm-ok]')!.click();
+    await flushPromises();
+    expect(session.calls.send).toHaveBeenCalledWith('ws:p5', '/mcp off github');
+    view.unmount();
+  });
+});
+

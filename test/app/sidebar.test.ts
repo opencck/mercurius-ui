@@ -11,7 +11,7 @@ const chat = (id: string, over: Partial<ChatItem> = {}): ChatItem => ({
 
 function agentWith(chats: ChatItem[]) {
   let s = agentAdded(emptyState(), newAgent('a', 'https://a.example'));
-  s = helloReceived(s, 'a', { protocol: 1, epoch: 'e', member: { id: 5, name: 'Ann' }, messengers: [], limits: { text: 1, files: 1, page: 1, chats: 1 }, rights: { agentOwner: false }, features: [] });
+  s = helloReceived(s, 'a', { protocol: 1, epoch: 'e', member: { id: 5, name: 'Ann' }, messengers: [], limits: { text: 1, files: 1, page: 1, chats: 1 }, rights: { agentOwner: false }, features: [], manage: [] });
   s = projectsLoaded(s, 'a', [{ id: 2, name: 'Site', goal: '', status: 'active', access: 'write' }, { id: 3, name: 'Archive', goal: '', status: 'active', access: 'read' }]);
   s = chatsLoaded(s, 'a', chats);
   s = eventReceived(s, 'a', { chat: 'ws:c4', seq: 1, type: 'status', status: 'working' });

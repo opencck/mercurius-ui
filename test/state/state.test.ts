@@ -114,7 +114,7 @@ describe('records keyed by ids from the server', () => {
 describe('the state of the client app', () => {
   const start = () => {
     let s = agentAdded(emptyState(), newAgent('a1', 'https://agent.example'));
-    s = helloReceived(s, 'a1', { protocol: 1, epoch: 'e', member: { id: 3, name: 'Ann' }, messengers: ['ws'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true }, features: [] });
+    s = helloReceived(s, 'a1', { protocol: 1, epoch: 'e', member: { id: 3, name: 'Ann' }, messengers: ['ws'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true }, features: [], manage: [] });
     return s;
   };
 

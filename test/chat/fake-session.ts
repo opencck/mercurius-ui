@@ -1,3 +1,5 @@
+import type { AgentSection, ManageRead, Setting } from '../../src/protocol/index.js';
+import { sampleManage, sampleSettings } from '../../stories/manage-sample.js';
 import { vi } from 'vitest';
 import { computed, ref, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import type { Session } from '../../src/app/session.js';
@@ -19,9 +21,9 @@ type Calls = ReturnType<typeof makeCalls>;
 export type Fake = Session & { calls: Calls; set(change: (s: ClientState) => ClientState): void };
 
 /** A session over a fixed state: every action is a spy that answers as the server would by default. */
-export function fakeSession(o: { chats?: ChatItem[]; projects?: Project[]; features?: string[]; pages?: Record<string, ChatMessage[]>; canAttach?: boolean } = {}): Fake {
+export function fakeSession(o: { chats?: ChatItem[]; projects?: Project[]; features?: string[]; pages?: Record<string, ChatMessage[]>; canAttach?: boolean; manage?: AgentSection[] } = {}): Fake {
   let s = agentAdded(emptyState(), newAgent('main', 'https://a.example'));
-  s = helloReceived(s, 'main', { protocol: 1, epoch: 'e', member: { id: 5, name: 'Ann' }, messengers: ['telegram'], limits: { text: 100, files: 2, page: 100, chats: 10 }, rights: { agentOwner: true }, features: o.features ?? ['marks', 'members', 'project', 'info'] });
+  s = helloReceived(s, 'main', { protocol: 1, epoch: 'e', member: { id: 5, name: 'Ann' }, messengers: ['telegram'], limits: { text: 100, files: 2, page: 100, chats: 10 }, rights: { agentOwner: true }, features: o.features ?? ['marks', 'members', 'project', 'info', 'manage'], manage: o.manage ?? ['skills', 'mcp', 'settings', 'members', 'keys'] });
   s = { ...s, agents: { ...s.agents, main: { ...s.agents.main!, connection: 'online' } } };
   s = projectsLoaded(s, 'main', o.projects ?? []);
   s = chatsLoaded(s, 'main', o.chats ?? []);
@@ -63,6 +65,8 @@ function makeCalls() {
     press: vi.fn(() => Promise.resolve()),
     layout: vi.fn((_project: number | null) => Promise.resolve<{ layout: Record<string, unknown>; version: number; dropped: string[] } | null>({ layout: {}, version: 0, dropped: [] })),
     putLayout: vi.fn((_project: number | null, _layout: Record<string, unknown>) => Promise.resolve<number | null>(1)),
+    manage: vi.fn((what: ManageRead) => Promise.resolve(sampleManage(what))),
+    settings: vi.fn(() => Promise.resolve<Setting[] | { error: string }>(sampleSettings)),
   };
 }
 

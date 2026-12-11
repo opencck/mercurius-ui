@@ -4,6 +4,7 @@
 // spec: brief/client-app.md#протокол-клиентского-приложения (main repository)
 // spec: brief/client-app.md#раскладка-панелей (main repository)
 // spec: brief/client-app.md#досылка-и-квитанции (main repository) — a send keeps its clientId until its receipt
+import type { AgentSection } from '../protocol/manage.js';
 import type { ChatItem, Hello, HistoryPage, Limits, Project, Receipt } from '../protocol/api.js';
 import type { Outgoing } from '../protocol/client.js';
 import type { State } from '../protocol/connection.js';
@@ -32,6 +33,8 @@ export type AgentState = {
   messengers: string[];
   /** what the server offers beyond the base of the protocol (`app.hello`) */
   features: string[];
+  /** the sections of the agent this member may manage */
+  manage: AgentSection[];
   projects: Record<number, Project>;
   chats: Record<string, ChatItem>;
   conversations: Record<string, Conversation>;
@@ -66,7 +69,7 @@ const without = <T>(r: Record<string, T>, key: string): Record<string, T> => rec
 export const emptyState = (): ClientState => ({ agents: record(), current: null });
 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
-  id, title, server, connection: 'idle', detail: null, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [],
+  id, title, server, connection: 'idle', detail: null, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], manage: [],
   projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false,
 });
 
@@ -117,7 +120,7 @@ export const connectionChanged = (s: ClientState, id: string, connection: State,
   withAgent(s, id, a => ({ ...a, connection, detail: detail ?? null }));
 
 export const helloReceived = (s: ClientState, id: string, hello: Hello): ClientState =>
-  withAgent(s, id, a => ({ ...a, member: hello.member, rights: hello.rights, limits: hello.limits, messengers: hello.messengers, features: hello.features }));
+  withAgent(s, id, a => ({ ...a, member: hello.member, rights: hello.rights, limits: hello.limits, messengers: hello.messengers, features: hello.features, manage: hello.manage }));
 
 export const projectsLoaded = (s: ClientState, id: string, projects: Project[]): ClientState =>
   withAgent(s, id, a => ({ ...a, projects: record(projects.map(p => [p.id, p] as const)) }));
