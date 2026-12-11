@@ -119,6 +119,27 @@ describe('the feed', () => {
     expect(drawn).toBeLessThan(60);
   });
 
+  it('stays at the end of a chat while the heights of its messages are measured', async () => {
+    const long = Array.from({ length: 50 }, (_, i) => message('m' + String(i)));
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': long } });
+    const view = mount(ChatFeed, { props: { session, ...props({ group: false }) }, global, attachTo: document.body });
+    const el = view.get('[data-chat-feed]').element as HTMLElement;
+    let height = 5000;
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => height });
+    el.scrollTop = 0;
+    // the measured messages are taller than the guess: the total grows
+    height = 9000;
+    session.set(s => ({ ...s }));
+    for (const row of view.findAll('[data-message]').slice(0, 3)) {
+      Object.defineProperty(row.element, 'offsetHeight', { configurable: true, value: 400 });
+      Object.defineProperty(row.element, 'getBoundingClientRect', { configurable: true, value: () => ({ height: 400, width: 600, top: 0, left: 0, right: 600, bottom: 400, x: 0, y: 0, toJSON: () => ({}) }) });
+    }
+    await view.setProps({ group: true });
+    await nextTick();
+    expect(el.scrollTop).toBe(9000);
+    view.unmount();
+  });
+
   it('says a chat is empty', () => {
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
     const view = mount(ChatFeed, { props: { session, ...props() }, global });

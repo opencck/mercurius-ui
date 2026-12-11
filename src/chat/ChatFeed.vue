@@ -135,6 +135,16 @@ watch(() => [conversation.value.messages.at(-1)?.id, draft.value?.text.length, d
   }
 });
 
+// the heights of messages are known only once drawn: a chat at its end stays at its end while they are measured
+watch(() => virtualizer.value.getTotalSize(), () => {
+  if (atBottom.value) {
+    const el = list.value;
+    if (el !== null) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }
+});
+
 onMounted(toBottom);
 
 function imageOf(f: FileRef): string | null {
