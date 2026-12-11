@@ -103,7 +103,8 @@ export async function oidcResult(origin: string, result: string, fetchFn: typeof
   if (!got.ok) {
     return got.error;
   }
-  return codeOf(got.body) ?? (typeof got.body.error === 'string' ? got.body.error : 'unknown');
+  const error = got.body.error;
+  return codeOf(got.body) ?? (typeof error === 'string' && /^[a-z_]{1,32}$/.test(error) ? error : 'unknown');
 }
 
 /** The number of a return from Telegram (`?login=…`), taken from the address and wiped from the history at once. */

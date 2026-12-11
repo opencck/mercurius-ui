@@ -189,4 +189,13 @@ describe('the sign-in through the bot', () => {
     expect(oidc).toHaveBeenCalledOnce();
     expect(w.find('[role="alert"]').exists()).toBe(true);
   });
+
+  it('gives the button back when making the key failed', async () => {
+    const oidc = vi.fn(() => Promise.reject(new Error('no WebCrypto')));
+    const w = mount(TelegramSignIn, { props: { bot: null, oidc, openLink: () => undefined } });
+    await w.find('button').trigger('click');
+    await new Promise(r => setTimeout(r, 0));
+    expect(w.find('[role="alert"]').text()).toContain('could not make a key');
+    expect(w.find('button').attributes('disabled')).toBeUndefined();
+  });
 });

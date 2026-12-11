@@ -10,7 +10,7 @@ import './login-words.js';
 // The ways to sign in through Telegram on the sign-in screen: Telegram OpenID Connect (the browser goes to Telegram
 // and back) and the link to the bot with its QR and the number to pick there. Only the ways the agent offers are
 // given; the carrier makes them (it holds the key of the device).
-// spec: brief/client-app.md#вход-в-клиентское-приложение (main repository)
+// spec: brief/client-app.md#экран-входа (main repository)
 const props = defineProps<{
   /** the sign-in through the bot; null — the agent does not offer it here */
   bot: BotLogin | null;
@@ -26,10 +26,17 @@ const oidcError = ref('');
 async function telegram(): Promise<void> {
   leaving.value = true;
   oidcError.value = '';
-  const failed = await props.oidc!();
-  if (failed !== null) {
-    leaving.value = false;
-    oidcError.value = t('error.' + failed);
+  let failed: string | null = 'unknown';
+  try {
+    failed = await props.oidc!();
+  } catch {
+    failed = 'bad_key';
+  } finally {
+    // the browser leaves for Telegram on success; otherwise the button works again
+    if (failed !== null) {
+      leaving.value = false;
+      oidcError.value = t('error.' + failed);
+    }
   }
 }
 

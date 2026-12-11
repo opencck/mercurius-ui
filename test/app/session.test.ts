@@ -351,7 +351,12 @@ describe('work without the network', () => {
     ['chats', [{ id: chat, kind: 'personal', project: null, title: 'Me', mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true, messenger: null, pinned: false, unread: 0 }]],
     ['chat:' + chat, [{ id: 'm1', author: 'bot', member: null, name: 'Mercurius', text: 'Kept', replyTo: null, buttons: [], files: [], at: '2026-12-10T10:00:00Z', editedAt: null }]],
     ['chat:gone', [{ id: 'g1', author: 'bot', member: null, name: '', text: 'Old', replyTo: null, buttons: [], files: [], at: null, editedAt: null }]],
-    ['queue', [{ chat, text: 'written offline', clientId: 'q-1' }, { chat: 7, text: 'broken' }]],
+    ['queue', [
+      { chat, text: 'written offline', clientId: 'q-1', at: Date.now() - 60_000 },
+      { chat, text: 'written last week', clientId: 'q-old', at: Date.now() - 7 * 24 * 3600_000 },
+      { chat, text: 'refused before', clientId: 'q-no', at: Date.now(), error: 'archived' },
+      { chat: 7, text: 'broken' },
+    ]],
   ];
 
   it('shows what the device kept before the link, then sends the queue with its own clientId', async () => {
@@ -369,7 +374,7 @@ describe('work without the network', () => {
     // before the link: the member, the chat and its last messages, and the send that waits
     expect(session.agent.value.member?.id).toBe(5);
     expect(session.agent.value.conversations[chat]!.messages.map(m => m.text)).toEqual(['Kept']);
-    expect(pendingOf(session.agent.value, chat).map(p => [p.clientId, p.status])).toEqual([['q-1', 'sending']]);
+    expect(pendingOf(session.agent.value, chat).map(p => [p.clientId, p.status])).toEqual([['q-1', 'sending'], ['q-old', 'failed'], ['q-no', 'failed']]);
     expect(agent.calls).toEqual([]);
     await session.open(chat);
     await settle();
@@ -380,6 +385,10 @@ describe('work without the network', () => {
     // what is new is kept; a chat that left the list is gone from the device
     expect((store.data.get('chat:' + chat) as { text: string }[]).map(m => m.text)).toEqual(['Fresh']);
     expect(store.data.has('chat:gone')).toBe(false);
+    // the sent one left the queue at once; the old and the refused wait for the person, with their first time
+    const queue = store.data.get('queue') as { clientId: string; at: number; error?: string }[];
+    expect(queue.map(q => [q.clientId, q.error ?? null])).toEqual([['q-old', 'waited too long without the connection: send it again or drop it'], ['q-no', 'archived']]);
+    expect(queue[0]!.at).toBeLessThan(Date.now() - 24 * 3600_000);
     session.stop();
   });
 

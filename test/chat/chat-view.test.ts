@@ -256,6 +256,7 @@ describe('the chat view', () => {
     const view = mount(ChatScreen, { props: { session, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), start: 'ws:c1' }, global });
     await flushPromises();
     expect(view.get('[data-chat-pane]').attributes('data-chat-pane')).toBe('ws:c1');
+    expect(view.emitted('started')).toHaveLength(1);
     expect(canGoBack.value).toBe(true);
     goBack();
     await flushPromises();

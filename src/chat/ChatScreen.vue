@@ -24,9 +24,10 @@ const props = defineProps<{
   openLink: (url: string) => void;
   download: ((chat: string, file: FileRef) => void) | null;
   drafts?: Drafts;
-  /** a chat to open once it is in the list (a link that opened the app named it); once */
+  /** a chat to open once it is in the list (a link that opened the app named it); `started` says it was used */
   start?: string | null;
 }>();
+const emit = defineEmits<{ started: [] }>();
 
 type Shown = { kind: 'chat'; id: string } | { kind: 'project'; id: number } | null;
 
@@ -69,6 +70,8 @@ watch(() => [agent.value.chats, personal.value] as const, ([chats, mine]) => {
   }
   if (start === mine || Object.hasOwn(chats, start)) {
     started = true;
+    // the carrier forgets it: the view made again (after the console or the management) does not jump back to it
+    emit('started');
     if (start !== mine) {
       openChat(start);
     }

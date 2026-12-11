@@ -10,7 +10,7 @@ import {
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
-import { offlineWriter, readOffline, type OfflineStore } from './offline.js';
+import { offlineWriter, QUEUE_FRESH, readOffline, type OfflineStore } from './offline.js';
 import {
   agentAdded, chatMarked, chatsLoaded, layoutLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
   offlineRestored, own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
@@ -129,7 +129,15 @@ export function createSession(options: SessionOptions): Session {
   let keep: ((a: AgentState) => Promise<void>) | null = null;
   let keepTimer: (() => void) | null = null;
   const apply = (change: (s: ClientState) => ClientState): void => {
+    const before = agent.value.pending;
     state.value = change(state.value);
+    if (keep !== null && agent.value.pending !== before) {
+      // the queue is written at once: a send the server took must not wait in the store to be sent again
+      keepTimer?.();
+      keepTimer = null;
+      void keep(agent.value);
+      return;
+    }
     if (keep !== null && keepTimer === null) {
       keepTimer = clock.later(KEEP_EVERY, () => {
         keepTimer = null;
@@ -205,11 +213,19 @@ export function createSession(options: SessionOptions): Session {
       return;
     }
     apply(s => offlineRestored(s, AGENT, data));
-    for (const outgoing of data.queue) {
+    for (const { at, error: refused, ...outgoing } of data.queue) {
       apply(s => sendStarted(s, AGENT, outgoing));
-      submit(outgoing);
+      if (refused !== undefined) {
+        // the server refused it before: it waits for the person, not for the link
+        apply(s => sendFailed(s, AGENT, outgoing.clientId, refused));
+      } else if (now() - at > QUEUE_FRESH) {
+        // too old to send on its own: the person sends it again (the same clientId) or drops it
+        apply(s => sendFailed(s, AGENT, outgoing.clientId, t('queuedOld')));
+      } else {
+        submit(outgoing);
+      }
     }
-    keep = offlineWriter(store, data.messages.keys());
+    keep = offlineWriter(store, data.stored, data.queue, now);
     void keep(agent.value);
   })();
 
