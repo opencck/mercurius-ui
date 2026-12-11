@@ -72,14 +72,26 @@ const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.slice(0, MAX_ROWS).fil
 const row = (title: string, detail: string, state: ManageState = null, actions: ManageAction[] = []): ManageRow => ({ title, detail, state, actions });
 const block = (title: string, rows: ManageRow[], actions: ManageAction[] = []): ManageBlock => ({ title, rows, actions });
 
-/** Command text with what was typed: one line, unless the input takes several. */
+/** Every character the server reads as the end of a line (`\R`, and the Unicode line and paragraph separators). */
+const BREAKS = /[\r\n\v\f\u0085\u2028\u2029]+/g;
+
+/**
+ * Command text with what was typed: one line, unless the input takes several — a typed line break would make a
+ * second command or a message to the agent. Joined, not `replace`d: `$&` and the like in a password stay as typed.
+ */
 export function commandOf(a: ManageAction, value: string): string {
   if (a.input === null) {
     return a.command;
   }
-  const typed = a.input.kind === 'multiline' ? value : value.replace(/[\r\n]+/g, ' ');
-  return a.command.replace('{value}', typed.trim());
+  const typed = a.input.kind === 'multiline' ? value : value.replace(BREAKS, ' ');
+  return a.command.split('{value}').join(typed.trim());
 }
+
+/** Commands whose text carries a value that must not be kept on the device (a secret, a code, a password). */
+const CARRIERS = /^\s*\/(secret|set|claude|antigravity|export|import|project|apikey)(@\S+)?(\s|$)/i;
+
+/** Whether a text may carry a secret: then it is kept neither in the drafts nor in the input history. */
+export const mayCarrySecret = (text: string): boolean => text.split(BREAKS).some(line => CARRIERS.test(line));
 
 /** `manage.project` → the settings of a project; `words` names the blocks in the member's language. */
 export function decodeManageProject(v: unknown, words: (key: string) => string): ManageView | null {

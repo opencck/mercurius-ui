@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { Drafts } from '../app/drafts.js';
 import { ownMessage, useChatInfo, useCommands, useFeed } from '../app/feed.js';
 import { historyWalker, type InputHistory } from '../app/history.js';
@@ -68,7 +68,12 @@ watch(() => props.chat, (chat, before) => {
   props.drafts.set(before, text.value);
   text.value = props.drafts.get(chat);
   walker.reset();
+  props.session.close(before);
+  void props.session.open(chat);
 });
+// the pane reads its chat itself: a console opened first (without the chat view) has its history too
+onMounted(() => void props.session.open(props.chat));
+onUnmounted(() => props.session.close(props.chat));
 watch(text, (v) => props.drafts.set(props.chat, v));
 
 const mine = (m: ChatMessage): boolean => ownMessage(m, me.value, props.group);

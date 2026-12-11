@@ -3,7 +3,10 @@ import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
 import ManageScreen from '../../src/manage/ManageScreen.vue';
 import { useLang } from '../../src/i18n.js';
-import { commandOf, decodeAction, decodeManageMcp, decodeManageProject, decodeManageSkills, decodeSections, settingsView } from '../../src/protocol/index.js';
+import { commandOf, decodeAction, decodeManageMcp, decodeManageProject, decodeManageSkills, decodeSections, mayCarrySecret, settingsView } from '../../src/protocol/index.js';
+import { createDrafts } from '../../src/app/drafts.js';
+import { createInputHistory } from '../../src/app/history.js';
+import { memoryStorage } from '../../src/settings/index.js';
 import { pageReceived } from '../../src/state/index.js';
 import { fakeSession, message } from '../chat/fake-session.js';
 import { sampleSettings } from '../../stories/manage-sample.js';
@@ -108,3 +111,23 @@ describe('the management screen', () => {
   });
 });
 
+
+describe('what a secret leaves behind', () => {
+  it('fills the input as typed and on one line', () => {
+    const a = decodeAction({ id: 's', label: 'Secret', command: '/secret {value}', input: { label: 'Value', kind: 'secret' } })!;
+    expect(commandOf(a, 'db pa$$w0rd$&')).toBe('/secret db pa$$w0rd$&');
+    expect(commandOf(a, 'db abc\u2028/restart\u0085x')).toBe('/secret db abc /restart x');
+  });
+
+  it('keeps a command carrying a secret neither in drafts nor in the history', () => {
+    const storage = memoryStorage();
+    const drafts = createDrafts(storage);
+    const history = createInputHistory(storage);
+    drafts.set('c', '/secret db s3cr3t');
+    history.add('c', '/SET@bot OPENROUTER_API_KEY sk');
+    history.add('c', 'uptime');
+    expect(drafts.get('c')).toBe('');
+    expect(history.of('c')).toEqual(['uptime']);
+    expect(mayCarrySecret('hello')).toBe(false);
+  });
+});

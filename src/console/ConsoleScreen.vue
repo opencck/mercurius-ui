@@ -110,6 +110,11 @@ function apply(next: Envelope): void {
 async function load(): Promise<void> {
   const at = projectId.value;
   ready = false;
+  if (agent.value.connection !== 'online') {
+    // no link yet: a default for now, read when the link is up (the watch below), no error to show
+    apply(preset('one', chats.value.slice(0, 1)));
+    return;
+  }
   const got = await props.session.layout(at);
   if (at !== projectId.value) {
     return;

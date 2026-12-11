@@ -1,6 +1,7 @@
 // What was typed into a console, per chat, on the device: the arrows bring it back, as in a terminal. Bounded: 100
 // entries per chat, 50 chats (the oldest goes), 4000 characters an entry; cleared on signing out with the drafts.
 // spec: brief/client-app.md#вид-консоль (main repository) — история ввода стрелками
+import { mayCarrySecret } from '../protocol/manage.js';
 import { defaultStorage, type SettingsStorage } from '../settings/index.js';
 
 export const HISTORY_KEY = 'mercurius.history';
@@ -38,7 +39,8 @@ export function createInputHistory(storage: SettingsStorage = defaultStorage()):
     of: chat => all.get(chat) ?? [],
     add(chat, text) {
       const entry = text.trim().slice(0, MAX_ENTRY);
-      if (entry === '') {
+      // a command that may carry a secret is not kept on the device
+      if (entry === '' || mayCarrySecret(entry)) {
         return;
       }
       // the same as the last one is not kept twice; the chat used now is the newest

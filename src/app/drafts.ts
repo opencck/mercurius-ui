@@ -1,6 +1,7 @@
 // Drafts of the input, one per chat, kept on the device: a chat left mid-sentence shows the text again, also after a
 // restart. Bounded: up to 100 chats (the oldest goes) and 16 000 characters each. Never sent anywhere.
 // spec: brief/client-app.md#вид-чат (main repository) — черновик на чат
+import { mayCarrySecret } from '../protocol/manage.js';
 import { defaultStorage, type SettingsStorage } from '../settings/index.js';
 import { HISTORY_KEY } from './history.js';
 
@@ -42,7 +43,8 @@ export function createDrafts(storage: SettingsStorage = defaultStorage()): Draft
     get: chat => drafts.get(chat) ?? '',
     set(chat, text) {
       drafts.delete(chat);
-      if (text !== '') {
+      // a command that may carry a secret is not written to the storage of the device
+      if (text !== '' && !mayCarrySecret(text)) {
         drafts.set(chat, text.slice(0, MAX_DRAFT));
       }
       while (drafts.size > MAX_DRAFTS) {

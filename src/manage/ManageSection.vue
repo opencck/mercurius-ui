@@ -32,23 +32,39 @@ function choose(key: string, a: ManageAction): void {
   }
 }
 
+/** a dangerous action with an input: the command made of the input, waiting for the confirmation */
+let typedCommand: string | null = null;
+
 function submit(): void {
   const a = open.value?.action;
   if (a === undefined || value.value.trim() === '') {
     return;
   }
-  emit('run', commandOf(a, value.value));
+  const command = commandOf(a, value.value);
   // a secret does not stay on screen
   value.value = '';
   open.value = null;
+  if (a.danger) {
+    typedCommand = command;
+    asking.value = a;
+    return;
+  }
+  emit('run', command);
 }
 
 function confirmed(): void {
   const a = asking.value;
+  const command = typedCommand ?? a?.command ?? null;
   asking.value = null;
-  if (a !== null) {
-    emit('run', a.command);
+  typedCommand = null;
+  if (command !== null) {
+    emit('run', command);
   }
+}
+
+function cancelled(): void {
+  asking.value = null;
+  typedCommand = null;
 }
 </script>
 
@@ -94,6 +110,6 @@ function confirmed(): void {
       </form>
     </section>
 
-    <ConfirmDialog :open="asking !== null" :title="asking?.label ?? ''" :text="asking?.confirm || t('manage.sure')" :action="asking?.label ?? ''" danger @confirm="confirmed" @cancel="asking = null" />
+    <ConfirmDialog :open="asking !== null" :title="asking?.label ?? ''" :text="asking?.confirm || t('manage.sure')" :action="asking?.label ?? ''" danger @confirm="confirmed" @cancel="cancelled" />
   </div>
 </template>

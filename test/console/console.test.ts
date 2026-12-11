@@ -84,6 +84,14 @@ describe('a console pane', () => {
     expect((input.element as HTMLTextAreaElement).value).toBe('');
   });
 
+  it('opens its chat itself, so a console shown first has the history', () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
+    const view = pane(session);
+    expect(session.calls.open).toHaveBeenCalledWith('ws:c1');
+    view.unmount();
+    expect(session.calls.close).toHaveBeenCalledWith('ws:c1');
+  });
+
   it('stops a running turn on Esc', async () => {
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
     session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 1, type: 'status', status: 'working' }));
