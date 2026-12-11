@@ -50,6 +50,10 @@ const en = {
   'lang.ru': 'Русский',
   'lang.zh': '中文',
   image: 'image',
+  'link.title': 'Leave the app?',
+  'link.question': 'Open this address outside the app?',
+  'link.open': 'Open',
+  'link.cancel': 'Cancel',
 };
 
 type Words = typeof en;
@@ -101,6 +105,10 @@ const ru: Words = {
   'lang.ru': 'Русский',
   'lang.zh': '中文',
   image: 'картинка',
+  'link.title': 'Уйти из приложения?',
+  'link.question': 'Открыть этот адрес вне приложения?',
+  'link.open': 'Открыть',
+  'link.cancel': 'Отмена',
 };
 
 const cn: Words = {
@@ -150,6 +158,10 @@ const cn: Words = {
   'lang.ru': 'Русский',
   'lang.zh': '中文',
   image: '图片',
+  'link.title': '离开应用？',
+  'link.question': '在应用外打开此地址？',
+  'link.open': '打开',
+  'link.cancel': '取消',
 };
 
 export type Lang = 'en' | 'ru' | 'zh';

@@ -26,3 +26,6 @@ export { default as SettingsMenu } from './components/SettingsMenu.vue';
 export { default as SettingsPanel } from './components/SettingsPanel.vue';
 export { default as SignIn } from './components/SignIn.vue';
 export { default as ViewSwitch } from './components/ViewSwitch.vue';
+export { CAPABILITIES, externalUrl, NO_CAPABILITIES, useCapabilities, useLinkConfirm } from './carrier.js';
+export type { Capabilities, Capability, LinkConfirmState, LinkRequest } from './carrier.js';
+export { default as LinkConfirm } from './components/LinkConfirm.vue';
