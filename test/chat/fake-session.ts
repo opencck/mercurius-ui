@@ -67,6 +67,7 @@ function makeCalls() {
     putLayout: vi.fn((_project: number | null, _layout: Record<string, unknown>) => Promise.resolve<number | null>(1)),
     manage: vi.fn((what: ManageRead) => Promise.resolve(sampleManage(what))),
     settings: vi.fn(() => Promise.resolve<Setting[] | { error: string }>(sampleSettings)),
+    machineCode: vi.fn(() => Promise.resolve({ code: 'c0de', server: 'https://a.example', serverKey: 'SHA256:' + 'a'.repeat(64), expires: '2026-12-11T12:00:00Z' })),
   };
 }
 

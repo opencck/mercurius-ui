@@ -9,7 +9,7 @@
 //      window the server cannot give is a snapshot; here the replay is asked per followed chat after `app.hello`
 import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
-  decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload,
+  decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
   decodeVersion, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
   type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatInfo, decodeChatMembers, decodeProjectFiles,
   decodeProjectInfo, type ChatInfo, type ChatMember, type ProjectFiles, type ProjectInfo,
@@ -299,6 +299,14 @@ export class AppClient {
 
   async inviteDevice(): Promise<DeviceInvite> {
     return this.typed('devices.invite', {}, decodeDeviceInvite);
+  }
+
+  /**
+   * A code to connect this computer as a machine of the member (the desktop client runs its machine client with it).
+   * spec: brief/client-app.md#доступ-агента-к-устройству-из-клиента (main repository)
+   */
+  async machineCode(os: string, arch: string): Promise<MachineCode> {
+    return this.typed('machines.code', { os, arch }, decodeMachineCode);
   }
 
   async settings(): Promise<Setting[]> {

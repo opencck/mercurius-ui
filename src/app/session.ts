@@ -6,7 +6,7 @@
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatMember, type Clock, type Command, type Dial, type Layout, type Liveness,
-  type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type State,
+  type MachineCode, type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type State,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
@@ -98,6 +98,8 @@ export interface Session {
   manage(what: ManageRead): Promise<ManageView | { error: string }>;
   /** The settings of the agent for a form (owner of the agent only); a refusal — its text. */
   settings(): Promise<Setting[] | { error: string }>;
+  /** A code to connect this computer as a machine; a refusal — its text (no right, too many codes). */
+  machineCode(os: string, arch: string): Promise<MachineCode | { error: string }>;
   /** the commands of the member, asked once per session */
   commands(): Promise<Command[]>;
   /** The layout of the console view of a project (null — chats without a project) as the server keeps it. */
@@ -501,6 +503,7 @@ export function createSession(options: SessionOptions): Session {
     chatInfo: (chat) => (has('info') ? client.chatInfo(chat).catch(() => null) : Promise.resolve(null)),
     manage: (what) => client.manage(what, t).catch((e: unknown) => ({ error: messageOf(e) })),
     settings: () => client.settings().catch((e: unknown) => ({ error: messageOf(e) })),
+    machineCode: (os, arch) => client.machineCode(os, arch).catch((e: unknown) => ({ error: messageOf(e) })),
     layout: (project) => ask(async () => {
       const got = await client.layout(project);
       apply(s => layoutLoaded(s, AGENT, project, got.layout, got.version, got.dropped));

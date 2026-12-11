@@ -283,6 +283,20 @@ export function decodeProjects(v: unknown): Project[] | null {
   });
 }
 
+/** A one-time code to connect this computer as a machine of the member (`machines.code`). */
+export type MachineCode = { code: string; server: string; serverKey: string; expires: string };
+
+export function decodeMachineCode(v: unknown): MachineCode | null {
+  if (typeof v !== 'object' || v === null) {
+    return null;
+  }
+  const { code, server, serverKey, expires } = v as Record<string, unknown>;
+  return typeof code === 'string' && code !== '' && code.length <= 256 && typeof server === 'string' && /^https?:\/\//.test(server) && server.length <= 512
+    && typeof serverKey === 'string' && /^SHA256:[0-9a-f]{64}$/.test(serverKey) && typeof expires === 'string' && expires.length <= 64
+    ? { code, server, serverKey, expires }
+    : null;
+}
+
 export function decodeTicket(v: unknown): FileTicket | null {
   const url = isObj(v) ? str(v.url, 200) : null;
   return url !== null && TICKET_PATH.test(url) ? { url } : null;
