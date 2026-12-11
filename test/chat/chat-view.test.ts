@@ -269,6 +269,21 @@ describe('the chat view', () => {
     other.unmount();
   });
 
+  it('opens the chat a notification named again after the carrier forgot it', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })] });
+    const view = mount(ChatScreen, { props: { session, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), start: 'ws:c1' }, global });
+    await flushPromises();
+    goBack();
+    await view.setProps({ start: null });
+    await flushPromises();
+    expect(view.get('[data-chat-pane]').attributes('data-chat-pane')).toBe('ws:p5');
+    await view.setProps({ start: 'ws:c1' });
+    await flushPromises();
+    expect(view.get('[data-chat-pane]').attributes('data-chat-pane')).toBe('ws:c1');
+    expect(view.emitted('started')).toHaveLength(2);
+    view.unmount();
+  });
+
   it('opens the private chat first and a chosen chat then', async () => {
     const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: { 'ws:p5': [message('m1', { text: 'Welcome' })] } });
     const view = mount(ChatScreen, { props: { session, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()) }, global });

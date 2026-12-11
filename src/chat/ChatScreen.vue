@@ -61,18 +61,25 @@ useBack(() => narrowOpen.value, () => {
   narrowOpen.value = false;
 });
 
-// the chat a link named opens when the list has it; a chat the member cannot see never shows up there
-let started = false;
-watch(() => [agent.value.chats, personal.value] as const, ([chats, mine]) => {
-  const start = props.start ?? null;
-  if (started || start === null) {
+// the chat a link or a notification named opens when the list has it; the carrier forgets it (`started`), so the same
+// chat can be named again later
+let handled: string | null = null;
+watch(() => [agent.value.chats, personal.value, props.start ?? null] as const, ([chats, mine, start]) => {
+  if (start === null) {
+    handled = null;
+    return;
+  }
+  if (start === handled) {
     return;
   }
   if (start === mine || Object.hasOwn(chats, start)) {
-    started = true;
+    handled = start;
     // the carrier forgets it: the view made again (after the console or the management) does not jump back to it
     emit('started');
-    if (start !== mine) {
+    if (start === mine) {
+      picked.value = null;
+      narrowOpen.value = false;
+    } else {
       openChat(start);
     }
   }
