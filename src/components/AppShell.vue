@@ -46,12 +46,18 @@ const color = computed(() => (props.state === 'online' ? 'success' : props.state
     <header class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-1.5" data-shell-header>
       <span class="font-display text-sm text-highlighted">Mercurius</span>
       <template v-if="signedIn">
-        <span class="hidden min-w-0 truncate text-xs text-muted md:inline" :title="server" data-shell-server>{{ server }}</span>
+        <!-- the carrier may name the agent its own way (a switch of several agents on the desktop) -->
+        <slot name="agent">
+          <span class="hidden min-w-0 truncate text-xs text-muted md:inline" :title="server" data-shell-server>{{ server }}</span>
+        </slot>
         <UBadge :color="color" variant="subtle" size="sm" class="shrink-0" data-shell-state>{{ t('state.' + state) }}</UBadge>
       </template>
       <div class="flex-1" />
       <ViewSwitch v-if="signedIn" :model-value="current" @update:model-value="setMode" />
-      <SettingsMenu v-bind="store === undefined ? {} : { store }" />
+      <SettingsMenu v-bind="store === undefined ? {} : { store }">
+        <!-- settings of the carrier (the tray, autostart on the desktop) under the shared ones -->
+        <slot name="settings" />
+      </SettingsMenu>
       <UButton v-if="signedIn" size="sm" variant="ghost" color="neutral" icon="i-lucide-log-out" :aria-label="t('signOut')" :title="t('signOut')" data-sign-out @click="emit('signOut')" />
     </header>
     <main class="flex min-h-0 min-w-0 flex-1 flex-col" :class="signedIn ? 'overflow-hidden' : 'overflow-y-auto'">

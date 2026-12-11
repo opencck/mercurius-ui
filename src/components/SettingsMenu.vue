@@ -13,7 +13,9 @@ defineProps<{ store?: SettingsStore }>();
   <UPopover>
     <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-settings" :aria-label="t('settings')" data-settings-button />
     <template #content>
-      <SettingsPanel v-bind="store === undefined ? {} : { store }" />
+      <SettingsPanel v-bind="store === undefined ? {} : { store }">
+        <slot />
+      </SettingsPanel>
     </template>
   </UPopover>
 </template>

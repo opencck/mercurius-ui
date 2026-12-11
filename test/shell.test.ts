@@ -1,7 +1,7 @@
 import { mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
-import { nextTick } from 'vue';
+import { h, nextTick } from 'vue';
 import AppShell from '../src/components/AppShell.vue';
 import SettingsPanel from '../src/components/SettingsPanel.vue';
 import { useLang } from '../src/i18n.js';
@@ -77,5 +77,24 @@ describe('SettingsPanel', () => {
     expect(storage.get(SETTINGS_KEYS.view)).toBe('console');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(view.get('[data-setting="theme"][data-value="light"]').attributes('aria-pressed')).toBe('true');
+  });
+});
+
+describe('what the carrier puts into the shell', () => {
+  it('names the agent its own way and adds its settings under the shared ones', async () => {
+    const { default: AgentMenu } = await import('../src/components/AgentMenu.vue');
+    const store = createSettings(memoryStorage());
+    const view = mount(AppShell, {
+      props: { server: 'https://a.example', state: 'online', store },
+      slots: {
+        agent: () => h(AgentMenu, { agents: [{ id: '1', title: '', server: 'https://a.example' }, { id: '2', title: 'Work', server: 'https://b.example' }], current: '2' }),
+        settings: () => h('p', { 'data-carrier-setting': '' }, 'tray'),
+      },
+      global,
+    });
+    expect(view.find('[data-shell-server]').exists()).toBe(false);
+    expect(view.get('[data-agent-menu]').text()).toBe('Work');
+    const panel = mount(SettingsPanel, { props: { store }, slots: { default: () => h('p', { 'data-carrier-setting': '' }, 'tray') }, global });
+    expect(panel.find('[data-carrier-setting]').exists()).toBe(true);
   });
 });

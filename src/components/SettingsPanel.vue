@@ -39,5 +39,6 @@ function choose(row: Row, value: string): void {
         </UButton>
       </UFieldGroup>
     </div>
+    <slot />
   </div>
 </template>
