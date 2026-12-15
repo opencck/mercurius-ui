@@ -574,7 +574,7 @@ export function createSession(options: SessionOptions): Session {
         error.value = t('unavailable');
         return null;
       }
-      const file: Attachment = { name: 'dictation.' + (type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'webm'), size: sound.size, type, blob: sound };
+      const file: Attachment = { name: 'dictation.' + (type.includes('wav') ? 'wav' : type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'webm'), size: sound.size, type, blob: sound };
       return ask(async () => {
         const ticket = await client.upload(personalChat(me.id), file.name, file.size, type, undefined, true);
         if (!(await put(ticket.url, file))) {

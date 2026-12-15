@@ -113,48 +113,36 @@ describe('the recorder', () => {
     expect(none.error.value).toBe('unavailable');
   });
 
-  it('cuts a piece and goes on with the same microphone, measuring the loudness', async () => {
+  it('gives the samples of the microphone to a listener set before the start, and none after it is taken away', async () => {
     const x = env();
-    let made = 0;
-    class Counting extends FakeRecorder {
-      constructor(st: MediaStream, op?: { mimeType?: string }) {
-        super(st, op);
-        made++;
-      }
-    }
-    const analyser = { fftSize: 0, getFloatTimeDomainData: (out: Float32Array) => out.fill(0.5) };
     const tap = { connect: vi.fn(), onaudioprocess: null as null | ((e: { inputBuffer: { getChannelData(c: number): Float32Array } }) => void) };
+    let made = 0;
     class Audio {
       sampleRate = 48000;
       destination = {};
+      constructor() { made++; }
       createMediaStreamSource() { return { connect: () => undefined }; }
-      createAnalyser() { return analyser; }
       createScriptProcessor() { return tap; }
       close() { return Promise.resolve(); }
     }
-    const r = createRecorder(() => undefined, { ...x.e, Recorder: Counting, Audio });
+    // no listener: no Web Audio is opened for the recording
+    const plain = createRecorder(() => undefined, { ...x.e, Audio });
+    await plain.start();
+    expect(made).toBe(0);
+    await plain.stop();
+    const r = createRecorder(() => undefined, { ...x.e, Audio });
     const heard: number[] = [];
     const off = r.samples!((s, rate) => heard.push(s.length, rate));
-    expect(r.level!()).toBeNull();
     await r.start();
-    expect(r.level!()).toBeCloseTo(0.5);
     tap.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4096) } });
     expect(heard).toEqual([4096, 48000]);
     expect(tap.connect).toHaveBeenCalled();
     off();
     tap.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4096) } });
     expect(heard).toHaveLength(2);
-    x.advance(4000);
-    const first = await r.split!();
-    expect(first).toMatchObject({ duration: 4 });
-    expect(r.state.value).toBe('recording');
-    expect(x.stopped).not.toHaveBeenCalled();
-    expect(made).toBe(2);
     x.advance(2000);
-    const last = await r.stop();
-    expect(last).toMatchObject({ duration: 2 });
+    expect(await r.stop()).toMatchObject({ duration: 2 });
     expect(x.stopped).toHaveBeenCalled();
-    expect(r.level!()).toBeNull();
   });
 
   it('stops by itself at the longest length and hands the sound over', async () => {

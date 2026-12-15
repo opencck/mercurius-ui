@@ -23,16 +23,14 @@ type MediaRecorderLike = {
 };
 type RecorderClass = { new (stream: MediaStream, options?: { mimeType?: string }): MediaRecorderLike; isTypeSupported(type: string): boolean };
 
-/** The part of Web Audio the loudness is read with. */
-type AnalyserLike = { fftSize: number; getFloatTimeDomainData(out: Float32Array): void };
+/** The part of Web Audio the samples of the microphone are taken with. */
 type ProcessorLike = {
   connect(to: unknown): unknown;
   onaudioprocess: ((e: { inputBuffer: { getChannelData(channel: number): Float32Array } }) => void) | null;
 };
 type AudioContextLike = {
-  createMediaStreamSource(stream: MediaStream): { connect(to: AnalyserLike | ProcessorLike): unknown };
-  createAnalyser(): AnalyserLike;
-  /** the samples of the microphone, for a stream of a dictation */
+  createMediaStreamSource(stream: MediaStream): { connect(to: ProcessorLike): unknown };
+  /** the samples of the microphone, for a dictation */
   createScriptProcessor?(size: number, inputs: number, outputs: number): ProcessorLike;
   readonly destination?: unknown;
   readonly sampleRate?: number;
@@ -42,7 +40,7 @@ type AudioContextLike = {
 export interface RecorderEnv {
   media: { getUserMedia(c: { audio: boolean }): Promise<MediaStream> } | undefined;
   Recorder: RecorderClass | undefined;
-  /** Web Audio, for the loudness; none — the recording is never cut at pauses */
+  /** Web Audio, for the samples; none — a dictation is recognised whole, from the recording */
   Audio?: (new () => AudioContextLike) | undefined;
   now: () => number;
   clock: Clock;
@@ -72,14 +70,7 @@ export interface Recorder {
   /** Stops and throws the sound away. */
   cancel(): void;
   /**
-   * Gives the sound so far and goes on recording from the same microphone: a piece of a dictation. null — nothing was
-   * recorded, or the recorder does not cut.
-   */
-  split?(): Promise<Recording | null>;
-  /** The loudness now, RMS of samples in −1…1; null — not recording or not measured. */
-  level?(): number | null;
-  /**
-   * The float samples of the microphone while recording, with their rate: the sound of a stream of a dictation. Set
+   * The float samples of the microphone while recording, with their rate: the sound of a dictation. Set
    * before start; the result takes the listener away. Never called where Web Audio cannot give them.
    */
   samples?(fn: (samples: Float32Array, rate: number) => void): () => void;
@@ -99,14 +90,8 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
   let tick: (() => void) | null = null;
   let finished: ((r: Recording | null) => void) | null = null;
   let keep = true;
-  /** the piece being ended goes on in a new recorder of the same stream */
-  let splitting = false;
-  /** when the piece being recorded began */
-  let pieceBegan = 0;
   let type: string | undefined;
   let audio: AudioContextLike | null = null;
-  let analyser: AnalyserLike | null = null;
-  let samples: Float32Array<ArrayBuffer> | null = null;
   const sampleListeners = new Set<(samples: Float32Array, rate: number) => void>();
 
   const release = (): void => {
@@ -117,10 +102,8 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
     rec = null;
     void audio?.close().catch(() => undefined);
     audio = null;
-    analyser = null;
   };
 
-  /** A recorder of the stream for one piece: what it gives on stop is the sound since it began. */
   const begin = (): void => {
     const Recorder = env.Recorder!;
     const r = new Recorder(stream!, type === undefined ? undefined : { mimeType: type });
@@ -131,20 +114,13 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
       }
     });
     r.addEventListener('stop', () => {
-      const from = pieceBegan;
+      const from = began;
       const duration = Math.max(1, Math.round((env.now() - from) / 1000));
       const blobType = (r.mimeType || type || 'audio/webm').split(';')[0]!;
       const blob = new Blob(chunks, { type: blobType });
       chunks = [];
-      const goOn = splitting && stream !== null;
-      splitting = false;
-      if (goOn) {
-        pieceBegan = env.now();
-        begin();
-      } else {
-        release();
-        state.value = 'idle';
-      }
+      release();
+      state.value = 'idle';
       const ext = blobType === 'audio/ogg' ? 'ogg' : blobType === 'audio/mp4' ? 'm4a' : 'webm';
       const done = finished;
       finished = null;
@@ -207,32 +183,24 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
       const Recorder = env.Recorder!;
       type = FORMATS.find(f => Recorder.isTypeSupported(f));
       keep = true;
-      splitting = false;
       began = env.now();
-      pieceBegan = began;
       seconds.value = 0;
-      if (env.Audio !== undefined) {
+      if (env.Audio !== undefined && sampleListeners.size > 0) {
         try {
-          audio = new env.Audio();
-          analyser = audio.createAnalyser();
-          analyser.fftSize = 1024;
-          samples = new Float32Array(analyser.fftSize);
-          const source = audio.createMediaStreamSource(stream);
-          source.connect(analyser);
-          if (sampleListeners.size > 0 && audio.createScriptProcessor !== undefined && audio.destination !== undefined) {
-            const ctx = audio;
-            const tap = ctx.createScriptProcessor!(4096, 1, 1);
+          const ctx = new env.Audio();
+          audio = ctx;
+          if (ctx.createScriptProcessor !== undefined && ctx.destination !== undefined) {
+            const tap = ctx.createScriptProcessor(4096, 1, 1);
             tap.onaudioprocess = (e) => {
               const data = e.inputBuffer.getChannelData(0);
               sampleListeners.forEach(fn => fn(data, ctx.sampleRate ?? 48000));
             };
-            source.connect(tap);
+            ctx.createMediaStreamSource(stream).connect(tap);
             // a processor runs only while connected to the output; it writes nothing there, so nothing is heard
             tap.connect(ctx.destination);
           }
         } catch {
           audio = null;
-          analyser = null;
         }
       }
       begin();
@@ -244,33 +212,11 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
       keep = false;
       void stop();
     },
-    split() {
-      const current = rec;
-      if (current === null || current.state === 'inactive' || finished !== null) {
-        return Promise.resolve(null);
-      }
-      return new Promise((resolve) => {
-        finished = resolve;
-        splitting = true;
-        current.stop();
-      });
-    },
     samples(fn) {
       sampleListeners.add(fn);
       return () => {
         sampleListeners.delete(fn);
       };
-    },
-    level() {
-      if (analyser === null || samples === null || state.value !== 'recording') {
-        return null;
-      }
-      analyser.getFloatTimeDomainData(samples);
-      let sum = 0;
-      for (const v of samples) {
-        sum += v * v;
-      }
-      return Math.sqrt(sum / samples.length);
     },
   };
 }

@@ -127,92 +127,98 @@ describe('dictation by holding the space bar', () => {
     s.view.unmount();
   });
 
-  it('recognises the pieces cut at pauses while the space bar is held, in the order spoken', async () => {
+  /** A recorder that gives 16 kHz samples; `say` feeds `ms` of speech or of silence. */
+  function inPieces() {
     vi.useFakeTimers();
-    let now = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    vi.spyOn(performance, 'now').mockReturnValue(0);
     const s = setup(['dictation']);
     s.text.value = '';
-    let loud = 0.002;
-    const pieces: string[] = [];
-    let n = 0;
+    let feed: ((samples: Float32Array, rate: number) => void) | null = null;
     Object.assign(s.recorder, {
-      level: () => (s.recorder.state.value === 'recording' ? loud : null),
-      split: (): Promise<Recording | null> => {
-        n++;
-        pieces.push('piece ' + n);
-        return Promise.resolve({ blob: new Blob(['piece ' + n]), type: 'audio/webm', duration: 4, name: 'p.webm' });
+      samples: (fn: (samples: Float32Array, rate: number) => void) => {
+        feed = fn;
+        return () => {
+          feed = null;
+        };
       },
     });
-    const answers = ['first part', 'second part', 'tail'];
-    s.dictate.mockImplementation(() => Promise.resolve(answers.shift() ?? ''));
-    const advance = async (ms: number): Promise<void> => {
-      for (let i = 0; i < ms / 50; i++) {
-        now += 50;
-        await vi.advanceTimersByTimeAsync(50);
+    const sent: Blob[] = [];
+    s.dictate.mockImplementation((sound: Blob) => {
+      sent.push(sound);
+      return Promise.resolve(['first part', 'second part', 'tail'][sent.length - 1] ?? '');
+    });
+    const say = (ms: number, loud: boolean): void => {
+      const n = ms * 16;
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        out[i] = loud ? (i % 2 === 0 ? 0.3 : -0.3) : 0.0005;
       }
+      feed?.(out, 16000);
     };
+    return { ...s, say, sent };
+  }
+
+  it('recognises the pieces cut in the pauses while the space bar is held, in the order spoken', async () => {
+    const s = inPieces();
     press('keydown', 0);
     press('keydown', 600, true);
     await flushPromises();
     expect(s.d().phase.value).toBe('recording');
-    await advance(200);
-    loud = 0.3;
-    await advance(3500);
-    loud = 0.002;
-    await advance(900);
-    expect(pieces).toEqual(['piece 1']);
+    s.say(200, false);
+    s.say(3500, true);
+    s.say(800, false);
+    s.say(100, true);
     await flushPromises();
+    expect(s.sent).toHaveLength(1);
+    expect(s.sent[0]!.type).toBe('audio/wav');
+    // the cut is in the middle of the pause: the piece is longer than the speech, shorter than speech and pause
+    const first = (s.sent[0]!.size - 44) / 32;
+    expect(first).toBeGreaterThan(3700);
+    expect(first).toBeLessThan(4500);
     expect(s.text.value).toBe('first part');
     expect(s.d().phase.value).toBe('recording');
-    loud = 0.3;
-    await advance(3500);
-    loud = 0.002;
-    await advance(900);
-    // the last piece: speech after the second pause
-    loud = 0.3;
-    await advance(600);
+    s.say(3500, true);
+    s.say(800, false);
+    s.say(600, true);
     press('keyup', 99999);
-    await flushPromises();
     await vi.advanceTimersByTimeAsync(10);
     await flushPromises();
-    expect(pieces).toEqual(['piece 1', 'piece 2']);
+    expect(s.sent).toHaveLength(3);
+    // no sound is lost between the pieces
+    const all = s.sent.reduce((n, b) => n + (b.size - 44) / 32, 0);
+    expect(all).toBe(200 + 3500 + 800 + 100 + 3500 + 800 + 600);
     expect(s.text.value).toBe('first part second part tail');
     expect(s.d().phase.value).toBe('idle');
     vi.useRealTimers();
   });
 
   it('does not recognise a tail of silence after the last piece', async () => {
-    vi.useFakeTimers();
-    let now = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => now);
-    const s = setup(['dictation']);
-    s.text.value = '';
-    let loud = 0.002;
-    Object.assign(s.recorder, {
-      level: () => (s.recorder.state.value === 'recording' ? loud : null),
-      split: (): Promise<Recording | null> => Promise.resolve({ blob: new Blob(['p']), type: 'audio/webm', duration: 4, name: 'p.webm' }),
-    });
-    s.dictate.mockImplementation(() => Promise.resolve('words'));
-    const advance = async (ms: number): Promise<void> => {
-      for (let i = 0; i < ms / 50; i++) {
-        now += 50;
-        await vi.advanceTimersByTimeAsync(50);
-      }
-    };
+    const s = inPieces();
     press('keydown', 0);
     press('keydown', 600, true);
     await flushPromises();
-    await advance(200);
-    loud = 0.3;
-    await advance(3500);
-    loud = 0.002;
-    await advance(2000);
+    s.say(200, false);
+    s.say(3500, true);
+    s.say(2000, false);
     press('keyup', 99999);
+    await vi.advanceTimersByTimeAsync(10);
     await flushPromises();
     expect(s.dictate).toHaveBeenCalledTimes(1);
-    expect(s.text.value).toBe('words');
+    expect(s.text.value).toBe('first part');
     vi.useRealTimers();
+  });
+
+  it('recognises the whole recording on a device that gives no samples', async () => {
+    const s = setup(['dictation']);
+    s.text.value = '';
+    press('keydown', 0);
+    press('keydown', 600, true);
+    await flushPromises();
+    press('keyup', 3000);
+    await flushPromises();
+    expect(s.dictate).toHaveBeenCalledTimes(1);
+    expect(s.dictate.mock.calls[0]![1]).toBe('audio/webm');
+    expect(s.text.value).toBe('dictated words');
   });
 
   describe('with a model that takes a stream', () => {
@@ -290,12 +296,16 @@ describe('dictation by holding the space bar', () => {
       s.feed(4800);
       await vi.advanceTimersByTimeAsync(260);
       expect(s.link.cancel).toHaveBeenCalled();
-      expect(s.fed()).toBe(false);
+      // the sound goes on into pieces, from the start of the dictation
+      expect(s.fed()).toBe(true);
+      s.feed(4800);
       press('keyup', 3000);
       await vi.advanceTimersByTimeAsync(500);
       await flushPromises();
       expect(s.link.close).not.toHaveBeenCalled();
       expect(s.dictate).toHaveBeenCalledTimes(1);
+      expect(s.dictate.mock.calls[0]![1]).toBe('audio/wav');
+      expect((s.dictate.mock.calls[0]![0].size - 44) / 2).toBe(3200);
       expect(s.text.value).toBe('dictated words');
       vi.useRealTimers();
     });

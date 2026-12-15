@@ -6,8 +6,10 @@
 // lowers it at once, a louder one that is not speech raises it slowly — a hum that stays is not speech.
 // spec: brief/client-app.md#диктовка-удержанием-пробела (main repository)
 
-/** silence this long after speech ends a piece */
-export const PAUSE_MS = 700;
+/** silence this long after speech ends a piece; the cut goes in its middle (pieces.ts), so a short one is safe */
+// ref: references/hermes-agent/tools/transcription_local.py@e96221fa:L233 (_VAD_MIN_SILENCE_MS_DEFAULT) — 500 ms of
+//      silence is a pause between phrases
+export const PAUSE_MS = 500;
 /** the shortest piece: at most 60000 / MIN_SEGMENT_MS recognitions a minute */
 export const MIN_SEGMENT_MS = 3000;
 /** voice in a piece before it counts as speech */
@@ -26,8 +28,8 @@ export const pausesFrom = (at: number): PauseState => ({ floor: null, began: at,
 /** Whether the piece so far has speech in it: a piece without it is not worth recognising. */
 export const spoke = (s: PauseState): boolean => s.speech >= MIN_SPEECH_MS;
 
-/** One reading of the level at `at`; `cut` — end the piece here, a new one begins. */
-export function pauseStep(s: PauseState, at: number, level: number): { state: PauseState; cut: boolean } {
+/** One reading of the level at `at`; `cut` — a piece ends in the pause of `pause` ms that ends at `at`. */
+export function pauseStep(s: PauseState, at: number, level: number): { state: PauseState; cut: boolean; pause: number } {
   const dt = Math.max(0, at - s.last);
   const room = s.floor ?? level;
   const loud = level > Math.max(MIN_LEVEL, room * OVER_NOISE);
@@ -35,7 +37,7 @@ export function pauseStep(s: PauseState, at: number, level: number): { state: Pa
   const speech = loud ? s.speech + dt : s.speech;
   const silence = loud ? 0 : s.silence + dt;
   if (at - s.began >= MIN_SEGMENT_MS && speech >= MIN_SPEECH_MS && silence >= PAUSE_MS) {
-    return { state: { floor, began: at, last: at, speech: 0, silence: 0 }, cut: true };
+    return { state: { floor, began: at, last: at, speech: 0, silence: 0 }, cut: true, pause: silence };
   }
-  return { state: { floor, began: s.began, last: at, speech, silence }, cut: false };
+  return { state: { floor, began: s.began, last: at, speech, silence }, cut: false, pause: 0 };
 }
