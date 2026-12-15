@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { hasFiles } from '../app/drop.js';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import { t } from '../i18n.js';
@@ -37,6 +38,24 @@ function setMode(mode: ShellMode): void {
   current.value = mode;
   emit('update:mode', mode);
 }
+
+// Files dragged past the zones of a chat or a console: the page is not left for the file, and the cursor says no drop
+// here. A zone that takes the files has already claimed the event (preventDefault) and is left alone.
+// spec: brief/client-app.md#вид-чат (main repository) — вложения перетаскиванием
+const refuseStray = (e: DragEvent): void => {
+  if (!e.defaultPrevented && hasFiles(e.dataTransfer)) {
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = 'none';
+  }
+};
+onMounted(() => {
+  window.addEventListener('dragover', refuseStray);
+  window.addEventListener('drop', refuseStray);
+});
+onUnmounted(() => {
+  window.removeEventListener('dragover', refuseStray);
+  window.removeEventListener('drop', refuseStray);
+});
 
 const color = computed(() => (props.state === 'online' ? 'success' : props.state === 'refused' ? 'error' : props.state === 'pending' ? 'warning' : 'neutral'));
 </script>

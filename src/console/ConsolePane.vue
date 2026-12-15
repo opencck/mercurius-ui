@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useAttachments } from '../app/attachments.js';
 import type { Drafts } from '../app/drafts.js';
+import { useFileDrop } from '../app/drop.js';
 import { ownMessage, useChatInfo, useCommands, useFeed } from '../app/feed.js';
 import { useUnsaved } from '../app/guards.js';
 import { historyWalker, type InputHistory } from '../app/history.js';
@@ -66,6 +68,12 @@ const fillBar = computed(() => {
 });
 
 const text = ref(props.drafts.get(props.chat));
+// files of the next message: dropped on the pane, pasted into the input; they go with the text on Enter
+const attachments = useAttachments({ canAttach: () => props.canWrite && props.session.canAttach, max: () => agent.value.limits?.files ?? 10 });
+const { files, problem } = attachments;
+const sending = ref(false);
+const drop = useFileDrop({ enabled: () => props.canWrite && props.session.canAttach, onFiles: (list) => attachments.take(list) });
+onUnmounted(() => drop.stop());
 const opened = ref(new Set<string>());
 const walker = historyWalker(() => props.history.of(props.chat));
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
@@ -73,6 +81,7 @@ const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = us
 watch(() => props.chat, (chat, before) => {
   props.drafts.set(before, text.value);
   text.value = props.drafts.get(chat);
+  attachments.clear();
   walker.reset();
   props.session.close(before);
   void props.session.open(chat);
@@ -82,7 +91,7 @@ onMounted(() => void props.session.open(props.chat));
 onUnmounted(() => props.session.close(props.chat));
 watch(text, (v) => props.drafts.set(props.chat, v));
 // a text with a secret is not kept as a draft: closing now loses it
-useUnsaved(() => text.value.trim() !== '' && mayCarrySecret(text.value));
+useUnsaved(() => sending.value || files.value.length > 0 || (text.value.trim() !== '' && mayCarrySecret(text.value)));
 
 const mine = (m: ChatMessage): boolean => ownMessage(m, me.value, props.group);
 const lines = (s: string): number => s.split('\n').length;
@@ -101,16 +110,37 @@ function toggle(id: string): void {
   opened.value = next;
 }
 
-function send(): void {
+async function send(): Promise<void> {
   const body = text.value;
-  if (body.trim() === '') {
+  const withFiles = files.value.length > 0;
+  if ((body.trim() === '' && !withFiles) || sending.value || (withFiles && !online.value)) {
     return;
   }
-  const sent = props.session.send(props.chat, body);
-  if (sent === true) {
-    props.history.add(props.chat, body);
-    text.value = '';
-    walker.reset();
+  const chat = props.chat;
+  sending.value = withFiles;
+  const sent = await (withFiles ? props.session.send(chat, body, { files: files.value }) : props.session.send(chat, body));
+  sending.value = false;
+  if (sent !== true) {
+    return;
+  }
+  if (body.trim() !== '') {
+    props.history.add(chat, body);
+  }
+  if (props.chat !== chat) {
+    // the pane moved to another chat while the files went: the draft of the sent chat goes
+    props.drafts.set(chat, '');
+    return;
+  }
+  text.value = '';
+  attachments.clear();
+  walker.reset();
+}
+
+function onPaste(e: ClipboardEvent): void {
+  const pasted = e.clipboardData?.files;
+  if (pasted !== undefined && pasted.length > 0 && props.session.canAttach) {
+    e.preventDefault();
+    attachments.take(pasted);
   }
 }
 
@@ -127,7 +157,7 @@ function onKey(e: KeyboardEvent): void {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
     if (!suggestEnter()) {
-      send();
+      void send();
     }
   } else if (e.key === 'Escape') {
     if (status.value === 'working') {
@@ -150,7 +180,15 @@ function onKey(e: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="m-console flex h-full min-h-0 flex-col font-mono text-sm" :data-console="chat">
+  <div
+    class="m-console relative flex h-full min-h-0 flex-col font-mono text-sm"
+    :data-console="chat"
+    @dragenter="drop.on.dragenter"
+    @dragover="drop.on.dragover"
+    @dragleave="drop.on.dragleave"
+    @drop="drop.on.drop"
+  >
+    <div v-if="drop.dragging.value" class="pointer-events-none absolute inset-1 z-30 flex items-center justify-center rounded border-2 border-dashed border-primary bg-default/80 text-sm" data-drop-zone>{{ t('dropHere') }}</div>
     <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-3 py-2" data-console-feed @scroll.passive="onScroll">
       <p v-if="typeof conversation.older === 'number'" class="mb-2 text-xs text-dimmed">…</p>
       <p v-if="conversation.older !== undefined && messages.length === 0 && draft === null" class="text-dimmed">{{ t('noMessages') }}</p>
@@ -211,6 +249,13 @@ function onKey(e: KeyboardEvent): void {
       <span v-if="info?.usage" data-console-usage>{{ info.usage }}</span>
       <span class="ms-auto" :class="status === 'working' ? 'text-primary' : ''" data-console-state>● {{ t('status.' + (status === 'working' || status === 'waiting' ? status : 'idle')) }}</span>
     </div>
+    <div v-if="canWrite && (files.length > 0 || problem !== '')" class="flex shrink-0 flex-wrap items-center gap-x-3 border-t border-default px-3 py-1 text-xs" data-console-files>
+      <span v-for="(f, i) in files" :key="i" class="flex max-w-full items-center gap-1 text-muted">
+        <span class="truncate">📎 {{ f.name }}</span>
+        <button type="button" class="text-dimmed hover:text-default" :aria-label="fill('removeFile', { name: f.name })" @click="attachments.remove(i)">×</button>
+      </span>
+      <span v-if="problem !== ''" class="text-error" data-problem>{{ problem }}</span>
+    </div>
     <div v-if="canWrite" class="relative flex shrink-0 items-start gap-2 border-t border-default px-3 py-2">
       <ul v-if="suggestions.length > 0" class="absolute bottom-full start-3 end-3 z-20 mb-1 overflow-hidden rounded border border-default bg-default shadow" role="listbox" :aria-label="t('commands')">
         <li v-for="(c, i) in suggestions" :key="c.name" role="option" :aria-selected="i === chosen" class="cursor-pointer px-2 py-0.5" :class="i === chosen ? 'bg-elevated' : ''" @mousedown.prevent="choose(c)">
@@ -225,6 +270,7 @@ function onKey(e: KeyboardEvent): void {
         :aria-label="t('write')"
         data-console-input
         @keydown="onKey"
+        @paste="onPaste"
       />
     </div>
     <p v-else class="shrink-0 border-t border-default px-3 py-2 text-xs text-muted">{{ t('readOnly') }}</p>

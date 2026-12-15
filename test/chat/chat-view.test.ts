@@ -213,6 +213,20 @@ describe('the input', () => {
     expect(session.calls.send.mock.calls[0]?.[2]).toMatchObject({ files: [{ name: 'a.txt' }, { name: 'b.txt' }] });
   });
 
+  it('takes files dropped on the feed into the input', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1')] } });
+    const view = mount(ChatScreen, { props: { session, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), start: 'ws:c1' }, global });
+    await flushPromises();
+    const dataTransfer = { types: ['Files'], files: [new File(['a'], 'a.txt')], dropEffect: 'none' };
+    const feed = view.get('[data-chat-feed]');
+    await feed.trigger('dragenter', { dataTransfer });
+    expect(view.find('[data-drop-zone]').exists()).toBe(true);
+    await feed.trigger('drop', { dataTransfer });
+    expect(view.find('[data-drop-zone]').exists()).toBe(false);
+    expect(view.get('[data-attachments]').text()).toContain('a.txt');
+    view.unmount();
+  });
+
   it('tells where a message to a place of a messenger goes, and Esc stops a running turn', async () => {
     const session = fakeSession({ chats: [chat('telegram:-1', { kind: 'place', messenger: 'telegram' })] });
     session.set(status('telegram:-1', 'working'));

@@ -84,6 +84,30 @@ describe('a console pane', () => {
     expect((input.element as HTMLTextAreaElement).value).toBe('');
   });
 
+  it('takes files dropped on the pane and sends them with the text', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
+    const view = pane(session);
+    const files = [new File(['x'], 'log.txt', { type: 'text/plain' })];
+    const dataTransfer = { types: ['Files'], files, dropEffect: 'none' };
+    await view.trigger('dragenter', { dataTransfer });
+    expect(view.find('[data-drop-zone]').exists()).toBe(true);
+    await view.trigger('drop', { dataTransfer });
+    expect(view.find('[data-drop-zone]').exists()).toBe(false);
+    expect(view.get('[data-console-files]').text()).toContain('log.txt');
+    const input = view.get('textarea[data-console-input]');
+    await input.setValue('look');
+    await input.trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    expect(session.calls.send).toHaveBeenCalledWith('ws:c1', 'look', { files: [expect.objectContaining({ name: 'log.txt' })] });
+    expect(view.find('[data-console-files]').exists()).toBe(false);
+  });
+
+  it('takes no files where it cannot write', async () => {
+    const view = pane(undefined, { canWrite: false });
+    await view.trigger('dragenter', { dataTransfer: { types: ['Files'], files: [], dropEffect: 'none' } });
+    expect(view.find('[data-drop-zone]').exists()).toBe(false);
+  });
+
   it('opens its chat itself, so a console shown first has the history', () => {
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
     const view = pane(session);

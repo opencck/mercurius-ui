@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 import type { Drafts } from '../app/drafts.js';
+import { useFileDrop } from '../app/drop.js';
 import type { Images } from '../app/images.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
@@ -35,6 +36,12 @@ const canJoin = computed(() => item.value?.kind === 'shared' && !item.value.canW
 const online = computed(() => agent.value.connection === 'online');
 
 const replyTo = ref<ChatMessage | null>(null);
+const composer = ref<InstanceType<typeof ChatComposer> | null>(null);
+// files dropped on the feed go into the input as well: the whole right side is one zone
+const drop = useFileDrop({ enabled: () => canWrite.value && props.session.canAttach && composer.value !== null, onFiles: (files) => {
+  composer.value?.take(files);
+} });
+onUnmounted(() => drop.stop());
 
 watch(() => props.chat, (chat, before) => {
   replyTo.value = null;
@@ -46,7 +53,15 @@ watch(() => props.chat, (chat, before) => {
 </script>
 
 <template>
-  <section class="flex min-h-0 min-w-0 flex-1 flex-col" :data-chat-pane="chat">
+  <section
+    class="relative flex min-h-0 min-w-0 flex-1 flex-col"
+    :data-chat-pane="chat"
+    @dragenter="drop.on.dragenter"
+    @dragover="drop.on.dragover"
+    @dragleave="drop.on.dragleave"
+    @drop="drop.on.drop"
+  >
+    <div v-if="drop.dragging.value" class="pointer-events-none absolute inset-1 z-30 flex items-center justify-center rounded border-2 border-dashed border-primary bg-default/80 text-sm" data-drop-zone>{{ t('dropHere') }}</div>
     <ChatHeader :session="session" :chat="chat" :item="personal ? null : item" :title="title" @sidebar="emit('sidebar')" @project="emit('project', $event)" @members="emit('members', chat)" @gone="emit('gone')" />
     <p v-if="!online" class="shrink-0 bg-warning/10 px-3 py-1 text-center text-xs text-warning" data-offline>{{ t('offline') }}</p>
     <ChatFeed
@@ -60,7 +75,7 @@ watch(() => props.chat, (chat, before) => {
       :download="download"
       @reply="replyTo = $event"
     />
-    <ChatComposer v-if="canWrite" :session="session" :chat="chat" :item="item" :reply-to="replyTo" :drafts="drafts" @clear-reply="replyTo = null" />
+    <ChatComposer v-if="canWrite" ref="composer" :session="session" :chat="chat" :item="item" :reply-to="replyTo" :drafts="drafts" @clear-reply="replyTo = null" />
     <div v-else class="flex shrink-0 items-center justify-center gap-3 border-t border-default p-3 text-sm text-muted" data-read-only>
       <span>{{ t('readOnly') }}</span>
       <UButton v-if="canJoin" size="sm" icon="i-lucide-log-in" data-join @click="session.joinChat(chat)">{{ t('action.join') }}</UButton>

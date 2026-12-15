@@ -4,7 +4,8 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import type { Drafts } from '../app/drafts.js';
-import { MAX_UPLOAD, type Attachment, type Session } from '../app/session.js';
+import { useAttachments } from '../app/attachments.js';
+import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { ChatItem, ChatMessage } from '../protocol/index.js';
 import { useCommands } from '../app/feed.js';
@@ -34,17 +35,16 @@ const working = computed(() => liveStream(conversation.value) !== null || conver
 const maxFiles = computed(() => agent.value.limits?.files ?? 10);
 
 const text = ref(props.drafts.get(props.chat));
-const files = ref<Attachment[]>([]);
-const problem = ref('');
+const attachments = useAttachments({ canAttach: () => props.session.canAttach, max: () => maxFiles.value });
+const { files, problem } = attachments;
+const take = (list: FileList | File[] | null | undefined): void => attachments.take(list);
 const sending = ref(false);
-const dragging = ref(false);
 const picker = ref<HTMLInputElement | null>(null);
 
 watch(() => props.chat, (chat, before) => {
   props.drafts.set(before, text.value);
   text.value = props.drafts.get(chat);
-  files.value = [];
-  problem.value = '';
+  attachments.clear();
   sending.value = false;
 });
 watch(text, (v) => props.drafts.set(props.chat, v));
@@ -89,23 +89,8 @@ const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = us
 const place = computed(() => (props.item?.kind === 'place' ? props.item.messenger ?? '' : null));
 const canSend = computed(() => (text.value.trim() !== '' || files.value.length > 0) && !sending.value && (files.value.length === 0 || online.value));
 
-function take(list: FileList | File[] | null | undefined): void {
-  if (!props.session.canAttach || list === null || list === undefined) {
-    return;
-  }
-  problem.value = '';
-  for (const f of Array.from(list)) {
-    if (files.value.length >= maxFiles.value) {
-      problem.value = fill('tooManyFiles', { n: maxFiles.value });
-      break;
-    }
-    if (f.size > MAX_UPLOAD || f.size === 0) {
-      problem.value = fill('fileTooBig', { name: f.name });
-      continue;
-    }
-    files.value = [...files.value, { name: f.name, size: f.size, type: f.type, blob: f }];
-  }
-}
+/** Files dropped on the chat (the feed or the input) come here, as chosen ones do. */
+defineExpose({ take });
 
 async function submit(): Promise<void> {
   if (!canSend.value) {
@@ -127,7 +112,7 @@ async function submit(): Promise<void> {
   sending.value = false;
   if (sent) {
     text.value = '';
-    files.value = [];
+    attachments.clear();
     emit('clearReply');
   }
 }
@@ -160,11 +145,6 @@ function onPaste(e: ClipboardEvent): void {
   }
 }
 
-function onDrop(e: DragEvent): void {
-  dragging.value = false;
-  take(e.dataTransfer?.files);
-}
-
 function onPick(e: Event): void {
   take((e.target as HTMLInputElement).files);
   (e.target as HTMLInputElement).value = '';
@@ -172,15 +152,8 @@ function onPick(e: Event): void {
 </script>
 
 <template>
-  <div
-    class="relative shrink-0 border-t border-default p-3"
-    data-composer
-    @dragover.prevent="dragging = session.canAttach"
-    @dragleave="dragging = false"
-    @drop.prevent="onDrop"
-  >
+  <div class="relative shrink-0 border-t border-default p-3" data-composer>
     <div class="mx-auto max-w-3xl">
-      <div v-if="dragging" class="pointer-events-none absolute inset-1 z-10 flex items-center justify-center rounded border-2 border-dashed border-primary bg-default/80 text-sm">{{ t('dropHere') }}</div>
       <ul v-if="suggestions.length > 0" class="absolute bottom-full start-3 end-3 z-20 mx-auto mb-1 max-w-3xl overflow-hidden rounded border border-default bg-default shadow" role="listbox" :aria-label="t('commands')" data-suggestions>
         <li
           v-for="(c, i) in suggestions"
@@ -204,7 +177,7 @@ function onPick(e: Event): void {
         <li v-for="(f, i) in files" :key="i" class="flex max-w-full items-center gap-1 rounded bg-elevated px-2 py-1 text-xs">
           <UIcon name="i-lucide-paperclip" class="shrink-0" />
           <span class="truncate">{{ f.name }}</span>
-          <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="fill('removeFile', { name: f.name })" @click="files = files.filter((_, j) => j !== i)" />
+          <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="fill('removeFile', { name: f.name })" @click="attachments.remove(i)" />
         </li>
       </ul>
       <p v-if="problem !== ''" class="mb-2 text-xs text-error" data-problem>{{ problem }}</p>
