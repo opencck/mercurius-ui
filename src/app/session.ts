@@ -109,6 +109,11 @@ export interface Session {
   layout(project: number | null): Promise<Layout | null>;
   /** Keeps the layout of a project on the server; the new version, or null when it was refused. */
   putLayout(project: number | null, layout: Record<string, unknown>): Promise<number | null>;
+  /**
+   * The text of a dictation (a sound recorded holding the space bar) for an input; null — refused or not recognised,
+   * the reason in `error`.
+   */
+  dictate(sound: Blob, type: string): Promise<string | null>;
   /** The open nodes of the list of chats as the server keeps them; null — the server keeps none (no `sidebar`) or refused. */
   sidebarNodes(): Promise<SidebarNodes | null>;
   /** Keeps the open nodes of the list on the server; the new version, or null. */
@@ -553,6 +558,22 @@ export function createSession(options: SessionOptions): Session {
       apply(s => layoutLoaded(s, AGENT, project, got.layout, got.version, got.dropped));
       return got;
     }),
+    async dictate(sound, type) {
+      const put = options.putFile;
+      const me = agent.value.member;
+      if (put === undefined || me === null || !has('dictation')) {
+        error.value = t('unavailable');
+        return null;
+      }
+      const file: Attachment = { name: 'dictation.' + (type.includes('ogg') ? 'ogg' : type.includes('mp4') ? 'm4a' : 'webm'), size: sound.size, type, blob: sound };
+      return ask(async () => {
+        const ticket = await client.upload(personalChat(me.id), file.name, file.size, type, undefined, true);
+        if (!(await put(ticket.url, file))) {
+          throw new Error(t('unavailable'));
+        }
+        return client.speechText(ticket.file);
+      });
+    },
     sidebarNodes: () => (has('sidebar') ? ask(async () => {
       const got = await client.sidebarNodes();
       apply(s => sidebarLoaded(s, AGENT, got.version));

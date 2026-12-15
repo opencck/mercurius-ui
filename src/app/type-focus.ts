@@ -5,8 +5,11 @@
 // ref: references/hermes-agent/apps/desktop/src/lib/keybinds/composer-focus-keys.ts@e96221fa:L150-L189 (typeToFocusChar, composerFocusKeysAllowed) — печатная клавиша без модификаторов и вне IME, уступает полям, слоям поверх и кнопкам
 // ref: references/hermes-agent/apps/desktop/src/app/chat/composer/paste-to-focus.ts@e96221fa:L26-L60 (routeClipboardToComposer) — вставка без фокуса уходит в ввод; отступление: только текст, файлы — дело самого ввода
 
-/** An input that can take typed text when the focus is not in a field. */
-export type TypeTarget = { insert(text: string): void; focus(): void };
+/**
+ * An input that can take typed text when the focus is not in a field. `bind` gives a way to add text to the draft of the
+ * chat the input shows now, even after it moved to another chat (a dictation recognised a few seconds later).
+ */
+export type TypeTarget = { insert(text: string): void; focus(): void; bind?: () => (text: string) => void };
 
 const ACTIVATES = 'button, a[href], summary, select, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"]';
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-context-menu]';
@@ -22,6 +25,9 @@ export function activateInput(target: TypeTarget): () => void {
     }
   };
 }
+
+/** The input typing goes to now; null — none. */
+export const activeInput = (): TypeTarget | null => active;
 
 /** The character a key types, or null: a chord, a key with a name, a key of an input method. */
 export function typedChar(e: KeyboardEvent): string | null {

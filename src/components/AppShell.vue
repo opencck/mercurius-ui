@@ -8,7 +8,9 @@ import { t } from '../i18n.js';
 import { useSettings } from '../settings/index.js';
 import type { SettingsStore, ShellMode } from '../settings/index.js';
 import type { ConnectionState } from '../types.js';
+import type { Session } from '../app/session.js';
 import ContextMenu from './ContextMenu.vue';
+import DictationControl from './DictationControl.vue';
 import SettingsMenu from './SettingsMenu.vue';
 import ViewSwitch from './ViewSwitch.vue';
 
@@ -27,7 +29,9 @@ const props = withDefaults(defineProps<{
   store?: SettingsStore | undefined;
   /** leaves the app for a link after the person agrees: the menu of the right button opens links through it */
   openLink?: ((url: string) => void) | undefined;
-}>(), { server: '', state: 'idle', signedIn: true, mode: undefined, store: undefined, openLink: undefined });
+  /** the session of the agent on screen: the switch of the voice input follows what it offers */
+  session?: Session | null | undefined;
+}>(), { server: '', state: 'idle', signedIn: true, mode: undefined, store: undefined, openLink: undefined, session: undefined });
 const emit = defineEmits<{ signOut: []; 'update:mode': [mode: ShellMode] }>();
 
 const settings = props.store ?? useSettings();
@@ -81,6 +85,7 @@ const color = computed(() => (props.state === 'online' ? 'success' : props.state
         <UBadge :color="color" variant="subtle" size="sm" class="shrink-0" data-shell-state>{{ t('state.' + state) }}</UBadge>
       </template>
       <div class="flex-1" />
+      <DictationControl v-if="signedIn && session" :session="session" :settings="settings" />
       <ViewSwitch v-if="signedIn" :model-value="current" @update:model-value="setMode" />
       <SettingsMenu v-bind="store === undefined ? {} : { store }">
         <!-- settings of the carrier (the tray, autostart on the desktop) under the shared ones -->

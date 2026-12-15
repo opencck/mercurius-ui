@@ -10,13 +10,13 @@ afterEach(() => {
 
 describe('settings', () => {
   it('defaults to English, the dark theme and the chat view — not the language of the browser', () => {
-    expect(loadSettings(memoryStorage())).toEqual({ lang: 'en', theme: 'dark', view: 'chat' });
+    expect(loadSettings(memoryStorage())).toEqual({ lang: 'en', theme: 'dark', view: 'chat', voiceInput: 'off' });
   });
 
   it('ignores stored values it does not know', () => {
     const storage = memoryStorage({ [SETTINGS_KEYS.lang]: 'de', [SETTINGS_KEYS.theme]: '<x>', [SETTINGS_KEYS.view]: 'console' });
 
-    expect(loadSettings(storage)).toEqual({ lang: 'en', theme: 'dark', view: 'console' });
+    expect(loadSettings(storage)).toEqual({ lang: 'en', theme: 'dark', view: 'console', voiceInput: 'off' });
   });
 
   it('remembers a choice and applies the stored ones at start, before sign-in', () => {
@@ -31,7 +31,7 @@ describe('settings', () => {
     applyTheme('dark');
     const second = createSettings(storage);
 
-    expect(second.state).toEqual({ lang: 'ru', theme: 'light', view: 'console' });
+    expect(second.state).toEqual({ lang: 'ru', theme: 'light', view: 'console', voiceInput: 'off' });
     expect(currentLang()).toBe('ru');
     expect(t('signOut')).toBe('Выйти');
     expect(document.documentElement.classList.contains('dark')).toBe(false);

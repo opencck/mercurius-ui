@@ -65,6 +65,7 @@ function makeCalls() {
     drop: vi.fn(),
     press: vi.fn(() => Promise.resolve()),
     layout: vi.fn((_project: number | null) => Promise.resolve<{ layout: Record<string, unknown>; version: number; dropped: string[] } | null>({ layout: {}, version: 0, dropped: [] })),
+    dictate: vi.fn((_sound: Blob, _type: string) => Promise.resolve<string | null>('dictated words')),
     sidebarNodes: vi.fn(() => Promise.resolve<{ nodes: Record<string, boolean>; version: number } | null>(null)),
     putSidebarNodes: vi.fn((_nodes: Record<string, boolean>) => Promise.resolve<number | null>(null)),
     putLayout: vi.fn((_project: number | null, _layout: Record<string, unknown>) => Promise.resolve<number | null>(1)),

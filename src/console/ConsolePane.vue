@@ -161,6 +161,16 @@ function activate(): void {
     insert: (s) => {
       text.value += s;
     },
+    bind: () => {
+      const chat = props.chat;
+      return (s) => {
+        if (props.chat === chat) {
+          text.value += s;
+        } else {
+          props.drafts.set(chat, props.drafts.get(chat) + s);
+        }
+      };
+    },
     focus: () => {
       const el = input.value;
       el?.focus({ preventScroll: true });

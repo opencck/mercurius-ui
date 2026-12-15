@@ -18,6 +18,8 @@ export interface Settings {
   theme: Theme;
   /** the view the app opens in */
   view: ViewKind;
+  /** holding the space bar dictates into the input (spec: brief/client-app.md#голос-в-клиентском-приложении) */
+  voiceInput: 'on' | 'off';
 }
 
 /** Where settings live; a device store of the carrier fits as is. */
@@ -28,14 +30,15 @@ export interface SettingsStorage {
 
 export const THEMES: readonly Theme[] = ['dark', 'light'];
 export const VIEW_KINDS: readonly ViewKind[] = ['chat', 'console'];
-export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', view: 'chat' });
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', view: 'chat', voiceInput: 'off' });
 export const SETTINGS_KEYS: Readonly<Record<keyof Settings, string>> = Object.freeze({
   lang: 'mercurius.lang',
   theme: 'mercurius.theme',
   view: 'mercurius.view',
+  voiceInput: 'mercurius.voiceInput',
 });
 
-const ALLOWED: { [K in keyof Settings]: readonly Settings[K][] } = { lang: LANGS, theme: THEMES, view: VIEW_KINDS };
+const ALLOWED: { [K in keyof Settings]: readonly Settings[K][] } = { lang: LANGS, theme: THEMES, view: VIEW_KINDS, voiceInput: ['on', 'off'] };
 
 /** Settings in memory only; `initial` — values by storage key. */
 export function memoryStorage(initial: Record<string, string> = {}): SettingsStorage {
@@ -82,6 +85,7 @@ export function loadSettings(storage: SettingsStorage): Settings {
     lang: pick('lang', storage.get(SETTINGS_KEYS.lang)),
     theme: pick('theme', storage.get(SETTINGS_KEYS.theme)),
     view: pick('view', storage.get(SETTINGS_KEYS.view)),
+    voiceInput: pick('voiceInput', storage.get(SETTINGS_KEYS.voiceInput)),
   };
 }
 

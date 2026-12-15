@@ -98,6 +98,17 @@ const release = activateInput({
   insert: (s) => {
     text.value += s;
   },
+  // a dictation started here goes to this chat's draft, whatever chat is on screen when its text comes
+  bind: () => {
+    const chat = props.chat;
+    return (s) => {
+      if (props.chat === chat) {
+        text.value += s;
+      } else {
+        props.drafts.set(chat, props.drafts.get(chat) + s);
+      }
+    };
+  },
   focus: () => {
     const el = document.querySelector<HTMLTextAreaElement>('[data-composer] textarea[data-input]');
     el?.focus({ preventScroll: true });
