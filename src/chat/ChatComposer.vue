@@ -5,7 +5,7 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import type { Drafts } from '../app/drafts.js';
 import { useAttachments } from '../app/attachments.js';
-import { activateInput } from '../app/type-focus.js';
+import { activateInput, liveText } from '../app/type-focus.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { ChatItem, ChatMessage } from '../protocol/index.js';
@@ -99,15 +99,18 @@ const release = activateInput({
     text.value += s;
   },
   // a dictation started here goes to this chat's draft, whatever chat is on screen when its text comes
-  bind: () => {
+  live: () => {
     const chat = props.chat;
-    return (s) => {
-      if (props.chat === chat) {
-        text.value += s;
-      } else {
-        props.drafts.set(chat, props.drafts.get(chat) + s);
-      }
-    };
+    return liveText(
+      () => (props.chat === chat ? text.value : props.drafts.get(chat)),
+      (v) => {
+        if (props.chat === chat) {
+          text.value = v;
+        } else {
+          props.drafts.set(chat, v);
+        }
+      },
+    );
   },
   focus: () => {
     const el = document.querySelector<HTMLTextAreaElement>('[data-composer] textarea[data-input]');

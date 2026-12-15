@@ -121,6 +121,8 @@ export interface Session {
    * the reason in `error`.
    */
   dictate(sound: Blob, type: string): Promise<string | null>;
+  /** Asks the agent again what it offers (`app.hello` features): a service of the agent may have come up or fallen. */
+  refreshFeatures(): Promise<void>;
   /** A stream of a dictation while the agent has a model that takes one (`dictation.stream`); null — none opened. */
   openSpeechStream(): Promise<SpeechStreamLink | null>;
   /** The open nodes of the list of chats as the server keeps them; null — the server keeps none (no `sidebar`) or refused. */
@@ -583,11 +585,17 @@ export function createSession(options: SessionOptions): Session {
         return client.speechText(ticket.file);
       });
     },
+    async refreshFeatures() {
+      const hello = await client.refreshHello().catch(() => null);
+      if (hello !== null) {
+        apply(s => helloReceived(s, AGENT, hello));
+      }
+    },
     async openSpeechStream() {
       if (!has('dictation.stream')) {
         return null;
       }
-      // a stream that fails falls back to the dictation by pieces: quietly, the person sees no error of it
+      // a stream that fails falls back to the whole recording: quietly, the person sees no error of it
       const id = await client.speechStreamOpen().catch(() => null);
       if (id === null) {
         return null;

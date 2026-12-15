@@ -6,10 +6,27 @@
 // ref: references/hermes-agent/apps/desktop/src/app/chat/composer/paste-to-focus.ts@e96221fa:L26-L60 (routeClipboardToComposer) — вставка без фокуса уходит в ввод; отступление: только текст, файлы — дело самого ввода
 
 /**
- * An input that can take typed text when the focus is not in a field. `bind` gives a way to add text to the draft of the
- * chat the input shows now, even after it moved to another chat (a dictation recognised a few seconds later).
+ * An input that can take typed text when the focus is not in a field. `live` gives a way to put the words of one
+ * dictation after what is in the draft of the chat the input shows now, even after it moved to another chat: each call
+ * replaces the words of the call before, so a text that grows while the person speaks is written as it grows.
  */
-export type TypeTarget = { insert(text: string): void; focus(): void; bind?: () => (text: string) => void };
+export type TypeTarget = { insert(text: string): void; focus(): void; live?: () => (said: string) => void };
+
+/**
+ * A writer of the words of one dictation into a draft: they stand after what is there, with one space between, and a
+ * later call replaces them. What the person typed meanwhile is kept: words that are no longer at the end are left
+ * where they are, and the new ones go after everything.
+ * spec: brief/client-app.md#потоковая-диктовка (main repository) — текст растёт в поле ввода
+ */
+export function liveText(read: () => string, write: (value: string) => void): (said: string) => void {
+  let mine = '';
+  return (said) => {
+    const now = read();
+    const base = mine !== '' && now.endsWith(mine) ? now.slice(0, now.length - mine.length) : now;
+    mine = said === '' ? '' : (base === '' || /\s$/.test(base) ? '' : ' ') + said;
+    write(base + mine);
+  };
+}
 
 const ACTIVATES = 'button, a[href], summary, select, [role="button"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="switch"]';
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="menu"], [data-context-menu]';

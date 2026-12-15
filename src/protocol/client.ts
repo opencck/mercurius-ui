@@ -462,6 +462,23 @@ export class AppClient {
     }
   }
 
+  /**
+   * Asks the hello again on the link that is up: what the server offers may have changed since (a service of the agent
+   * came up or fell); null — offline, or the link changed meanwhile.
+   */
+  async refreshHello(): Promise<Hello | null> {
+    if (this.current !== 'online' || this.helloInfo === null) {
+      return null;
+    }
+    const link = this.link;
+    const hello = await this.typed('app.hello', undefined, decodeHello);
+    if (link !== this.link) {
+      return null;
+    }
+    this.helloInfo = hello;
+    return hello;
+  }
+
   private async greet(link: number): Promise<void> {
     let hello: Hello;
     try {

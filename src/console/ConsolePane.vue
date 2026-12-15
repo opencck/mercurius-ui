@@ -3,7 +3,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAttachments } from '../app/attachments.js';
 import { useMenu } from '../app/context-menu.js';
-import { activateInput } from '../app/type-focus.js';
+import { activateInput, liveText } from '../app/type-focus.js';
 import type { Drafts } from '../app/drafts.js';
 import { useFileDrop } from '../app/drop.js';
 import { ownMessage, useChatInfo, useCommands, useFeed } from '../app/feed.js';
@@ -161,15 +161,18 @@ function activate(): void {
     insert: (s) => {
       text.value += s;
     },
-    bind: () => {
+    live: () => {
       const chat = props.chat;
-      return (s) => {
-        if (props.chat === chat) {
-          text.value += s;
-        } else {
-          props.drafts.set(chat, props.drafts.get(chat) + s);
-        }
-      };
+      return liveText(
+        () => (props.chat === chat ? text.value : props.drafts.get(chat)),
+        (v) => {
+          if (props.chat === chat) {
+            text.value = v;
+          } else {
+            props.drafts.set(chat, v);
+          }
+        },
+      );
     },
     focus: () => {
       const el = input.value;

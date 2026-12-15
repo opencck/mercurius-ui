@@ -68,6 +68,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     putLayout: () => Promise.resolve(1),
     dictate: () => Promise.resolve('dictated words'),
     openSpeechStream: () => Promise.resolve(null),
+    refreshFeatures: () => Promise.resolve(),
     sidebarNodes: () => Promise.resolve(null),
     putSidebarNodes: () => Promise.resolve(null),
     commands: () => Promise.resolve([{ name: '/new', args: '', about: 'Start a new conversation' }, { name: '/model', args: '[name]', about: 'The model of this chat' }]),

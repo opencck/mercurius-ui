@@ -5,7 +5,8 @@ import { addWords, t } from '../i18n.js';
 addWords({
   en: {
     'dictation.switch': 'Voice input',
-    'dictation.onHint': 'Voice input is on: hold the space bar in the input to dictate',
+    'dictation.onHint': 'Voice input is on: hold the space bar in the input to dictate; the text comes when you let it go',
+    'dictation.onHintStream': 'Voice input is on: hold the space bar in the input to dictate; the text appears as you speak',
     'dictation.offHint': 'Turn on voice input: holding the space bar will dictate into the input',
     'dictation.noSpeech': 'The agent does not recognise speech',
     'dictation.recording': 'Recording {time} — let go of the space bar',
@@ -126,7 +127,8 @@ addWords({
   },
   ru: {
     'dictation.switch': 'Голосовой ввод',
-    'dictation.onHint': 'Голосовой ввод включён: удерживайте пробел в поле ввода, чтобы диктовать',
+    'dictation.onHint': 'Голосовой ввод включён: удерживайте пробел в поле ввода, чтобы диктовать; текст появится, когда отпустите',
+    'dictation.onHintStream': 'Голосовой ввод включён: удерживайте пробел в поле ввода, чтобы диктовать; текст появляется по ходу речи',
     'dictation.offHint': 'Включить голосовой ввод: удержание пробела будет диктовать в поле ввода',
     'dictation.noSpeech': 'Агент не распознаёт речь',
     'dictation.recording': 'Запись {time} — отпустите пробел',
@@ -247,7 +249,8 @@ addWords({
   },
   zh: {
     'dictation.switch': '语音输入',
-    'dictation.onHint': '语音输入已开启：在输入框中按住空格键即可听写',
+    'dictation.onHint': '语音输入已开启：在输入框中按住空格键即可听写；松开后出现文字',
+    'dictation.onHintStream': '语音输入已开启：在输入框中按住空格键即可听写；文字随说话出现',
     'dictation.offHint': '开启语音输入：按住空格键将听写到输入框',
     'dictation.noSpeech': '代理无法识别语音',
     'dictation.recording': '录音 {time} — 松开空格键',

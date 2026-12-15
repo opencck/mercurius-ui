@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import { useDictation, type Dictation } from '../../src/app/dictation.js';
 import type { Recorder, Recording } from '../../src/app/recorder.js';
-import { activateInput } from '../../src/app/type-focus.js';
+import { activateInput, liveText } from '../../src/app/type-focus.js';
 import { fakeSession } from '../chat/fake-session.js';
 
 /** the hosts mounted by a test: each listens on the window until unmounted */
@@ -42,14 +42,15 @@ function fakeRecorder(): Recorder & { started: number } {
 function setup(features: string[], on = true) {
   const session = fakeSession({ features });
   const dictate = vi.fn((_sound: Blob, _type: string) => Promise.resolve<string | null>('dictated words'));
-  Object.assign(session, { dictate });
+  const refresh = vi.fn(() => Promise.resolve());
+  Object.assign(session, { dictate, refreshFeatures: refresh });
   const recorder = fakeRecorder();
   const text = ref('hello');
   let d!: Dictation;
   const Host = defineComponent({
     setup() {
       d = useDictation(session, () => on, recorder, () => true);
-      activateInput({ insert: (s) => { text.value += s; }, focus: () => undefined, bind: () => (s) => { text.value += s; } });
+      activateInput({ insert: (s) => { text.value += s; }, focus: () => undefined, live: () => liveText(() => text.value, (v) => { text.value = v; }) });
       return () => h('textarea', { 'data-input': '', value: text.value, onInput: (e: Event) => { text.value = (e.target as HTMLTextAreaElement).value; } });
     },
   });
@@ -57,7 +58,7 @@ function setup(features: string[], on = true) {
   mounted.push(view);
   const area = view.element as HTMLTextAreaElement;
   area.focus();
-  return { session, dictate, recorder, text, area, view, d: () => d };
+  return { session, dictate, refresh, recorder, text, area, view, d: () => d };
 }
 
 const press = (type: 'keydown' | 'keyup', at: number, repeat = false): KeyboardEvent => {
@@ -127,84 +128,41 @@ describe('dictation by holding the space bar', () => {
     s.view.unmount();
   });
 
-  /** A recorder that gives 16 kHz samples; `say` feeds `ms` of speech or of silence. */
-  function inPieces() {
-    vi.useFakeTimers();
-    vi.spyOn(performance, 'now').mockReturnValue(0);
+  it('sends one recording, whole, when the agent takes no stream — whatever the device gives', async () => {
     const s = setup(['dictation']);
     s.text.value = '';
-    let feed: ((samples: Float32Array, rate: number) => void) | null = null;
-    Object.assign(s.recorder, {
-      samples: (fn: (samples: Float32Array, rate: number) => void) => {
-        feed = fn;
-        return () => {
-          feed = null;
-        };
-      },
-    });
-    const sent: Blob[] = [];
-    s.dictate.mockImplementation((sound: Blob) => {
-      sent.push(sound);
-      return Promise.resolve(['first part', 'second part', 'tail'][sent.length - 1] ?? '');
-    });
-    const say = (ms: number, loud: boolean): void => {
-      const n = ms * 16;
-      const out = new Float32Array(n);
-      for (let i = 0; i < n; i++) {
-        out[i] = loud ? (i % 2 === 0 ? 0.3 : -0.3) : 0.0005;
-      }
-      feed?.(out, 16000);
-    };
-    return { ...s, say, sent };
-  }
-
-  it('recognises the pieces cut in the pauses while the space bar is held, in the order spoken', async () => {
-    const s = inPieces();
+    const samples = vi.fn(() => () => undefined);
+    Object.assign(s.recorder, { samples });
+    expect(s.d().mode.value).toBe('whole');
     press('keydown', 0);
     press('keydown', 600, true);
     await flushPromises();
-    expect(s.d().phase.value).toBe('recording');
-    s.say(200, false);
-    s.say(3500, true);
-    s.say(800, false);
-    s.say(100, true);
+    press('keyup', 9000);
     await flushPromises();
-    expect(s.sent).toHaveLength(1);
-    expect(s.sent[0]!.type).toBe('audio/wav');
-    // the cut is in the middle of the pause: the piece is longer than the speech, shorter than speech and pause
-    const first = (s.sent[0]!.size - 44) / 32;
-    expect(first).toBeGreaterThan(3700);
-    expect(first).toBeLessThan(4500);
-    expect(s.text.value).toBe('first part');
-    expect(s.d().phase.value).toBe('recording');
-    s.say(3500, true);
-    s.say(800, false);
-    s.say(600, true);
-    press('keyup', 99999);
-    await vi.advanceTimersByTimeAsync(10);
-    await flushPromises();
-    expect(s.sent).toHaveLength(3);
-    // no sound is lost between the pieces
-    const all = s.sent.reduce((n, b) => n + (b.size - 44) / 32, 0);
-    expect(all).toBe(200 + 3500 + 800 + 100 + 3500 + 800 + 600);
-    expect(s.text.value).toBe('first part second part tail');
-    expect(s.d().phase.value).toBe('idle');
-    vi.useRealTimers();
+    // the samples of the microphone are not taken: nothing is cut, the recording goes as it is
+    expect(samples).not.toHaveBeenCalled();
+    expect(s.dictate).toHaveBeenCalledTimes(1);
+    expect(s.dictate.mock.calls[0]![1]).toBe('audio/webm');
+    expect(s.text.value).toBe('dictated words');
   });
 
-  it('does not recognise a tail of silence after the last piece', async () => {
-    const s = inPieces();
+  it('takes its words back out of the input when the dictation is dropped', async () => {
+    const s = setup(['dictation']);
     press('keydown', 0);
     press('keydown', 600, true);
     await flushPromises();
-    s.say(200, false);
-    s.say(3500, true);
-    s.say(2000, false);
-    press('keyup', 99999);
-    await vi.advanceTimersByTimeAsync(10);
+    window.dispatchEvent(new Event('blur'));
     await flushPromises();
-    expect(s.dictate).toHaveBeenCalledTimes(1);
-    expect(s.text.value).toBe('first part');
+    expect(s.dictate).not.toHaveBeenCalled();
+    expect(s.text.value).toBe('hello');
+    expect(s.d().phase.value).toBe('idle');
+  });
+
+  it('asks the agent again what it takes while the voice input is on', async () => {
+    vi.useFakeTimers();
+    const s = setup(['dictation']);
+    await vi.advanceTimersByTimeAsync(61000);
+    expect(s.refresh).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
 
@@ -249,8 +207,10 @@ describe('dictation by holding the space bar', () => {
       return { ...s, link, sent, feed: (n: number) => feed?.(new Float32Array(n).fill(0.25), 48000), fed: () => feed !== null };
     }
 
-    it('sends the sound as it is spoken, shows the text heard so far and puts the whole text in', async () => {
+    it('sends the sound as it is spoken and writes the text into the input while it grows', async () => {
       const s = streamed(['раз', 'раз два'], 'Раз, два, три.');
+      s.text.value = 'уже было';
+      expect(s.d().mode.value).toBe('stream');
       press('keydown', 0);
       press('keydown', 600, true);
       await flushPromises();
@@ -260,7 +220,8 @@ describe('dictation by holding the space bar', () => {
       expect(s.sent).toHaveLength(1);
       // 4800 samples at 48 kHz are 1600 at 16 kHz, 3200 bytes
       expect(atob(s.sent[0]!).length).toBe(3200);
-      expect(s.d().partial.value).toBe('раз');
+      // the words heard so far stand in the input, after what was there
+      expect(s.text.value).toBe('уже было раз');
       s.feed(4800);
       press('keyup', 3000);
       await vi.advanceTimersByTimeAsync(500);
@@ -268,8 +229,8 @@ describe('dictation by holding the space bar', () => {
       expect(s.sent).toHaveLength(2);
       expect(s.link.close).toHaveBeenCalled();
       expect(s.dictate).not.toHaveBeenCalled();
-      expect(s.text.value).toBe('Раз, два, три.');
-      expect(s.d().partial.value).toBe('');
+      // the whole text takes the place of the words heard so far
+      expect(s.text.value).toBe('уже было Раз, два, три.');
       expect(s.d().phase.value).toBe('idle');
       vi.useRealTimers();
     });
@@ -288,27 +249,76 @@ describe('dictation by holding the space bar', () => {
       vi.useRealTimers();
     });
 
-    it('goes on in pieces when the stream breaks while speaking', async () => {
-      const s = streamed([null], 'never');
+    it('goes on as a recording when the stream breaks while speaking', async () => {
+      const s = streamed(['раз', null], 'never');
       press('keydown', 0);
       press('keydown', 600, true);
       await flushPromises();
       s.feed(4800);
       await vi.advanceTimersByTimeAsync(260);
-      expect(s.link.cancel).toHaveBeenCalled();
-      // the sound goes on into pieces, from the start of the dictation
-      expect(s.fed()).toBe(true);
+      expect(s.text.value).toBe('раз');
       s.feed(4800);
+      await vi.advanceTimersByTimeAsync(260);
+      expect(s.link.cancel).toHaveBeenCalled();
+      // the samples are no longer taken, the words heard stay, and the agent is asked what it takes now
+      expect(s.fed()).toBe(false);
+      expect(s.text.value).toBe('раз');
+      expect(s.refresh).toHaveBeenCalled();
       press('keyup', 3000);
       await vi.advanceTimersByTimeAsync(500);
       await flushPromises();
       expect(s.link.close).not.toHaveBeenCalled();
       expect(s.dictate).toHaveBeenCalledTimes(1);
-      expect(s.dictate.mock.calls[0]![1]).toBe('audio/wav');
-      expect((s.dictate.mock.calls[0]![0].size - 44) / 2).toBe(3200);
+      expect(s.dictate.mock.calls[0]![1]).toBe('audio/webm');
+      // the recording holds the whole speech: its text replaces the words of the stream
+      expect(s.text.value).toBe('dictated words');
+      vi.useRealTimers();
+    });
+
+    it('records whole when the stream does not open', async () => {
+      const s = streamed([], 'never');
+      Object.assign(s.session, { openSpeechStream: vi.fn(() => Promise.resolve(null)) });
+      press('keydown', 0);
+      press('keydown', 600, true);
+      await flushPromises();
+      expect(s.fed()).toBe(false);
+      press('keyup', 3000);
+      await vi.advanceTimersByTimeAsync(500);
+      await flushPromises();
+      expect(s.dictate).toHaveBeenCalledTimes(1);
       expect(s.text.value).toBe('dictated words');
       vi.useRealTimers();
     });
   });
 });
 
+describe('the words of a dictation in a draft', () => {
+  it('stand after what is there and are replaced as they grow', () => {
+    let draft = 'привет';
+    const say = liveText(() => draft, (v) => { draft = v; });
+    say('раз');
+    expect(draft).toBe('привет раз');
+    say('раз два');
+    expect(draft).toBe('привет раз два');
+    say('');
+    expect(draft).toBe('привет');
+  });
+
+  it('need no space after an empty draft or a space', () => {
+    let draft = '';
+    liveText(() => draft, (v) => { draft = v; })('раз');
+    expect(draft).toBe('раз');
+    draft = 'так: ';
+    liveText(() => draft, (v) => { draft = v; })('раз');
+    expect(draft).toBe('так: раз');
+  });
+
+  it('keep what the person typed meanwhile', () => {
+    let draft = 'a';
+    const say = liveText(() => draft, (v) => { draft = v; });
+    say('раз');
+    draft += '!';
+    say('раз два');
+    expect(draft).toBe('a раз! раз два');
+  });
+});
