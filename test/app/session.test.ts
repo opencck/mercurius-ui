@@ -254,6 +254,8 @@ describe('the session of a carrier', () => {
     expect(await session.pinChat('ws:c1', true)).toBe(false);
     expect(await session.members('ws:c1')).toBeNull();
     expect(await session.chatInfo('ws:c1')).toBeNull();
+    expect(await session.chatModels('ws:c1')).toBeNull();
+    expect(await session.setChatModel('ws:c1', 'a:m')).toBe(false);
     expect(agent.calls.map(c => c.method)).not.toEqual(expect.arrayContaining(['chats.read']));
     session.stop();
   });

@@ -72,7 +72,12 @@ export type ChatInfo = {
   usage: string | null;
   /** the tokens of the last request of the conversation and the threshold of its compression; null — not shown */
   context: { used: number; limit: number } | null;
+  /** the model chosen for the chat (`model: null` — by the roles, "auto"); null — not this member's to choose */
+  choice: { model: string | null } | null;
 };
+
+/** What the model of a chat can be (`chat.models`): the models of the lists with their roles, and the choice now. */
+export type ChatModels = { items: { model: string; roles: string[] }[]; choice: string | null };
 
 const TICKET_PATH = /^\/api\/app\/files\/[A-Za-z0-9_-]{16,128}$/;
 
@@ -421,5 +426,37 @@ export function decodeChatInfo(v: unknown): ChatInfo | null {
   if ((v.project !== null && v.project !== undefined && project === null) || model === undefined || effort === undefined || usage === undefined) {
     return null;
   }
-  return { project, model, effort, usage, context };
+  // an older server tells no choice; one that is not a name is not shown
+  const chosen = isObj(v.choice) ? optStr(v.choice.model, 200) : undefined;
+  return { project, model, effort, usage, context, choice: chosen === undefined ? null : { model: chosen === '' ? null : chosen } };
+}
+
+/** spec: brief/models.md#модель-чата (main repository) */
+export function decodeChatModels(v: unknown): ChatModels | null {
+  if (!isObj(v) || !Array.isArray(v.items)) {
+    return null;
+  }
+  const choice = optStr(v.choice, 200);
+  if (choice === undefined) {
+    return null;
+  }
+  const out: ChatModels['items'] = [];
+  for (const item of v.items.slice(0, 200)) {
+    const model = isObj(item) ? str(item.model, 200) : null;
+    if (!isObj(item) || model === null || model === '') {
+      continue;
+    }
+    const roles = Array.isArray(item.roles) ? item.roles.filter((r): r is string => typeof r === 'string' && r !== '' && r.length <= 40).slice(0, 8) : [];
+    out.push({ model, roles });
+  }
+  return { items: out, choice: choice === '' ? null : choice };
+}
+
+/** The answer of `chat.model`: the choice now. */
+export function decodeChatModel(v: unknown): { model: string | null } | null {
+  if (!isObj(v) || !('model' in v)) {
+    return null;
+  }
+  const model = optStr(v.model, 200);
+  return model === undefined ? null : { model: model === '' ? null : model };
 }

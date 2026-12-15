@@ -171,7 +171,7 @@ export function useCommands(session: Session, text: Ref<string>, max = 8) {
   return { suggestions, chosen, choose, key, enter };
 }
 
-/** What the header of a chat shows (`chat.info`), read again when a turn ends and when the link is back. */
+/** What the header of a chat shows (`chat.info`), read again when a turn ends, when the link is back and on `reload`. */
 export function useChatInfo(session: Session, chat: () => string, status: () => string) {
   const info = ref<ChatInfo | null>(null);
   async function load(): Promise<void> {
@@ -191,7 +191,8 @@ export function useChatInfo(session: Session, chat: () => string, status: () => 
       void load();
     }
   });
-  return info;
+  // `reload` — for who changed what the header shows (the model of the chat)
+  return { info, reload: (): void => void load() };
 }
 
 /** Whether a message is the member's own: a person's with their number (or, in a private chat, with none). */

@@ -11,8 +11,8 @@ import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
   decodeVersion, decodeDeletion, type Deletion, decodeSidebarNodes, type SidebarNodes, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
-  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatInfo, decodeChatMembers, decodeProjectFiles,
-  decodeProjectInfo, type ChatInfo, type ChatMember, type ProjectFiles, type ProjectInfo,
+  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatInfo, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
+  decodeProjectInfo, type ChatInfo, type ChatMember, type ChatModels, type ProjectFiles, type ProjectInfo,
 } from './api.js';
 import { Connection, systemClock, type Clock, type Dial, type State } from './connection.js';
 import { decodeEvent, decodeNotice, type ChatEvent, type Notice } from './events.js';
@@ -274,6 +274,16 @@ export class AppClient {
 
   async chatInfo(chat: string): Promise<ChatInfo> {
     return this.typed('chat.info', { chat }, decodeChatInfo);
+  }
+
+  /** What the model of a chat can be, and what it is now. */
+  async chatModels(chat: string): Promise<ChatModels> {
+    return this.typed('chat.models', { chat }, decodeChatModels);
+  }
+
+  /** Gives the chat a model; null — back to the roles. */
+  async setChatModel(chat: string, model: string | null): Promise<string | null> {
+    return (await this.typed('chat.model', { chat, model }, decodeChatModel)).model;
   }
 
   async project(project: number): Promise<ProjectInfo> {

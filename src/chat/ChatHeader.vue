@@ -10,6 +10,7 @@ import { t } from '../i18n.js';
 import type { ChatItem } from '../protocol/index.js';
 import { emptyConversation, liveStream, own } from '../state/index.js';
 import ChatActions from './ChatActions.vue';
+import ModelMenu from './ModelMenu.vue';
 import './words.js';
 
 // The head of a chat: its kind, title and project, the state of the turn; the model, the effort and today's spending
@@ -22,10 +23,14 @@ const agent = computed(() => props.session.agent.value);
 const conversation = computed(() => own(agent.value.conversations, props.chat) ?? emptyConversation(props.chat));
 const status = computed(() => (liveStream(conversation.value) !== null ? 'working' : conversation.value.status));
 const mark = computed(() => (props.item === null ? 'personal' : markOf(props.item)));
-const info = useChatInfo(props.session, () => props.chat, () => status.value);
+const { info, reload: reloadInfo } = useChatInfo(props.session, () => props.chat, () => status.value);
 const project = computed(() => props.item?.project ?? info.value?.project ?? null);
+// under "Auto" the model shown is the one of the role; a chosen one is shown as it is
+const model = computed(() => {
+  const i = info.value;
+  return i === null || i.model === null ? null : i.choice !== null && i.choice.model === null ? `${t('model')}: ${t('model.autoShort')} (${i.model})` : `${t('model')}: ${i.model}`;
+});
 const details = computed(() => [
-  info.value?.model === null || info.value?.model === undefined ? null : `${t('model')}: ${info.value.model}`,
   info.value?.effort === null || info.value?.effort === undefined ? null : `${t('effort')}: ${info.value.effort}`,
   info.value?.usage === null || info.value?.usage === undefined ? null : `${t('usage')}: ${info.value.usage}`,
 ].filter((x): x is string => x !== null));
@@ -48,6 +53,9 @@ const details = computed(() => [
         <button v-if="project !== null" type="button" class="inline-flex min-w-0 items-center gap-1 hover:text-default" data-chat-project @click="emit('project', project)">
           <UIcon name="i-lucide-folder" class="shrink-0" /><span class="truncate">{{ projectName(agent, project) }}</span>
         </button>
+        <span v-if="model !== null" class="inline-flex min-w-0 truncate" data-chat-detail>
+          <ModelMenu :session="session" :chat="chat" :info="info" @changed="reloadInfo">{{ model }}</ModelMenu>
+        </span>
         <span v-for="d in details" :key="d" class="min-w-0 truncate" data-chat-detail>{{ d }}</span>
       </p>
     </div>

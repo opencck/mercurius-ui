@@ -1,5 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import ui from '@nuxt/ui/vue-plugin';
+import ModelMenu from '../../src/chat/ModelMenu.vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import { nextTick } from 'vue';
 import { createDrafts } from '../../src/app/drafts.js';
@@ -57,6 +59,26 @@ describe('a console pane', () => {
     expect(view.text()).not.toContain('line 59');
     await view.get('[data-console-more]').trigger('click');
     expect(view.text()).toContain('line 59');
+  });
+
+  // spec: brief/models.md#модель-чата (main repository)
+  it('offers the model of the chat on its status line to who may choose it', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], features: ['info', 'model'] });
+    session.calls.chatInfo.mockResolvedValue({ project: null, model: 'a:main', effort: 'high', usage: null, context: null, choice: { model: null } });
+    const view = pane(session);
+    await flushPromises();
+    expect(view.get('[data-console-model] [data-model-menu]').text()).toBe('auto: a:main (high)');
+
+    session.calls.chatInfo.mockResolvedValue({ project: null, model: 'a:strong', effort: 'high', usage: null, context: null, choice: { model: 'a:strong' } });
+    const dropdown = view.getComponent(ModelMenu).getComponent(UDropdownMenu);
+    dropdown.vm.$emit('update:open', true);
+    await flushPromises();
+    const items = (dropdown.props() as { items: { label: string; onSelect?: () => void }[][] }).items.flat();
+    items.find(i => i.label === 'a:strong')!.onSelect!();
+    await flushPromises();
+    expect(session.calls.setChatModel).toHaveBeenCalledWith('ws:c1', 'a:strong');
+    expect(view.get('[data-console-model]').text()).toBe('a:strong (high)');
+    view.unmount();
   });
 
   it('shows the model, the fill of the context and the state on its status line', async () => {

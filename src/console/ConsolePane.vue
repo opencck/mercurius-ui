@@ -11,6 +11,7 @@ import { useUnsaved } from '../app/guards.js';
 import { historyWalker, type InputHistory } from '../app/history.js';
 import { mayCarrySecret } from '../protocol/manage.js';
 import { isAudio, type Images } from '../app/images.js';
+import ModelMenu from '../chat/ModelMenu.vue';
 import VoiceMessage from '../chat/VoiceMessage.vue';
 import { AGENT_NAME, type Session } from '../app/session.js';
 import { projectName } from '../app/sidebar.js';
@@ -56,7 +57,7 @@ const { agent, conversation, draft, sends, messages, list, rows, before, after, 
 const me = computed(() => agent.value.member?.id ?? null);
 const online = computed(() => agent.value.connection === 'online');
 const status = computed(() => (draft.value !== null ? 'working' : conversation.value.status));
-const info = useChatInfo(props.session, () => props.chat, () => status.value);
+const { info, reload: reloadInfo } = useChatInfo(props.session, () => props.chat, () => status.value);
 const item = computed(() => own(agent.value.chats, props.chat) ?? null);
 const project = computed(() => item.value?.project ?? info.value?.project ?? null);
 const fillOf = computed(() => {
@@ -316,7 +317,11 @@ function onKey(e: KeyboardEvent): void {
     </div>
     <div class="flex shrink-0 flex-wrap items-center gap-x-3 border-t border-default px-3 py-0.5 text-xs text-muted" data-console-status>
       <span v-if="project !== null" class="truncate">{{ projectName(agent, project) }}</span>
-      <span v-if="info?.model" class="truncate" data-console-model>{{ info.model }}<template v-if="info.effort"> ({{ info.effort }})</template></span>
+      <span v-if="info?.model" class="inline-flex min-w-0 truncate" data-console-model>
+        <ModelMenu :session="session" :chat="chat" :info="info" @changed="reloadInfo">
+          <template v-if="info.choice !== null && info.choice.model === null">{{ t('model.autoShort') }}: </template>{{ info.model }}<template v-if="info.effort"> ({{ info.effort }})</template>
+        </ModelMenu>
+      </span>
       <span v-if="fillOf !== null" :class="fillColor" :title="t('console.context')" data-console-context>{{ fillBar }} {{ fillOf }}%</span>
       <span v-if="info?.usage" data-console-usage>{{ info.usage }}</span>
       <span class="ms-auto" :class="status === 'working' ? 'text-primary' : ''" data-console-state>● {{ t('status.' + (status === 'working' || status === 'waiting' ? status : 'idle')) }}</span>

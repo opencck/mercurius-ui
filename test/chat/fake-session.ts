@@ -3,7 +3,7 @@ import { sampleManage, sampleSettings } from '../../stories/manage-sample.js';
 import { vi } from 'vitest';
 import { computed, ref, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import type { Session } from '../../src/app/session.js';
-import type { ChatItem, ChatMessage, Project } from '../../src/protocol/index.js';
+import type { ChatInfo, ChatItem, ChatMessage, ChatModels, Project } from '../../src/protocol/index.js';
 import {
   agentAdded, chatsLoaded, emptyState, eventReceived, helloReceived, newAgent, own, pageReceived, projectsLoaded, type AgentState, type ClientState,
 } from '../../src/state/index.js';
@@ -57,7 +57,9 @@ function makeCalls() {
     members: vi.fn(() => Promise.resolve([{ id: 5, name: 'Ann', creator: true }])),
     project: vi.fn((id: number) => Promise.resolve({ id, name: 'Site', goal: 'Ship it', status: 'active', access: 'own', owner: { id: 5, name: 'Ann' }, members: [{ id: 5, name: 'Ann', level: 'own' }, { id: 7, name: 'Bob', level: 'write' }] })),
     projectFiles: vi.fn(() => Promise.resolve({ path: '', items: [{ name: 'docs', dir: true, size: 0, modified: null }, { name: 'a.md', dir: false, size: 2048, modified: null }] })),
-    chatInfo: vi.fn(() => Promise.resolve({ project: null, model: 'model-x', effort: 'high', usage: '$0.10', context: { used: 60000, limit: 100000 } })),
+    chatInfo: vi.fn(() => Promise.resolve<ChatInfo | null>({ project: null, model: 'model-x', effort: 'high', usage: '$0.10', context: { used: 60000, limit: 100000 }, choice: null })),
+    chatModels: vi.fn((_chat: string) => Promise.resolve<ChatModels | null>({ items: [{ model: 'a:main', roles: ['main'] }, { model: 'a:strong', roles: ['main', 'strong'] }], choice: null })),
+    setChatModel: vi.fn((_chat: string, _model: string | null) => Promise.resolve(true)),
     commands: vi.fn(() => Promise.resolve([{ name: '/new', args: '', about: 'A new conversation' }, { name: '/model', args: '[name]', about: 'The model' }])),
     refreshChats: vi.fn(() => Promise.resolve()),
     refreshProjects: vi.fn(() => Promise.resolve()),

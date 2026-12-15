@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
 import { nextTick } from 'vue';
@@ -8,6 +9,7 @@ import { createImages } from '../../src/app/images.js';
 import ChatComposer from '../../src/chat/ChatComposer.vue';
 import ChatFeed from '../../src/chat/ChatFeed.vue';
 import ChatHeader from '../../src/chat/ChatHeader.vue';
+import ModelMenu from '../../src/chat/ModelMenu.vue';
 import ChatScreen from '../../src/chat/ChatScreen.vue';
 import ChatSidebar from '../../src/chat/ChatSidebar.vue';
 import ProjectPage from '../../src/chat/ProjectPage.vue';
@@ -385,6 +387,46 @@ describe('the head of a chat and the page of a project', () => {
     expect(view.findAll('[data-chat-detail]').map(d => d.text())).toEqual(['Model: model-x', 'Effort: high', 'Spent today: $0.10']);
     await view.get('[data-members]').trigger('click');
     expect(view.emitted('members')).toHaveLength(1);
+  });
+
+  // spec: brief/models.md#модель-чата (main repository)
+  it('lets the agent owner pick the model of the chat in its head', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], features: ['info', 'model'] });
+    const info = { project: null, model: 'a:main', effort: 'high', usage: null, context: null };
+    session.calls.chatInfo.mockResolvedValue({ ...info, choice: { model: null } });
+    const view = mount(ChatHeader, { props: { session, chat: 'ws:c1', item: session.agent.value.chats['ws:c1']!, title: 'Release' }, global });
+    await flushPromises();
+    expect(view.get('[data-model-menu]').text()).toBe('Model: auto (a:main)');
+    expect(session.calls.chatModels, 'the list is asked when the menu opens').not.toHaveBeenCalled();
+
+    const menu = view.getComponent(ModelMenu);
+    type Item = { label: string; checked?: boolean; description?: string; onSelect?: () => void };
+    const items = (): Item[] => (menu.getComponent(UDropdownMenu).props() as { items: Item[][] }).items.flat();
+    menu.getComponent(UDropdownMenu).vm.$emit('update:open', true);
+    await flushPromises();
+    expect(session.calls.chatModels).toHaveBeenCalledWith('ws:c1');
+    expect(items().map(i => [i.label, i.checked, i.description])).toEqual([['Auto', true, 'a:main'], ['a:main', false, 'main'], ['a:strong', false, 'main, strong']]);
+
+    session.calls.chatInfo.mockResolvedValue({ ...info, model: 'a:strong', choice: { model: 'a:strong' } });
+    items()[2]!.onSelect!();
+    await flushPromises();
+    expect(session.calls.setChatModel).toHaveBeenCalledWith('ws:c1', 'a:strong');
+    expect(view.get('[data-model-menu]').text(), 'the head is read again').toBe('Model: a:strong');
+
+    session.calls.chatInfo.mockResolvedValue({ ...info, choice: { model: null } });
+    items()[0]!.onSelect!();
+    await flushPromises();
+    expect(session.calls.setChatModel).toHaveBeenLastCalledWith('ws:c1', null);
+    expect(view.get('[data-model-menu]').text()).toBe('Model: auto (a:main)');
+    view.unmount();
+  });
+
+  it('shows the model as plain words to who may not choose it', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], features: ['info', 'model'] });
+    const view = mount(ChatHeader, { props: { session, chat: 'ws:c1', item: session.agent.value.chats['ws:c1']!, title: 'Release' }, global });
+    await flushPromises();
+    expect(view.find('[data-model-menu]').exists(), 'chat.info told no choice').toBe(false);
+    expect(view.findAll('[data-chat-detail]')[0]!.text()).toBe('Model: model-x');
   });
 
   it('shows the goal, the members, the chats and walks the folder', async () => {

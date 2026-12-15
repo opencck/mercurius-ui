@@ -5,7 +5,7 @@
 // spec: brief/client-app.md#досылка-и-квитанции — sends keep their clientId; a retry reuses it
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatMember, type Clock, type Command, type Dial, type Layout, type Liveness,
+  AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
@@ -104,6 +104,10 @@ export interface Session {
   project(project: number): Promise<ProjectInfo | null>;
   projectFiles(project: number, path: string): Promise<ProjectFiles | null>;
   chatInfo(chat: string): Promise<ChatInfo | null>;
+  /** What the model of a chat can be (`chat.models`); null — not served, not this member's to choose, or refused. */
+  chatModels(chat: string): Promise<ChatModels | null>;
+  /** Gives the chat a model, null — back to the roles; false — not done (the error is told). */
+  setChatModel(chat: string, model: string | null): Promise<boolean>;
   /** A management section; a refusal or a broken answer — its text, for the place of the section. */
   manage(what: ManageRead): Promise<ManageView | { error: string }>;
   /** The settings of the agent for a form (owner of the agent only); a refusal — its text. */
@@ -561,6 +565,11 @@ export function createSession(options: SessionOptions): Session {
     project: (project) => (has('project') ? ask(() => client.project(project)) : Promise.resolve(null)),
     projectFiles: (project, path) => (has('project') ? ask(() => client.projectFiles(project, path)) : Promise.resolve(null)),
     chatInfo: (chat) => (has('info') ? client.chatInfo(chat).catch(() => null) : Promise.resolve(null)),
+    chatModels: (chat) => (has('model') ? ask(() => client.chatModels(chat)) : Promise.resolve(null)),
+    setChatModel: (chat, model) => (has('model') ? ask(async () => {
+      await client.setChatModel(chat, model);
+      return true;
+    }).then(done => done === true) : Promise.resolve(false)),
     manage: (what) => client.manage(what, t).catch((e: unknown) => ({ error: messageOf(e) })),
     settings: () => client.settings().catch((e: unknown) => ({ error: messageOf(e) })),
     machineCode: (os, arch) => client.machineCode(os, arch).catch((e: unknown) => ({ error: messageOf(e) })),
