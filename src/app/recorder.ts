@@ -23,9 +23,19 @@ type MediaRecorderLike = {
 };
 type RecorderClass = { new (stream: MediaStream, options?: { mimeType?: string }): MediaRecorderLike; isTypeSupported(type: string): boolean };
 
+/** The part of Web Audio the loudness is read with. */
+type AnalyserLike = { fftSize: number; getFloatTimeDomainData(out: Float32Array): void };
+type AudioContextLike = {
+  createMediaStreamSource(stream: MediaStream): { connect(to: AnalyserLike): unknown };
+  createAnalyser(): AnalyserLike;
+  close(): Promise<void>;
+};
+
 export interface RecorderEnv {
   media: { getUserMedia(c: { audio: boolean }): Promise<MediaStream> } | undefined;
   Recorder: RecorderClass | undefined;
+  /** Web Audio, for the loudness; none — the recording is never cut at pauses */
+  Audio?: (new () => AudioContextLike) | undefined;
   now: () => number;
   clock: Clock;
 }
@@ -33,6 +43,7 @@ export interface RecorderEnv {
 const browserEnv = (): RecorderEnv => ({
   media: globalThis.navigator?.mediaDevices,
   Recorder: (globalThis as { MediaRecorder?: RecorderClass }).MediaRecorder,
+  Audio: (globalThis as unknown as { AudioContext?: new () => AudioContextLike }).AudioContext,
   now: () => Date.now(),
   clock: systemClock,
 });
@@ -52,6 +63,13 @@ export interface Recorder {
   stop(): Promise<Recording | null>;
   /** Stops and throws the sound away. */
   cancel(): void;
+  /**
+   * Gives the sound so far and goes on recording from the same microphone: a piece of a dictation. null — nothing was
+   * recorded, or the recorder does not cut.
+   */
+  split?(): Promise<Recording | null>;
+  /** The loudness now, RMS of samples in −1…1; null — not recording or not measured. */
+  level?(): number | null;
 }
 
 /**
@@ -68,6 +86,14 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
   let tick: (() => void) | null = null;
   let finished: ((r: Recording | null) => void) | null = null;
   let keep = true;
+  /** the piece being ended goes on in a new recorder of the same stream */
+  let splitting = false;
+  /** when the piece being recorded began */
+  let pieceBegan = 0;
+  let type: string | undefined;
+  let audio: AudioContextLike | null = null;
+  let analyser: AnalyserLike | null = null;
+  let samples: Float32Array<ArrayBuffer> | null = null;
 
   const release = (): void => {
     tick?.();
@@ -75,6 +101,43 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
     stream?.getTracks().forEach(t => t.stop());
     stream = null;
     rec = null;
+    void audio?.close().catch(() => undefined);
+    audio = null;
+    analyser = null;
+  };
+
+  /** A recorder of the stream for one piece: what it gives on stop is the sound since it began. */
+  const begin = (): void => {
+    const Recorder = env.Recorder!;
+    const r = new Recorder(stream!, type === undefined ? undefined : { mimeType: type });
+    chunks = [];
+    r.addEventListener('dataavailable', (e) => {
+      if (e.data.size > 0) {
+        chunks.push(e.data);
+      }
+    });
+    r.addEventListener('stop', () => {
+      const from = pieceBegan;
+      const duration = Math.max(1, Math.round((env.now() - from) / 1000));
+      const blobType = (r.mimeType || type || 'audio/webm').split(';')[0]!;
+      const blob = new Blob(chunks, { type: blobType });
+      chunks = [];
+      const goOn = splitting && stream !== null;
+      splitting = false;
+      if (goOn) {
+        pieceBegan = env.now();
+        begin();
+      } else {
+        release();
+        state.value = 'idle';
+      }
+      const ext = blobType === 'audio/ogg' ? 'ogg' : blobType === 'audio/mp4' ? 'm4a' : 'webm';
+      const done = finished;
+      finished = null;
+      done?.(keep && blob.size > 0 ? { blob, type: blobType, duration, name: `voice-${new Date(from).toISOString().replace(/[:.]/g, '-')}.${ext}` } : null);
+    });
+    rec = r;
+    r.start(1000);
   };
 
   const schedule = (): void => {
@@ -128,31 +191,25 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
         return;
       }
       const Recorder = env.Recorder!;
-      const type = FORMATS.find(f => Recorder.isTypeSupported(f));
-      const r = new Recorder(stream, type === undefined ? undefined : { mimeType: type });
-      chunks = [];
+      type = FORMATS.find(f => Recorder.isTypeSupported(f));
       keep = true;
-      r.addEventListener('dataavailable', (e) => {
-        if (e.data.size > 0) {
-          chunks.push(e.data);
-        }
-      });
-      r.addEventListener('stop', () => {
-        const duration = Math.max(1, Math.round((env.now() - began) / 1000));
-        const blobType = (r.mimeType || type || 'audio/webm').split(';')[0]!;
-        const blob = new Blob(chunks, { type: blobType });
-        chunks = [];
-        release();
-        state.value = 'idle';
-        const ext = blobType === 'audio/ogg' ? 'ogg' : blobType === 'audio/mp4' ? 'm4a' : 'webm';
-        const done = finished;
-        finished = null;
-        done?.(keep && blob.size > 0 ? { blob, type: blobType, duration, name: `voice-${new Date(began).toISOString().replace(/[:.]/g, '-')}.${ext}` } : null);
-      });
-      rec = r;
+      splitting = false;
       began = env.now();
+      pieceBegan = began;
       seconds.value = 0;
-      r.start(1000);
+      if (env.Audio !== undefined) {
+        try {
+          audio = new env.Audio();
+          analyser = audio.createAnalyser();
+          analyser.fftSize = 1024;
+          samples = new Float32Array(analyser.fftSize);
+          audio.createMediaStreamSource(stream).connect(analyser);
+        } catch {
+          audio = null;
+          analyser = null;
+        }
+      }
+      begin();
       state.value = 'recording';
       schedule();
     },
@@ -160,6 +217,28 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
     cancel() {
       keep = false;
       void stop();
+    },
+    split() {
+      const current = rec;
+      if (current === null || current.state === 'inactive' || finished !== null) {
+        return Promise.resolve(null);
+      }
+      return new Promise((resolve) => {
+        finished = resolve;
+        splitting = true;
+        current.stop();
+      });
+    },
+    level() {
+      if (analyser === null || samples === null || state.value !== 'recording') {
+        return null;
+      }
+      analyser.getFloatTimeDomainData(samples);
+      let sum = 0;
+      for (const v of samples) {
+        sum += v * v;
+      }
+      return Math.sqrt(sum / samples.length);
     },
   };
 }

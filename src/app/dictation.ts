@@ -1,12 +1,15 @@
 // Dictation by holding the space bar: while the switch in the header is on, holding the space bar in the input of a chat
 // or a console (or with the focus on no field) records the voice; letting it go sends the sound to the agent, which
 // recognises it, and the text comes into the input where it started — the person reads and sends it. Fast typing is
-// never touched (hold.ts); a field that is not an input of a chat (the search, a dialog) keeps its space bar.
+// never touched (hold.ts); a field that is not an input of a chat (the search, a dialog) keeps its space bar. While the
+// person speaks, the recording is cut at the pauses (pauses.ts) and each piece is recognised at once: its text comes
+// into the input in the order spoken, without waiting for the space bar to be let go.
 // spec: brief/client-app.md#голос-в-клиентском-приложении (main repository) — диктовка удержанием пробела
 import { computed, onUnmounted, ref, type ComputedRef, type Ref } from 'vue';
 import { t } from '../i18n.js';
 import { HOLD_MS, holdStep, IDLE, type HoldState } from './hold.js';
-import { canRecord, createRecorder, type Recorder } from './recorder.js';
+import { pausesFrom, pauseStep, spoke, type PauseState } from './pauses.js';
+import { canRecord, createRecorder, type Recorder, type Recording } from './recorder.js';
 import type { Session } from './session.js';
 import { activeInput } from './type-focus.js';
 
@@ -48,6 +51,9 @@ const joined = (add: (s: string) => void, before: () => string, text: string): v
   add((prev === '' || /\s$/.test(prev) ? '' : ' ') + text);
 };
 
+/** how often the loudness is read while recording */
+const METER_MS = 50;
+
 export function useDictation(session: Session, enabled: () => boolean, recorder: Recorder = createRecorder(() => undefined), recordable: () => boolean = canRecord): Dictation {
   const phase = ref<DictationPhase>('idle');
   const problem = ref('');
@@ -67,6 +73,71 @@ export function useDictation(session: Session, enabled: () => boolean, recorder:
     return inField ? el.matches(INPUTS) : activeInput() !== null;
   };
 
+  /** the pieces of the dictation being recognised, in the order spoken */
+  let queue: Promise<void> = Promise.resolve();
+  /** a new dictation, or a cancelled one: the texts of older pieces no longer come in */
+  let generation = 0;
+  let pauses: PauseState = pausesFrom(0);
+  /** a piece was cut and sent: the dictation is in pieces */
+  let pieces = 0;
+  let meter: ReturnType<typeof setInterval> | null = null;
+  /** the piece being cut: the recorder ends it before it stops */
+  let cutting: Promise<unknown> = Promise.resolve();
+
+  const stopMeter = (): void => {
+    if (meter !== null) {
+      clearInterval(meter);
+      meter = null;
+    }
+  };
+
+  /** Recognises a piece after those before it and puts its text in; the person sees a failure, the rest goes on. */
+  function recognise(piece: Promise<Recording | null>): void {
+    const to = deliver;
+    const before = current;
+    const gen = generation;
+    queue = queue.then(async () => {
+      const recording = await piece;
+      if (recording === null || to === null || gen !== generation) {
+        return;
+      }
+      const text = await session.dictate(recording.blob, recording.type);
+      if (gen !== generation) {
+        return;
+      }
+      if (text === null) {
+        problem.value = session.error.value !== '' ? session.error.value : t('dictation.failed');
+      } else if (text.trim() !== '') {
+        joined(to, before, text.trim());
+      } else if (pieces === 0) {
+        problem.value = t('dictation.empty');
+      }
+    });
+  }
+
+  /** Reads the loudness and cuts a piece at a pause of speech. */
+  function listen(): void {
+    stopMeter();
+    if (recorder.split === undefined || recorder.level === undefined) {
+      return;
+    }
+    pauses = pausesFrom(performance.now());
+    meter = setInterval(() => {
+      const level = recorder.level?.();
+      if (level === null || level === undefined || phase.value !== 'recording') {
+        return;
+      }
+      const step = pauseStep(pauses, performance.now(), level);
+      pauses = step.state;
+      if (step.cut) {
+        pieces++;
+        const piece = recorder.split!();
+        cutting = piece;
+        recognise(piece);
+      }
+    }, METER_MS);
+  }
+
   async function start(): Promise<void> {
     const input = activeInput();
     deliver = input?.bind?.() ?? null;
@@ -74,34 +145,38 @@ export function useDictation(session: Session, enabled: () => boolean, recorder:
     current = el instanceof HTMLTextAreaElement && el.matches(INPUTS) ? () => el.value : () => '';
     problem.value = '';
     phase.value = 'recording';
+    generation++;
+    pieces = 0;
     await recorder.start();
     if (recorder.state.value === 'failed') {
       problem.value = t('voice.' + recorder.error.value);
       phase.value = 'idle';
       state = IDLE;
+      return;
     }
+    listen();
   }
 
   async function finish(): Promise<void> {
-    const recording = await recorder.stop();
-    const to = deliver;
-    if (recording === null || to === null) {
-      phase.value = 'idle';
-      return;
-    }
+    stopMeter();
+    // the piece being cut ends first: the last one follows it
+    await cutting.catch(() => undefined);
+    const last = recorder.stop();
     phase.value = 'recognising';
-    const text = await session.dictate(recording.blob, recording.type);
-    phase.value = 'idle';
-    if (text === null) {
-      problem.value = session.error.value !== '' ? session.error.value : t('dictation.failed');
-    } else if (text.trim() === '') {
-      problem.value = t('dictation.empty');
-    } else {
-      joined(to, current, text.trim());
+    // the tail after the last pause, without speech in it, is not worth a recognition
+    if (pieces === 0 || spoke(pauses)) {
+      recognise(last);
+    }
+    const gen = generation;
+    await queue.catch(() => undefined);
+    if (gen === generation) {
+      phase.value = 'idle';
     }
   }
 
   function cancel(): void {
+    stopMeter();
+    generation++;
     recorder.cancel();
     phase.value = 'idle';
     deliver = null;

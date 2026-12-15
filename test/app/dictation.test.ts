@@ -120,4 +120,92 @@ describe('dictation by holding the space bar', () => {
     expect(s.text.value).toBe('hello');
     s.view.unmount();
   });
+
+  it('recognises the pieces cut at pauses while the space bar is held, in the order spoken', async () => {
+    vi.useFakeTimers();
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const s = setup(['dictation']);
+    s.text.value = '';
+    let loud = 0.002;
+    const pieces: string[] = [];
+    let n = 0;
+    Object.assign(s.recorder, {
+      level: () => (s.recorder.state.value === 'recording' ? loud : null),
+      split: (): Promise<Recording | null> => {
+        n++;
+        pieces.push('piece ' + n);
+        return Promise.resolve({ blob: new Blob(['piece ' + n]), type: 'audio/webm', duration: 4, name: 'p.webm' });
+      },
+    });
+    const answers = ['first part', 'second part', 'tail'];
+    s.dictate.mockImplementation(() => Promise.resolve(answers.shift() ?? ''));
+    const advance = async (ms: number): Promise<void> => {
+      for (let i = 0; i < ms / 50; i++) {
+        now += 50;
+        await vi.advanceTimersByTimeAsync(50);
+      }
+    };
+    press('keydown', 0);
+    press('keydown', 600, true);
+    await flushPromises();
+    expect(s.d().phase.value).toBe('recording');
+    await advance(200);
+    loud = 0.3;
+    await advance(3500);
+    loud = 0.002;
+    await advance(900);
+    expect(pieces).toEqual(['piece 1']);
+    await flushPromises();
+    expect(s.text.value).toBe('first part');
+    expect(s.d().phase.value).toBe('recording');
+    loud = 0.3;
+    await advance(3500);
+    loud = 0.002;
+    await advance(900);
+    // the last piece: speech after the second pause
+    loud = 0.3;
+    await advance(600);
+    press('keyup', 99999);
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(10);
+    await flushPromises();
+    expect(pieces).toEqual(['piece 1', 'piece 2']);
+    expect(s.text.value).toBe('first part second part tail');
+    expect(s.d().phase.value).toBe('idle');
+    vi.useRealTimers();
+  });
+
+  it('does not recognise a tail of silence after the last piece', async () => {
+    vi.useFakeTimers();
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const s = setup(['dictation']);
+    s.text.value = '';
+    let loud = 0.002;
+    Object.assign(s.recorder, {
+      level: () => (s.recorder.state.value === 'recording' ? loud : null),
+      split: (): Promise<Recording | null> => Promise.resolve({ blob: new Blob(['p']), type: 'audio/webm', duration: 4, name: 'p.webm' }),
+    });
+    s.dictate.mockImplementation(() => Promise.resolve('words'));
+    const advance = async (ms: number): Promise<void> => {
+      for (let i = 0; i < ms / 50; i++) {
+        now += 50;
+        await vi.advanceTimersByTimeAsync(50);
+      }
+    };
+    press('keydown', 0);
+    press('keydown', 600, true);
+    await flushPromises();
+    await advance(200);
+    loud = 0.3;
+    await advance(3500);
+    loud = 0.002;
+    await advance(2000);
+    press('keyup', 99999);
+    await flushPromises();
+    expect(s.dictate).toHaveBeenCalledTimes(1);
+    expect(s.text.value).toBe('words');
+    vi.useRealTimers();
+  });
 });

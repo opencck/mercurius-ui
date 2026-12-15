@@ -113,6 +113,38 @@ describe('the recorder', () => {
     expect(none.error.value).toBe('unavailable');
   });
 
+  it('cuts a piece and goes on with the same microphone, measuring the loudness', async () => {
+    const x = env();
+    let made = 0;
+    class Counting extends FakeRecorder {
+      constructor(st: MediaStream, op?: { mimeType?: string }) {
+        super(st, op);
+        made++;
+      }
+    }
+    const analyser = { fftSize: 0, getFloatTimeDomainData: (out: Float32Array) => out.fill(0.5) };
+    class Audio {
+      createMediaStreamSource() { return { connect: () => undefined }; }
+      createAnalyser() { return analyser; }
+      close() { return Promise.resolve(); }
+    }
+    const r = createRecorder(() => undefined, { ...x.e, Recorder: Counting, Audio });
+    expect(r.level!()).toBeNull();
+    await r.start();
+    expect(r.level!()).toBeCloseTo(0.5);
+    x.advance(4000);
+    const first = await r.split!();
+    expect(first).toMatchObject({ duration: 4 });
+    expect(r.state.value).toBe('recording');
+    expect(x.stopped).not.toHaveBeenCalled();
+    expect(made).toBe(2);
+    x.advance(2000);
+    const last = await r.stop();
+    expect(last).toMatchObject({ duration: 2 });
+    expect(x.stopped).toHaveBeenCalled();
+    expect(r.level!()).toBeNull();
+  });
+
   it('stops by itself at the longest length and hands the sound over', async () => {
     const x = env();
     const got: number[] = [];
