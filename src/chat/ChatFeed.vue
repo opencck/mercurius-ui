@@ -32,7 +32,8 @@ const props = defineProps<{
   /** null — files are named only (the carrier cannot save one) */
   download: ((chat: string, file: FileRef) => void) | null;
 }>();
-const emit = defineEmits<{ reply: [message: ChatMessage] }>();
+/** `quote` — the piece of the message the person selected and replies to */
+const emit = defineEmits<{ reply: [message: ChatMessage, quote?: string] }>();
 
 /** the height a message is taken to have until it is drawn and measured */
 const GUESS = 96;
@@ -71,6 +72,7 @@ useMenu(list, (target) => {
     return [];
   }
   return [[
+    ...(props.canWrite && target.message!.selected ? [{ label: t('menu.quote'), icon: 'i-lucide-quote', run: () => emit('reply', m, target.message!.text) }] : []),
     ...(props.canWrite ? [{ label: t('reply'), icon: 'i-lucide-reply', run: () => emit('reply', m) }] : []),
     ...(m.text !== '' ? [{ label: t('menu.copyMessage'), icon: 'i-lucide-copy', run: () => void copy(m) }] : []),
   ]];
@@ -108,8 +110,9 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
             </p>
             <button v-if="m.replyTo !== null" type="button" class="mb-1 block w-full border-s-2 border-primary/60 ps-2 text-start text-xs text-muted" data-quote @click="showQuoted(m.replyTo!)">
               <template v-if="byId.get(m.replyTo!) !== undefined">
-                <span class="font-medium">{{ nameOf(byId.get(m.replyTo!)!) }}</span> {{ short(byId.get(m.replyTo!)!.text) }}
+                <span class="font-medium">{{ nameOf(byId.get(m.replyTo!)!) }}</span> <span v-if="m.quote" class="italic" data-quote-piece>«{{ short(m.quote) }}»</span><template v-else>{{ short(byId.get(m.replyTo!)!.text) }}</template>
               </template>
+              <span v-else-if="m.quote" class="italic" data-quote-piece>«{{ short(m.quote) }}»</span>
               <template v-else>…</template>
             </button>
             <details v-if="stepsOf.get(m.id) !== undefined" class="mb-2 text-xs text-muted" data-steps>

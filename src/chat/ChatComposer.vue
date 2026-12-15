@@ -24,6 +24,8 @@ const props = defineProps<{
   chat: string;
   item: ChatItem | null;
   replyTo: ChatMessage | null;
+  /** the piece of the replied message the person selected; null — the reply is to the whole message */
+  quote?: string | null;
   drafts: Drafts;
 }>();
 const emit = defineEmits<{ clearReply: [] }>();
@@ -73,7 +75,7 @@ async function sendVoice(r: Recording | null): Promise<void> {
   sending.value = true;
   const sent = await props.session.send(props.chat, '', {
     files: [{ name: r.name, size: r.blob.size, type: r.type, blob: r.blob, voice: { duration: r.duration } }],
-    ...(props.replyTo === null ? {} : { replyTo: props.replyTo.id }),
+    ...(props.replyTo === null ? {} : { replyTo: props.replyTo.id, ...(props.quote ? { quote: props.quote } : {}) }),
   });
   sending.value = false;
   if (sent) {
@@ -100,7 +102,7 @@ async function submit(): Promise<void> {
   sending.value = true;
   const sent = await props.session.send(chat, text.value, {
     ...(files.value.length > 0 ? { files: files.value } : {}),
-    ...(props.replyTo === null ? {} : { replyTo: props.replyTo.id }),
+    ...(props.replyTo === null ? {} : { replyTo: props.replyTo.id, ...(props.quote ? { quote: props.quote } : {}) }),
   });
   if (props.chat !== chat) {
     // the person moved to another chat while the files went: its draft stays, the sent chat's draft goes
@@ -170,7 +172,7 @@ function onPick(e: Event): void {
       </ul>
       <div v-if="replyTo !== null" class="mb-2 flex items-center gap-2 border-s-2 border-primary/60 ps-2 text-xs text-muted" data-replying>
         <UIcon name="i-lucide-reply" class="shrink-0" />
-        <span class="min-w-0 flex-1 truncate">{{ fill('replyTo', { name: replyTo.name || 'Mercurius' }) }}: {{ replyTo.text }}</span>
+        <span class="min-w-0 flex-1 truncate">{{ fill('replyTo', { name: replyTo.name || 'Mercurius' }) }}: <span v-if="quote" class="italic" data-replying-quote>«{{ quote }}»</span><template v-else>{{ replyTo.text }}</template></span>
         <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('cancel')" @click="emit('clearReply')" />
       </div>
       <ul v-if="files.length > 0" class="mb-2 flex flex-wrap gap-2" data-attachments>

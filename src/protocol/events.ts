@@ -22,6 +22,8 @@ const MAX_FILES = 10;
 const MAX_INLINE = 360_000;
 /** the words of one voice message the client shows */
 const MAX_TRANSCRIPT = 20_000;
+/** the longest quote of a reply, in characters, with room for UTF-16: 1024 code points on the server */
+const MAX_QUOTE = 2048;
 const MAX_USAGE_KEYS = 32;
 
 export type Button = { text: string; data: string };
@@ -46,6 +48,8 @@ export type ChatMessage = {
   /** ISO time; null — a live event, which carries no time */
   at: string | null;
   editedAt: string | null;
+  /** the piece of the replied message the author selected; absent — the reply is to the whole message */
+  quote?: string;
 };
 
 export type StepState = 'running' | 'done' | 'failed';
@@ -164,7 +168,8 @@ export function decodeMessage(p: Obj, agentName = ''): ChatMessage | null {
     // a live message: a member's carries who sent it, the bot's does not
     author = p.from !== undefined ? 'person' : 'bot';
   }
-  return { id: mid, author, member, name: name ?? (author === 'bot' ? agentName : ''), text, replyTo, buttons, files, at, editedAt };
+  const quote = replyTo === null ? null : optStr(p.quote, MAX_QUOTE);
+  return { id: mid, author, member, name: name ?? (author === 'bot' ? agentName : ''), text, replyTo, buttons, files, at, editedAt, ...(typeof quote === 'string' && quote !== '' ? { quote } : {}) };
 }
 
 const STEP_STATES: ReadonlySet<string> = new Set(['running', 'done', 'failed']);

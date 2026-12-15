@@ -111,3 +111,24 @@ describe('the answers of the methods', () => {
     expect(decodeUpload({ file: 'ws:u1', url: `/api/app/files/${t}` })).toEqual({ file: 'ws:u1', url: `/api/app/files/${t}` });
   });
 });
+
+describe('the quote of a reply', () => {
+  const item = (over: Record<string, unknown>) => ({ id: 'c2', author: 'person', member: 7, name: 'Bob', text: 'why?', replyTo: 'm1', buttons: [], files: [], at: '2026-12-15T10:00:00Z', editedAt: null, ...over });
+
+  it('is taken from a reply of the history and of a live event', () => {
+    expect(decodePage({ items: [item({ quote: 'second step' })], next: null })?.items[0]?.quote).toBe('second step');
+    const live = decodeEvent({ chat: 'ws:c1', seq: 3, type: 'message', payload: { id: 'c2', from: 'p7', member: 7, name: 'Bob', text: 'why?', reply_to: 'm1', quote: 'step', files: [] } });
+    expect(live !== null && live.type === 'message' ? live.message.quote : null).toBe('step');
+  });
+
+  it('is left out where there is no reply, an empty one or not a string', () => {
+    expect(decodePage({ items: [item({ replyTo: null, quote: 'x' })], next: null })?.items[0]).not.toHaveProperty('quote');
+    expect(decodePage({ items: [item({ quote: '' })], next: null })?.items[0]).not.toHaveProperty('quote');
+    expect(decodePage({ items: [item({ quote: 5 })], next: null })?.items[0]).not.toHaveProperty('quote');
+  });
+
+  it('notices that the open nodes of the list changed on another device', () => {
+    expect(decodeNotice('sidebar.changed', { version: 4 })).toEqual({ type: 'sidebar.changed', version: 4 });
+    expect(decodeNotice('sidebar.changed', { version: 'x' })).toBeNull();
+  });
+});

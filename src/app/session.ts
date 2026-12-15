@@ -49,7 +49,8 @@ export interface SessionOptions {
   offline?: OfflineStore;
 }
 
-export type SendOptions = { files?: Attachment[]; replyTo?: string };
+/** `quote` — the piece of the message of `replyTo` the person selected */
+export type SendOptions = { files?: Attachment[]; replyTo?: string; quote?: string };
 
 export interface Session {
   readonly state: ShallowRef<ClientState>;
@@ -382,8 +383,11 @@ export function createSession(options: SessionOptions): Session {
     return ids;
   }
 
-  function sendText(chat: string, body: string, files: string[] | undefined, replyTo: string | undefined): void {
-    const outgoing = client.prepare({ chat, text: body, ...(files === undefined ? {} : { files }), ...(replyTo === undefined ? {} : { replyTo }) });
+  function sendText(chat: string, body: string, files: string[] | undefined, replyTo: string | undefined, quote?: string): void {
+    const outgoing = client.prepare({
+      chat, text: body, ...(files === undefined ? {} : { files }), ...(replyTo === undefined ? {} : { replyTo }),
+      ...(replyTo === undefined || quote === undefined ? {} : { quote }),
+    });
     apply(s => sendStarted(s, AGENT, outgoing));
     submit(outgoing);
   }
@@ -466,14 +470,14 @@ export function createSession(options: SessionOptions): Session {
         return false;
       }
       if (files.length === 0) {
-        sendText(chat, body, undefined, opts.replyTo);
+        sendText(chat, body, undefined, opts.replyTo, opts.quote);
         return true;
       }
       return uploads(chat, files).then((ids) => {
         if (ids === null) {
           return false;
         }
-        sendText(chat, body, ids, opts.replyTo);
+        sendText(chat, body, ids, opts.replyTo, opts.quote);
         return true;
       });
     },
@@ -484,7 +488,7 @@ export function createSession(options: SessionOptions): Session {
       }
       apply(s => sendRetried(s, AGENT, clientId));
       // the same clientId: the server answers a repeat with the same receipt, never a second message
-      const outgoing: Outgoing = { chat: p.chat, text: p.text, clientId: p.clientId, ...(p.files === undefined ? {} : { files: p.files }), ...(p.replyTo === undefined ? {} : { replyTo: p.replyTo }) };
+      const outgoing: Outgoing = { chat: p.chat, text: p.text, clientId: p.clientId, ...(p.files === undefined ? {} : { files: p.files }), ...(p.replyTo === undefined ? {} : { replyTo: p.replyTo }), ...(p.quote === undefined ? {} : { quote: p.quote }) };
       submit(outgoing);
     },
     drop(clientId) {

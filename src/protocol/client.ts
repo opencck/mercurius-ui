@@ -27,7 +27,8 @@ import { isObj, str } from './guard.js';
 import { CALL_TIMEOUT, RPC_CLOSED, RPC_INVALID_PARAMS, RPC_NOT_FOUND, RPC_TIMEOUT, RpcClient, RpcError } from './rpc.js';
 
 /** What the person writes: a chat, the text, uploads (`files.upload`) and the message it answers. */
-export type Draft = { chat: string; text: string; files?: string[]; replyTo?: string };
+/** `quote` — the piece of the replied message the person selected (`replyTo` set); the server keeps it only when it is there */
+export type Draft = { chat: string; text: string; files?: string[]; replyTo?: string; quote?: string };
 /** A draft with its own clientId: sent again after a broken link, it gets the same receipt and makes no second message. */
 export type Outgoing = Draft & { clientId: string };
 
@@ -637,13 +638,14 @@ export class AppClient {
     if (waiting.inFlight || this.current !== 'online' || this.readyLink !== this.link) {
       return;
     }
-    const { chat, text, files, replyTo, clientId } = waiting.outgoing;
+    const { chat, text, files, replyTo, quote, clientId } = waiting.outgoing;
     waiting.inFlight = true;
     const link = this.link;
     this.typed('chat.submit', {
       chat, text, clientId,
       ...(files === undefined || files.length === 0 ? {} : { files: files.map(file => ({ file })) }),
       ...(replyTo === undefined ? {} : { replyTo }),
+      ...(replyTo === undefined || quote === undefined ? {} : { quote }),
     }, decodeReceipt).then(
       receipt => this.receipt(waiting, receipt),
       (e: unknown) => {

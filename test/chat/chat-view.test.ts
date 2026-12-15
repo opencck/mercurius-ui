@@ -202,6 +202,24 @@ describe('the feed', () => {
     view.unmount();
   });
 
+  it('replies with the quote of the piece selected in a message, and shows the quote of a reply', async () => {
+    const { menuFor } = await import('../../src/app/context-menu.js');
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { text: 'First step, second step' }), message('m2', { author: 'person', member: 7, name: 'Bob', text: 'why?', replyTo: 'm1', quote: 'second step' })] } });
+    const view = mount(ChatFeed, { props: { session, ...props({ group: false }) }, global, attachTo: document.body });
+    expect(view.get('[data-message-id="m2"] [data-quote-piece]').text()).toBe('«second step»');
+    const text = view.get('[data-message-id="m1"] [data-message-text]').element;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    const sections = menuFor(text, window.getSelection(), { edit: null, openLink: null, copyText: () => undefined });
+    expect(sections[0]!.map(i => i.label)).toEqual(['Reply with the quote', 'Reply', 'Copy the message']);
+    sections[0]![0]!.run();
+    expect(view.emitted('reply')?.[0]).toEqual([expect.objectContaining({ id: 'm1' }), 'First step, second step']);
+    window.getSelection()!.removeAllRanges();
+    view.unmount();
+  });
+
   it('folds the steps of a turn into one line and draws the answer being written', async () => {
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
     session.set(s => ({ ...s }));
@@ -333,6 +351,16 @@ describe('the input', () => {
     expect(view.find('[data-drop-zone]').exists()).toBe(false);
     expect(view.get('[data-attachments]').text()).toContain('a.txt');
     view.unmount();
+  });
+
+  it('sends a reply with the quote the person selected', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')] });
+    const view = mountComposer(session, { replyTo: message('m1', { text: 'First step, second step' }), quote: 'second step' });
+    expect(view.get('[data-replying-quote]').text()).toBe('«second step»');
+    await view.get('textarea[data-input]').setValue('why?');
+    await view.get('form').trigger('submit');
+    await flushPromises();
+    expect(session.calls.send.mock.calls[0]?.[2]).toEqual({ replyTo: 'm1', quote: 'second step' });
   });
 
   it('tells where a message to a place of a messenger goes, and Esc stops a running turn', async () => {

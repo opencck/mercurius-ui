@@ -36,6 +36,11 @@ const canJoin = computed(() => item.value?.kind === 'shared' && !item.value.canW
 const online = computed(() => agent.value.connection === 'online');
 
 const replyTo = ref<ChatMessage | null>(null);
+const quote = ref<string | null>(null);
+function reply(m: ChatMessage, piece?: string): void {
+  replyTo.value = m;
+  quote.value = piece ?? null;
+}
 const composer = ref<InstanceType<typeof ChatComposer> | null>(null);
 // files dropped on the feed go into the input as well: the whole right side is one zone
 const drop = useFileDrop({ enabled: () => canWrite.value && props.session.canAttach && composer.value !== null, onFiles: (files) => {
@@ -45,6 +50,7 @@ onUnmounted(() => drop.stop());
 
 watch(() => props.chat, (chat, before) => {
   replyTo.value = null;
+  quote.value = null;
   if (before !== undefined) {
     props.session.close(before);
   }
@@ -73,9 +79,9 @@ watch(() => props.chat, (chat, before) => {
       :images="images"
       :open-link="openLink"
       :download="download"
-      @reply="replyTo = $event"
+      @reply="reply"
     />
-    <ChatComposer v-if="canWrite" ref="composer" :session="session" :chat="chat" :item="item" :reply-to="replyTo" :drafts="drafts" @clear-reply="replyTo = null" />
+    <ChatComposer v-if="canWrite" ref="composer" :session="session" :chat="chat" :item="item" :reply-to="replyTo" :quote="quote" :drafts="drafts" @clear-reply="replyTo = null; quote = null" />
     <div v-else class="flex shrink-0 items-center justify-center gap-3 border-t border-default p-3 text-sm text-muted" data-read-only>
       <span>{{ t('readOnly') }}</span>
       <UButton v-if="canJoin" size="sm" icon="i-lucide-log-in" data-join @click="session.joinChat(chat)">{{ t('action.join') }}</UButton>
