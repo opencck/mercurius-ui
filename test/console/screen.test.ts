@@ -5,6 +5,8 @@ import { createDrafts } from '../../src/app/drafts.js';
 import { createInputHistory } from '../../src/app/history.js';
 import { createImages } from '../../src/app/images.js';
 import ConsoleScreen from '../../src/console/ConsoleScreen.vue';
+import ConsoleTab from '../../src/console/ConsoleTab.vue';
+import { chatsLoaded } from '../../src/state/index.js';
 import { preset } from '../../src/console/layout.js';
 import { useLang } from '../../src/i18n.js';
 import { memoryStorage } from '../../src/settings/index.js';
@@ -27,7 +29,42 @@ function screen(session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' }
   return mount(ConsoleScreen, { props: { session, images, openLink: () => undefined, drafts: createDrafts(storage), history: createInputHistory(storage) }, global, attachTo: document.body });
 }
 
+describe('the tab of a console in the tiling', () => {
+  it('edits the title on a double click and closes the pane', async () => {
+    const view = mount(ConsoleTab, { props: { title: 'Console 6', canRename: true }, global, attachTo: document.body });
+    await view.get('[data-console-tab-title]').trigger('dblclick');
+    await view.get('input').setValue('Deploy');
+    await view.get('input').trigger('keydown', { key: 'Enter' });
+    expect(view.emitted('rename')).toEqual([['Deploy']]);
+    await view.get('[data-console-tab-close]').trigger('click');
+    expect(view.emitted('close')).toHaveLength(1);
+  });
+
+  it('shows the new title of a chat renamed elsewhere, and offers no edit for the private chat', async () => {
+    const view = mount(ConsoleTab, { props: { title: 'Private chat', canRename: false }, global });
+    await view.get('[data-console-tab-title]').trigger('dblclick');
+    expect(view.find('input').exists()).toBe(false);
+    await view.setProps({ title: 'Renamed' });
+    expect(view.text()).toContain('Renamed');
+  });
+});
+
 describe('the console view on a narrow screen', () => {
+  it('renames a console on its tab, and the tab follows the title of the chat', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Console 6' })], pages: {} });
+    session.calls.layout.mockResolvedValueOnce({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 1, dropped: [] });
+    const view = screen(session);
+    await flushPromises();
+    await view.get('[data-console-tab-chat="ws:c1"]').trigger('dblclick');
+    const input = view.get('[data-console-renaming="ws:c1"] input');
+    await input.setValue('Logs');
+    await input.trigger('keydown', { key: 'Enter' });
+    expect(session.calls.renameChat).toHaveBeenCalledWith('ws:c1', 'Logs');
+    session.set(s => chatsLoaded(s, 'main', [chat('ws:c1', { title: 'Logs' })]));
+    await flushPromises();
+    expect(view.get('[data-console-tab-chat="ws:c1"]').text()).toBe('Logs');
+  });
+
   it('shows the layout of the server as tabs and writes nothing just for showing it', async () => {
     const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {} });
     session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 3, dropped: [] });

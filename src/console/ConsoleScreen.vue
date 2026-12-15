@@ -14,7 +14,9 @@ import type { Session } from '../app/session.js';
 import { markOf, sidebarOf } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import { layoutKey, own, personalChat } from '../state/index.js';
+import InlineTitle from '../components/InlineTitle.vue';
 import ConsolePane from './ConsolePane.vue';
+import ConsoleTab from './ConsoleTab.vue';
 import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, type Envelope, type Preset } from './layout.js';
 import './words.js';
 
@@ -80,6 +82,27 @@ const paneProps = (chat: string) => {
     buttons: personal,
   };
 };
+
+/** A console of a chat of the app is renamed on its tab; the private chat and a place of a messenger are not. */
+const canRename = (chat: string): boolean => {
+  const kind = own(agent.value.chats, chat)?.kind;
+  return kind !== undefined && kind !== 'place';
+};
+const renaming = ref<string | null>(null);
+async function rename(chat: string, title: string): Promise<void> {
+  renaming.value = null;
+  await props.session.renameChat(chat, title);
+}
+
+// a chat renamed elsewhere (the chat view, another device): dockview keeps the title of a pane for its own lists
+watch(() => agent.value.chats, () => {
+  for (const panel of api.value?.panels ?? []) {
+    const chat = (panel.params as { chat?: string } | undefined)?.chat;
+    if (chat !== undefined && panel.title !== titleOf(chat)) {
+      panel.api.setTitle(titleOf(chat));
+    }
+  }
+});
 
 // --- the layout: read, applied, written
 
@@ -392,18 +415,25 @@ const presetItems = computed(() => [[
 
     <template v-if="narrow">
       <div class="flex shrink-0 gap-1 overflow-x-auto border-b border-default px-2 py-1" role="tablist" data-console-tabs>
-        <button
-          v-for="p in env?.panes ?? []"
-          :key="p.id"
-          type="button"
-          role="tab"
-          :aria-selected="tab === p.id"
-          class="shrink-0 rounded px-2 py-0.5 text-xs"
-          :class="tab === p.id ? 'bg-elevated font-medium' : 'text-muted'"
-          @click="tab = p.id"
-        >
-          {{ titleOf(p.chat) }}
-        </button>
+        <template v-for="p in env?.panes ?? []" :key="p.id">
+          <span v-if="renaming === p.id" class="flex shrink-0 items-center px-1" :data-console-renaming="p.chat">
+            <InlineTitle :value="titleOf(p.chat)" :max="120" @save="rename(p.chat, $event)" @cancel="renaming = null" />
+          </span>
+          <button
+            v-else
+            type="button"
+            role="tab"
+            :aria-selected="tab === p.id"
+            class="shrink-0 rounded px-2 py-0.5 text-xs"
+            :class="tab === p.id ? 'bg-elevated font-medium' : 'text-muted'"
+            :title="canRename(p.chat) ? t('console.renameHint') : undefined"
+            :data-console-tab-chat="p.chat"
+            @click="tab = p.id"
+            @dblclick="renaming = canRename(p.chat) ? p.id : null"
+          >
+            {{ titleOf(p.chat) }}
+          </button>
+        </template>
       </div>
       <template v-for="p in env?.panes ?? []" :key="p.id">
         <ConsolePane
@@ -433,6 +463,14 @@ const presetItems = computed(() => [[
           :images="images"
           :drafts="drafts"
           :history="history"
+        />
+      </template>
+      <template #defaultTab="{ api: pane, params }">
+        <ConsoleTab
+          :title="titleOf((params as { chat: string }).chat)"
+          :can-rename="canRename((params as { chat: string }).chat)"
+          @rename="rename((params as { chat: string }).chat, $event)"
+          @close="pane.close()"
         />
       </template>
       <template #rightHeaderActions="{ activePanel }">

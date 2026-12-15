@@ -1,0 +1,46 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import InlineTitle from '../components/InlineTitle.vue';
+import { t } from '../i18n.js';
+import './words.js';
+
+// The tab of a console in the tiling: the title of its chat, which a double click edits in place, and the close of the
+// pane (the chat stays). The title comes from the list of chats, so a chat renamed elsewhere — in the chat view, on
+// another device — shows its new title here too.
+// spec: brief/client-app.md#вид-консоль (main repository) — переименование консоли на вкладке
+const props = defineProps<{ title: string; canRename: boolean }>();
+const emit = defineEmits<{ rename: [title: string]; close: [] }>();
+
+/** the longest title the server keeps */
+const MAX_TITLE = 120;
+const editing = ref(false);
+
+function save(title: string): void {
+  editing.value = false;
+  emit('rename', title);
+}
+
+defineExpose({ edit: () => {
+  editing.value = props.canRename;
+} });
+</script>
+
+<template>
+  <div class="flex h-full min-w-0 items-center gap-1 px-2 text-xs" data-console-tab>
+    <InlineTitle v-if="editing" :value="title" :max="MAX_TITLE" @save="save" @cancel="editing = false" />
+    <span v-else class="truncate" :title="canRename ? t('console.renameHint') : title" data-console-tab-title @dblclick.stop="editing = canRename">{{ title }}</span>
+    <button
+      v-if="!editing"
+      type="button"
+      class="shrink-0 rounded px-0.5 text-dimmed hover:text-default"
+      :aria-label="t('console.closePane')"
+      :title="t('console.closePane')"
+      data-console-tab-close
+      @pointerdown.stop
+      @mousedown.stop
+      @click.stop="emit('close')"
+    >
+      ×
+    </button>
+  </div>
+</template>

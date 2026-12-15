@@ -5,6 +5,7 @@ import '../chat/words.js';
 
 addWords({
   en: {
+    'console.renameHint': 'Double click to rename',
     'console.new': 'New console',
     'console.title': 'Console',
     'console.project': 'Project',
@@ -32,6 +33,7 @@ addWords({
     'console.keys': 'Ctrl+Alt+arrows — next pane · Ctrl+Alt+\\ — split · Ctrl+Alt+W — close · Ctrl+K — commands',
   },
   ru: {
+    'console.renameHint': 'Двойной щелчок — переименовать',
     'console.new': 'Новая консоль',
     'console.title': 'Консоль',
     'console.project': 'Проект',
@@ -59,6 +61,7 @@ addWords({
     'console.keys': 'Ctrl+Alt+стрелки — соседняя панель · Ctrl+Alt+\\ — деление · Ctrl+Alt+W — закрыть · Ctrl+K — команды',
   },
   zh: {
+    'console.renameHint': '双击可重命名',
     'console.new': '新控制台',
     'console.title': '控制台',
     'console.project': '项目',

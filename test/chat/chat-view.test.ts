@@ -108,6 +108,22 @@ describe('the sidebar', () => {
     expect(view.emitted('open')).toEqual([['ws:c2']]);
   });
 
+  it('renames a chat of the app in place on a double click, and not a place of a messenger', async () => {
+    const session = fakeSession({ chats, projects });
+    const view = mount(ChatSidebar, { props: { session, active: null, activeProject: null }, global, attachTo: body() });
+    await view.get('[data-chat="ws:c1"]').trigger('dblclick');
+    const input = view.get('[data-chat-editing="ws:c1"] input');
+    await input.setValue('Diary');
+    await input.trigger('keydown', { key: 'Enter' });
+    expect(session.calls.renameChat).toHaveBeenCalledWith('ws:c1', 'Diary');
+    expect(view.find('[data-chat-editing]').exists()).toBe(false);
+    await view.get('[data-chat="telegram:-1"]').trigger('dblclick');
+    expect(view.find('[data-chat-editing]').exists()).toBe(false);
+    await view.get('[data-chat="ws:c1"]').trigger('dblclick', { ctrlKey: true });
+    expect(view.find('[data-chat-editing]').exists()).toBe(false);
+    view.unmount();
+  });
+
   it('says there are no chats yet', () => {
     const view = mount(ChatSidebar, { props: { session: fakeSession(), active: null, activeProject: null }, global });
     expect(view.find('[data-no-chats]').exists()).toBe(true);
