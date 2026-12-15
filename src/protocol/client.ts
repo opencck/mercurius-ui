@@ -10,7 +10,7 @@
 import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
-  decodeVersion, decodeDeletion, type Deletion, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
+  decodeVersion, decodeDeletion, type Deletion, decodeSidebarNodes, type SidebarNodes, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
   type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatInfo, decodeChatMembers, decodeProjectFiles,
   decodeProjectInfo, type ChatInfo, type ChatMember, type ProjectFiles, type ProjectInfo,
 } from './api.js';
@@ -218,6 +218,16 @@ export class AppClient {
   async deleteChat(chat: string): Promise<void> {
     await this.ok('chats.delete', { chat });
     this.watched.delete(chat);
+  }
+
+  /** The open nodes of the list of chats (`sidebar` in the features). */
+  async sidebarNodes(): Promise<SidebarNodes> {
+    return this.typed('sidebar.get', undefined, decodeSidebarNodes);
+  }
+
+  /** Keeps the open nodes of the list; the new version. */
+  async putSidebarNodes(nodes: Record<string, boolean>): Promise<number> {
+    return this.typed('sidebar.put', { nodes }, decodeVersion);
   }
 
   /** Several chats in one call (`bulk` in the features): up to 50; what went and what was refused. */

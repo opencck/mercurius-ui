@@ -44,6 +44,8 @@ export type AgentState = {
   pending: Record<string, PendingSend>;
   /** the list of chats changed on the server: read it again */
   chatsStale: boolean;
+  /** the open nodes of the list of chats: the version last read or written, and whether another device changed them */
+  sidebar: { version: number; stale: boolean };
 };
 
 export type ClientState = { agents: Record<string, AgentState>; current: string | null };
@@ -70,7 +72,7 @@ export const emptyState = (): ClientState => ({ agents: record(), current: null 
 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
   id, title, server, connection: 'idle', detail: null, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], manage: [],
-  projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false,
+  projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false, sidebar: { version: 0, stale: false },
 });
 
 export const layoutKey = (project: number | null): string => (project === null ? 'none' : String(project));
@@ -196,6 +198,9 @@ export const noticeReceived = (s: ClientState, id: string, notice: Notice): Clie
     if (notice.type === 'chats.changed') {
       return { ...a, chatsStale: true };
     }
+    if (notice.type === 'sidebar.changed') {
+      return notice.version > a.sidebar.version ? { ...a, sidebar: { version: notice.version, stale: true } } : a;
+    }
     const key = layoutKey(notice.project);
     const known = own(a.layouts, key);
     if (known !== undefined && known.version >= notice.version) {
@@ -204,6 +209,10 @@ export const noticeReceived = (s: ClientState, id: string, notice: Notice): Clie
     // the version of the notice: a view compares it with the version it wrote itself
     return { ...a, layouts: put(a.layouts, key, { ...(known ?? { layout: null, dropped: [] }), version: notice.version, stale: true }) };
   });
+
+/** The open nodes of the list were read or written at this version. */
+export const sidebarLoaded = (s: ClientState, id: string, version: number): ClientState =>
+  withAgent(s, id, a => ({ ...a, sidebar: { version: Math.max(version, a.sidebar.version), stale: false } }));
 
 export const layoutLoaded = (s: ClientState, id: string, project: number | null, layout: Record<string, unknown>, version: number, dropped: string[] = []): ClientState =>
   withAgent(s, id, a => ({ ...a, layouts: put(a.layouts, layoutKey(project), { layout, version, dropped, stale: false }) }));

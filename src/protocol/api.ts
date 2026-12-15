@@ -200,6 +200,26 @@ export function decodeVersion(v: unknown): number | null {
   return isObj(v) ? int(v.version, 0) : null;
 }
 
+/** The open nodes of the list of chats of the member and their version (0 — never kept). */
+export type SidebarNodes = { nodes: Record<string, boolean>; version: number };
+
+const NODE_KEY = /^(none|project:[1-9]\d{0,9}|archive:(none|[1-9]\d{0,9}))$/;
+
+/** The answer to `sidebar.get`: only known nodes with a boolean, at most 500. */
+export function decodeSidebarNodes(v: unknown): SidebarNodes | null {
+  const version = isObj(v) ? int(v.version, 0) : null;
+  if (!isObj(v) || version === null || !isObj(v.nodes)) {
+    return null;
+  }
+  const nodes: Record<string, boolean> = {};
+  for (const [key, open] of Object.entries(v.nodes).slice(0, 500)) {
+    if (NODE_KEY.test(key) && typeof open === 'boolean') {
+      nodes[key] = open;
+    }
+  }
+  return { nodes, version };
+}
+
 export type Deletion = { deleted: string[]; refused: { chat: string; reason: string }[] };
 
 /** The answer to `chats.delete {chats}`: what went and what was refused with the reason. */

@@ -22,6 +22,8 @@ const body = () => document.body;
 afterEach(() => {
   useLang('en');
   document.body.innerHTML = '';
+  // the open nodes of the list are kept on the device when the server keeps none
+  localStorage.clear();
 });
 
 describe('the sidebar', () => {
@@ -40,6 +42,7 @@ describe('the sidebar', () => {
     expect(view.get('[data-pinned]').text()).toContain('Release');
     expect(view.get('[data-chat="ws:c1"] [data-unread]').text()).toBe('4');
     expect(view.find('[data-chat="ws:p5"]').exists()).toBe(false);
+    await view.get('[data-node="project:2"]').trigger('click');
     await view.get('[data-chat="telegram:-1"]').trigger('click');
     await view.get('[data-project="2"]').trigger('click');
     await view.get('[data-chat-personal]').trigger('click');
@@ -75,6 +78,7 @@ describe('the sidebar', () => {
     const many = [chat('ws:c1', { title: 'One', lastMessageAt: '2026-12-15T03:00:00Z' }), chat('ws:c3', { title: 'Two', lastMessageAt: '2026-12-15T02:00:00Z' }), chat('ws:c4', { title: 'Three', lastMessageAt: '2026-12-15T01:00:00Z' }), chats[3]!];
     const session = fakeSession({ chats: many, projects });
     const view = mount(ChatSidebar, { props: { session, active: 'ws:c3', activeProject: null }, global, attachTo: body() });
+    await view.get('[data-node="project:2"]').trigger('click');
     await view.get('[data-chat="ws:c1"]').trigger('click', { ctrlKey: true });
     await view.get('[data-chat="ws:c4"]').trigger('click', { shiftKey: true });
     await view.get('[data-chat="telegram:-1"]').trigger('click', { ctrlKey: true });
@@ -117,11 +121,35 @@ describe('the sidebar', () => {
     await input.trigger('keydown', { key: 'Enter' });
     expect(session.calls.renameChat).toHaveBeenCalledWith('ws:c1', 'Diary');
     expect(view.find('[data-chat-editing]').exists()).toBe(false);
+    await view.get('[data-node="project:2"]').trigger('click');
     await view.get('[data-chat="telegram:-1"]').trigger('dblclick');
     expect(view.find('[data-chat-editing]').exists()).toBe(false);
     await view.get('[data-chat="ws:c1"]').trigger('dblclick', { ctrlKey: true });
     expect(view.find('[data-chat-editing]').exists()).toBe(false);
     view.unmount();
+  });
+
+  it('folds projects, tells what a folded one holds, and opens one by its arrow or the arrow keys', async () => {
+    const session = fakeSession({ chats: [...chats, chat('ws:c7', { title: 'Plan', kind: 'shared', project: 2, unread: 2 })], projects });
+    const view = mount(ChatSidebar, { props: { session, active: null, activeProject: null }, global });
+    expect(view.find('[data-chat="ws:c7"]').exists()).toBe(false);
+    expect(view.get('[data-node-summary="project:2"]').text()).toContain('2');
+    expect(view.get('[data-node="project:2"]').attributes('aria-expanded')).toBe('false');
+    await view.get('[data-node="project:2"]').trigger('keydown', { key: 'ArrowRight' });
+    expect(view.find('[data-chat="ws:c7"]').exists()).toBe(true);
+    expect(view.find('[data-node-summary="project:2"]').exists()).toBe(false);
+    await view.get('[data-node="project:2"]').trigger('keydown', { key: 'ArrowLeft' });
+    expect(view.find('[data-chat="ws:c7"]').exists()).toBe(false);
+    await view.get('[data-node="none"]').trigger('click');
+    expect(view.find('[data-chat="ws:c1"]').exists()).toBe(false);
+    view.unmount();
+    expect(JSON.parse(localStorage.getItem('mercurius.sidebar.nodes') ?? '{}')).toEqual({ 'project:2': false, none: false });
+  });
+
+  it('shows the project of the chat on screen open', () => {
+    const session = fakeSession({ chats, projects });
+    const view = mount(ChatSidebar, { props: { session, active: 'telegram:-1', activeProject: null }, global });
+    expect(view.find('[data-chat="telegram:-1"]').exists()).toBe(true);
   });
 
   it('says there are no chats yet', () => {

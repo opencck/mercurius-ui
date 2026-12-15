@@ -6,13 +6,13 @@
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatMember, type Clock, type Command, type Dial, type Layout, type Liveness,
-  type MachineCode, type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type State,
+  type MachineCode, type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
 import { offlineWriter, QUEUE_FRESH, readOffline, type OfflineStore } from './offline.js';
 import {
-  agentAdded, chatMarked, chatsLoaded, layoutLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
+  agentAdded, chatMarked, chatsLoaded, layoutLoaded, sidebarLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
   offlineRestored, own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
   unreadBumped, type AgentState, type ClientState,
 } from '../state/index.js';
@@ -108,6 +108,10 @@ export interface Session {
   layout(project: number | null): Promise<Layout | null>;
   /** Keeps the layout of a project on the server; the new version, or null when it was refused. */
   putLayout(project: number | null, layout: Record<string, unknown>): Promise<number | null>;
+  /** The open nodes of the list of chats as the server keeps them; null — the server keeps none (no `sidebar`) or refused. */
+  sidebarNodes(): Promise<SidebarNodes | null>;
+  /** Keeps the open nodes of the list on the server; the new version, or null. */
+  putSidebarNodes(nodes: Record<string, boolean>): Promise<number | null>;
 }
 
 const messageOf = (e: unknown): string => (e instanceof RpcError || e instanceof Error ? e.message : String(e)).slice(0, 300);
@@ -545,6 +549,16 @@ export function createSession(options: SessionOptions): Session {
       apply(s => layoutLoaded(s, AGENT, project, got.layout, got.version, got.dropped));
       return got;
     }),
+    sidebarNodes: () => (has('sidebar') ? ask(async () => {
+      const got = await client.sidebarNodes();
+      apply(s => sidebarLoaded(s, AGENT, got.version));
+      return got;
+    }) : Promise.resolve(null)),
+    putSidebarNodes: (nodes) => (has('sidebar') ? ask(async () => {
+      const version = await client.putSidebarNodes(nodes);
+      apply(s => sidebarLoaded(s, AGENT, version));
+      return version;
+    }) : Promise.resolve(null)),
     putLayout: (project, layout) => ask(async () => {
       const version = await client.putLayout(project, layout);
       apply(s => layoutLoaded(s, AGENT, project, layout, version));

@@ -66,6 +66,8 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     chatInfo: () => Promise.resolve({ project: null, model: 'anthropic/claude-sonnet', effort: 'medium', usage: '$0.42', context: { used: 83000, limit: 100000 } }),
     layout: () => Promise.resolve({ layout: {}, version: 0, dropped: [] }),
     putLayout: () => Promise.resolve(1),
+    sidebarNodes: () => Promise.resolve(null),
+    putSidebarNodes: () => Promise.resolve(null),
     commands: () => Promise.resolve([{ name: '/new', args: '', about: 'Start a new conversation' }, { name: '/model', args: '[name]', about: 'The model of this chat' }]),
   };
 }

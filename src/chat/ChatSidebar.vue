@@ -2,10 +2,11 @@
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
+import { useSidebarNodes } from '../app/nodes.js';
 import { NO_SELECTION, select, type Selection } from '../app/selection.js';
 import type { Session } from '../app/session.js';
-import { sidebarOf, type SidebarChat } from '../app/sidebar.js';
+import { archiveNodeOf, sidebarOf, type NodeKey, type SidebarChat, type SidebarGroup } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import { own, personalChat } from '../state/index.js';
 import ChatCreate from './ChatCreate.vue';
@@ -16,6 +17,8 @@ import { fill } from './words.js';
 // The left side of the chat view: the private chat with the agent, search, a new chat, the pinned chats, then chats
 // without a project and each project with its chats; archived ones folded at the end of their group. Several chats of
 // the app are chosen with Ctrl (Cmd) and Shift, as in a file manager, and deleted or archived together; Del asks first.
+// Projects are nodes of a tree, folded by default: an arrow (or the arrow keys) unfolds one, a folded one tells how many
+// chats it has, the unread and a running turn; what the member unfolded is kept on the server for all their devices.
 // spec: brief/client-app.md#вид-чат (main repository) — слева проекты и их чаты
 // spec: brief/client-app.md#чаты-клиентского-приложения (main repository) — выбор нескольких чатов
 const props = defineProps<{ session: Session; active: string | null; activeProject: number | null }>();
@@ -27,13 +30,14 @@ const NAMED = 5;
 const query = ref('');
 const creating = ref(false);
 const busy = ref(false);
-const unfolded = ref(new Set<string>());
+const store = useSidebarNodes(props.session);
+onUnmounted(() => store.stop());
 const selection = ref<Selection>(NO_SELECTION);
 const asking = ref(false);
 const refusedText = ref('');
 
 const agent = computed(() => props.session.agent.value);
-const view = computed(() => sidebarOf(agent.value, query.value));
+const view = computed(() => sidebarOf(agent.value, query.value, store.nodes.value, props.active));
 const personal = computed(() => (agent.value.member === null ? null : personalChat(agent.value.member.id)));
 const projects = computed(() => Object.values(agent.value.projects).sort((a, b) => a.name.localeCompare(b.name)));
 const online = computed(() => agent.value.connection === 'online');
@@ -42,8 +46,10 @@ const online = computed(() => agent.value.connection === 'online');
 const order = computed(() => {
   const ids = view.value.pinned.map(c => c.chat.id);
   for (const g of view.value.groups) {
-    ids.push(...g.chats.map(c => c.chat.id));
-    if (unfolded.value.has(String(g.project)) || query.value !== '') {
+    if (g.open) {
+      ids.push(...g.chats.map(c => c.chat.id));
+    }
+    if (g.open && g.archiveOpen) {
       ids.push(...g.archived.map(c => c.chat.id));
     }
   }
@@ -66,12 +72,20 @@ watch(() => agent.value.chats, () => {
   }
 });
 
-function fold(key: string): void {
-  const next = new Set(unfolded.value);
-  if (!next.delete(key)) {
-    next.add(key);
+/** Opens or folds a node: the member's choice, kept for all their devices. */
+function fold(key: NodeKey, open: boolean): void {
+  store.set(key, open);
+}
+
+/** Right and left on the head of a group open and fold it, as in a tree. */
+function onNodeKey(g: SidebarGroup, e: KeyboardEvent): void {
+  if (e.key === 'ArrowRight' && !g.open) {
+    e.preventDefault();
+    fold(g.key, true);
+  } else if (e.key === 'ArrowLeft' && g.open) {
+    e.preventDefault();
+    fold(g.key, false);
   }
-  unfolded.value = next;
 }
 
 function pick(chat: string, e: MouseEvent): void {
@@ -180,8 +194,19 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
       </section>
 
       <section v-for="g in view.groups" :key="String(g.project)" :data-group="g.project ?? 'none'">
-        <h3 class="mb-1 flex items-center gap-1 px-2 text-xs text-dimmed">
-          <template v-if="g.project === null">{{ t('noProject') }}</template>
+        <h3 class="mb-1 flex items-center gap-0.5 px-1 text-xs text-dimmed">
+          <button
+            type="button"
+            class="shrink-0 rounded p-0.5 hover:text-default"
+            :aria-expanded="g.open"
+            :aria-label="t(g.open ? 'tree.fold' : 'tree.unfold')"
+            :data-node="g.key"
+            @click="fold(g.key, !g.open)"
+            @keydown="onNodeKey(g, $event)"
+          >
+            <UIcon :name="g.open ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" />
+          </button>
+          <button v-if="g.project === null" type="button" class="min-w-0 truncate text-start hover:text-default" @click="fold(g.key, !g.open)">{{ t('noProject') }}</button>
           <button
             v-else
             type="button"
@@ -192,22 +217,29 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
           >
             <UIcon name="i-lucide-folder" class="shrink-0" /><span class="truncate">{{ g.name }}</span>
           </button>
+          <span v-if="!g.open" class="ms-auto flex shrink-0 items-center gap-1 ps-1" :data-node-summary="g.key">
+            <UIcon v-if="g.summary.working" name="i-lucide-loader-circle" class="animate-spin text-primary" :aria-label="t('status.working')" />
+            <span v-if="g.summary.unread > 0" class="rounded bg-primary/20 px-1 text-default" data-node-unread>{{ g.summary.unread >= 99 ? '99+' : g.summary.unread }}</span>
+            <span :title="fill('tree.chats', { n: g.summary.chats })">{{ g.summary.chats }}</span>
+          </span>
         </h3>
-        <ul>
-          <li v-for="c in g.chats" :key="c.chat.id">
-            <SidebarRow v-bind="rowProps(c)" @pick="pick" @members="emit('members', $event)" />
-          </li>
-        </ul>
-        <template v-if="g.archived.length > 0">
-          <button type="button" class="mt-1 flex items-center gap-1 px-2 text-xs text-dimmed hover:text-default" :data-archive="g.project ?? 'none'" @click="fold(String(g.project))">
-            <UIcon :name="unfolded.has(String(g.project)) ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" />
-            {{ t('archive') }} ({{ g.archived.length }})
-          </button>
-          <ul v-if="unfolded.has(String(g.project)) || query !== ''">
-            <li v-for="c in g.archived" :key="c.chat.id">
+        <template v-if="g.open">
+          <ul>
+            <li v-for="c in g.chats" :key="c.chat.id">
               <SidebarRow v-bind="rowProps(c)" @pick="pick" @members="emit('members', $event)" />
             </li>
           </ul>
+          <template v-if="g.archived.length > 0">
+            <button type="button" class="mt-1 flex items-center gap-1 px-2 text-xs text-dimmed hover:text-default" :aria-expanded="g.archiveOpen" :data-archive="g.project ?? 'none'" @click="fold(archiveNodeOf(g.project), !g.archiveOpen)">
+              <UIcon :name="g.archiveOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" />
+              {{ t('archive') }} ({{ g.archived.length }})
+            </button>
+            <ul v-if="g.archiveOpen">
+              <li v-for="c in g.archived" :key="c.chat.id">
+                <SidebarRow v-bind="rowProps(c)" @pick="pick" @members="emit('members', $event)" />
+              </li>
+            </ul>
+          </template>
         </template>
       </section>
     </div>

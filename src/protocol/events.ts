@@ -73,7 +73,9 @@ export type ChatEvent = ChatPayload & { chat: string; seq: number | null };
 
 export type Notice =
   | { type: 'chats.changed' }
-  | { type: 'layout.changed'; project: number | null; version: number };
+  | { type: 'layout.changed'; project: number | null; version: number }
+  /** the open nodes of the list changed on another device of the member */
+  | { type: 'sidebar.changed'; version: number };
 
 const id = (v: unknown): string | null => {
   const s = str(v, MAX_ID);
@@ -292,6 +294,10 @@ export function decodeEvent(params: unknown): ChatEvent | null {
 export function decodeNotice(method: string, params: unknown): Notice | null {
   if (method === 'chats.changed') {
     return { type: 'chats.changed' };
+  }
+  if (method === 'sidebar.changed' && isObj(params)) {
+    const version = int(params.version, 0);
+    return version === null ? null : { type: 'sidebar.changed', version };
   }
   if (method === 'layout.changed' && isObj(params)) {
     const project = params.project === null || params.project === undefined ? null : int(params.project, 1);

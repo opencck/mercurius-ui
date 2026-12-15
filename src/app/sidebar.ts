@@ -1,15 +1,36 @@
 // What the sidebar of the chat view shows: the pinned chats first, then chats without a project, then each project
 // with its chats (the member's own, shared, places of messengers); archived ones apart, at the end of their group.
-// Search by the title of a chat or the name of its project. Pure: the component only draws it.
-// spec: brief/client-app.md#вид-чат (main repository) — слева проекты и их чаты
+// Search by the title of a chat or the name of its project. The groups are nodes of a tree: a project and its archive
+// are folded unless the member opened them, the chats without a project are open unless the member folded them; the
+// project of the chat on screen and everything a search found are shown open without changing the choice. Pure: the
+// component only draws it.
+// spec: brief/client-app.md#вид-чат (main repository) — слева проекты и их чаты, дерево проектов
+// ref: references/hermes-agent/apps/desktop/src/store/layout.ts@e96221fa:L162-L186 ($sidebarWorkspaceNodeOpen) — явный выбор на узел, узел без записи берёт умолчание
 import type { ChatItem } from '../protocol/index.js';
 import { own, personalChat, type AgentState } from '../state/index.js';
 
 /** private — the member's own chat of the app, shared — a group chat of a project, telegram/slack — a place */
 export type ChatMark = 'personal' | 'private' | 'shared' | 'telegram' | 'slack' | 'place';
 
+/** A node of the tree: the chats without a project, a project, the archive of either. */
+export type NodeKey = 'none' | `project:${number}` | `archive:${'none' | number}`;
+/** The member's explicit choices by node; a node without one takes its default. */
+export type Nodes = Readonly<Record<string, boolean>>;
+
 export type SidebarChat = { chat: ChatItem; mark: ChatMark; working: boolean };
-export type SidebarGroup = { project: number | null; name: string; chats: SidebarChat[]; archived: SidebarChat[] };
+export type SidebarGroup = {
+  project: number | null;
+  name: string;
+  key: NodeKey;
+  chats: SidebarChat[];
+  archived: SidebarChat[];
+  /** the chats are shown */
+  open: boolean;
+  /** the archived chats are shown */
+  archiveOpen: boolean;
+  /** what a folded group tells without opening it */
+  summary: { chats: number; unread: number; working: boolean };
+};
 export type Sidebar = { pinned: SidebarChat[]; groups: SidebarGroup[]; empty: boolean };
 
 export function markOf(c: ChatItem): ChatMark {
@@ -19,6 +40,12 @@ export function markOf(c: ChatItem): ChatMark {
   return c.kind === 'shared' ? 'shared' : 'private';
 }
 
+export const nodeOf = (project: number | null): NodeKey => (project === null ? 'none' : `project:${project}`);
+export const archiveNodeOf = (project: number | null): NodeKey => `archive:${project ?? 'none'}`;
+
+/** Whether a node is open: the member's choice, else the chats without a project open and the rest folded. */
+export const isOpen = (nodes: Nodes, key: NodeKey): boolean => (Object.hasOwn(nodes, key) ? nodes[key] === true : key === 'none');
+
 const byRecent = (a: SidebarChat, b: SidebarChat): number =>
   (b.chat.lastMessageAt ?? '').localeCompare(a.chat.lastMessageAt ?? '') || a.chat.title.localeCompare(b.chat.title);
 
@@ -26,27 +53,47 @@ export function projectName(agent: AgentState, project: number): string {
   return own(agent.projects, String(project))?.name ?? '#' + String(project);
 }
 
-export function sidebarOf(agent: AgentState, query = ''): Sidebar {
+const newGroup = (project: number | null, name: string): SidebarGroup => ({
+  project, name, key: nodeOf(project), chats: [], archived: [], open: false, archiveOpen: false, summary: { chats: 0, unread: 0, working: false },
+});
+
+/**
+ * @param nodes the member's open and folded nodes
+ * @param active the chat on screen: its group is shown open
+ */
+export function sidebarOf(agent: AgentState, query = '', nodes: Nodes = {}, active: string | null = null): Sidebar {
   const q = query.trim().toLocaleLowerCase();
   const personal = agent.member === null ? null : personalChat(agent.member.id);
   const pinned: SidebarChat[] = [];
   const groups = new Map<number | null, SidebarGroup>();
   // projects the member sees, even without chats, so a new chat can start there
   for (const p of Object.values(agent.projects)) {
-    groups.set(p.id, { project: p.id, name: p.name, chats: [], archived: [] });
+    groups.set(p.id, newGroup(p.id, p.name));
   }
   let any = false;
+  let activeGroup: number | null | undefined;
+  let activeArchived = false;
   for (const chat of Object.values(agent.chats)) {
     if (chat.id === personal) {
       continue;
     }
     any = true;
-    const group = groups.get(chat.project) ?? { project: chat.project, name: chat.project === null ? '' : projectName(agent, chat.project), chats: [], archived: [] };
+    const group = groups.get(chat.project) ?? newGroup(chat.project, chat.project === null ? '' : projectName(agent, chat.project));
     groups.set(chat.project, group);
+    const working = own(agent.conversations, chat.id)?.status === 'working';
+    if (!chat.archived) {
+      group.summary.chats += 1;
+      group.summary.unread += chat.unread;
+      group.summary.working ||= working;
+    }
     if (q !== '' && !chat.title.toLocaleLowerCase().includes(q) && !group.name.toLocaleLowerCase().includes(q)) {
       continue;
     }
-    const item: SidebarChat = { chat, mark: markOf(chat), working: own(agent.conversations, chat.id)?.status === 'working' };
+    if (chat.id === active) {
+      activeGroup = chat.project;
+      activeArchived = chat.archived;
+    }
+    const item: SidebarChat = { chat, mark: markOf(chat), working };
     if (chat.archived) {
       group.archived.push(item);
     } else if (chat.pinned) {
@@ -62,6 +109,9 @@ export function sidebarOf(agent: AgentState, query = ''): Sidebar {
   for (const g of list) {
     g.chats.sort(byRecent);
     g.archived.sort(byRecent);
+    const here = activeGroup !== undefined && g.project === activeGroup;
+    g.open = q !== '' || here || isOpen(nodes, g.key);
+    g.archiveOpen = q !== '' || (here && activeArchived) || isOpen(nodes, archiveNodeOf(g.project));
   }
   return { pinned: pinned.sort(byRecent), groups: list, empty: !any };
 }

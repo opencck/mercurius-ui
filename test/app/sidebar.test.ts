@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../src/protocol/index.js';
-import { markOf, sidebarOf, unreadTotal } from '../../src/app/sidebar.js';
+import { isOpen, markOf, sidebarOf, unreadTotal } from '../../src/app/sidebar.js';
 import { agentAdded, chatsLoaded, emptyState, eventReceived, helloReceived, newAgent, projectsLoaded } from '../../src/state/index.js';
 
 const chat = (id: string, over: Partial<ChatItem> = {}): ChatItem => ({
@@ -43,6 +43,32 @@ describe('the sidebar of the chat view', () => {
     expect(sidebarOf(agent, 'rel').groups.map(g => g.chats.map(c => c.chat.id))).toEqual([['ws:c4']]);
     expect(sidebarOf(agent, 'SITE').groups.flatMap(g => g.chats.map(c => c.chat.id))).toEqual(['ws:c4', 'telegram:-100']);
     expect(sidebarOf(agent, 'nothing').groups).toEqual([]);
+  });
+
+  it('folds projects and their archives by default, and keeps chats without a project open', () => {
+    const view = sidebarOf(agent);
+    expect(view.groups.map(g => [g.name, g.open, g.archiveOpen])).toEqual([['', true, false], ['Archive', false, false], ['Site', false, false]]);
+    expect(isOpen({}, 'none')).toBe(true);
+    expect(isOpen({}, 'project:2')).toBe(false);
+    expect(isOpen({ none: false, 'project:2': true }, 'none')).toBe(false);
+  });
+
+  it('opens what the member chose, the archive of a project apart from the project', () => {
+    const view = sidebarOf(agent, '', { 'project:2': true, 'archive:none': true, none: false });
+    expect(view.groups.map(g => [g.key, g.open, g.archiveOpen])).toEqual([['none', false, true], ['project:3', false, false], ['project:2', true, false]]);
+  });
+
+  it('shows the project of the chat on screen and everything found, without changing the choice', () => {
+    const nodes = { 'project:2': false };
+    expect(sidebarOf(agent, '', nodes, 'ws:c4').groups.find(g => g.project === 2)?.open).toBe(true);
+    expect(sidebarOf(agent, 'rel', nodes).groups.map(g => g.open)).toEqual([true]);
+    expect(sidebarOf(agent, 'old', nodes).groups.map(g => g.archiveOpen)).toEqual([true]);
+    expect(nodes).toEqual({ 'project:2': false });
+  });
+
+  it('sums up a folded project: its chats, unread and a running turn', () => {
+    const site = sidebarOf(agent).groups.find(g => g.project === 2)!;
+    expect(site.summary).toEqual({ chats: 2, unread: 5, working: true });
   });
 
   it('marks places by messenger and counts unread of chats not on screen', () => {

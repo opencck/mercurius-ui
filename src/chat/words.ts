@@ -4,6 +4,9 @@ import { addWords, t } from '../i18n.js';
 
 addWords({
   en: {
+    'tree.fold': 'Fold',
+    'tree.unfold': 'Unfold',
+    'tree.chats': 'Chats: {n}',
     'select.count': 'Selected: {n}',
     'select.clear': 'Clear the selection',
     'select.deleteTitle': 'Delete {n} chats',
@@ -103,6 +106,9 @@ addWords({
     loading: 'Loading…',
   },
   ru: {
+    'tree.fold': 'Свернуть',
+    'tree.unfold': 'Развернуть',
+    'tree.chats': 'Чатов: {n}',
     'select.count': 'Выбрано: {n}',
     'select.clear': 'Снять выбор',
     'select.deleteTitle': 'Удалить чаты: {n}',
@@ -202,6 +208,9 @@ addWords({
     loading: 'Загрузка…',
   },
   zh: {
+    'tree.fold': '折叠',
+    'tree.unfold': '展开',
+    'tree.chats': '聊天：{n}',
     'select.count': '已选择：{n}',
     'select.clear': '取消选择',
     'select.deleteTitle': '删除 {n} 个聊天',
