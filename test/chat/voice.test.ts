@@ -123,15 +123,27 @@ describe('the recorder', () => {
       }
     }
     const analyser = { fftSize: 0, getFloatTimeDomainData: (out: Float32Array) => out.fill(0.5) };
+    const tap = { connect: vi.fn(), onaudioprocess: null as null | ((e: { inputBuffer: { getChannelData(c: number): Float32Array } }) => void) };
     class Audio {
+      sampleRate = 48000;
+      destination = {};
       createMediaStreamSource() { return { connect: () => undefined }; }
       createAnalyser() { return analyser; }
+      createScriptProcessor() { return tap; }
       close() { return Promise.resolve(); }
     }
     const r = createRecorder(() => undefined, { ...x.e, Recorder: Counting, Audio });
+    const heard: number[] = [];
+    const off = r.samples!((s, rate) => heard.push(s.length, rate));
     expect(r.level!()).toBeNull();
     await r.start();
     expect(r.level!()).toBeCloseTo(0.5);
+    tap.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4096) } });
+    expect(heard).toEqual([4096, 48000]);
+    expect(tap.connect).toHaveBeenCalled();
+    off();
+    tap.onaudioprocess!({ inputBuffer: { getChannelData: () => new Float32Array(4096) } });
+    expect(heard).toHaveLength(2);
     x.advance(4000);
     const first = await r.split!();
     expect(first).toMatchObject({ duration: 4 });

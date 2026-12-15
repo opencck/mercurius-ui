@@ -25,9 +25,17 @@ type RecorderClass = { new (stream: MediaStream, options?: { mimeType?: string }
 
 /** The part of Web Audio the loudness is read with. */
 type AnalyserLike = { fftSize: number; getFloatTimeDomainData(out: Float32Array): void };
+type ProcessorLike = {
+  connect(to: unknown): unknown;
+  onaudioprocess: ((e: { inputBuffer: { getChannelData(channel: number): Float32Array } }) => void) | null;
+};
 type AudioContextLike = {
-  createMediaStreamSource(stream: MediaStream): { connect(to: AnalyserLike): unknown };
+  createMediaStreamSource(stream: MediaStream): { connect(to: AnalyserLike | ProcessorLike): unknown };
   createAnalyser(): AnalyserLike;
+  /** the samples of the microphone, for a stream of a dictation */
+  createScriptProcessor?(size: number, inputs: number, outputs: number): ProcessorLike;
+  readonly destination?: unknown;
+  readonly sampleRate?: number;
   close(): Promise<void>;
 };
 
@@ -70,6 +78,11 @@ export interface Recorder {
   split?(): Promise<Recording | null>;
   /** The loudness now, RMS of samples in −1…1; null — not recording or not measured. */
   level?(): number | null;
+  /**
+   * The float samples of the microphone while recording, with their rate: the sound of a stream of a dictation. Set
+   * before start; the result takes the listener away. Never called where Web Audio cannot give them.
+   */
+  samples?(fn: (samples: Float32Array, rate: number) => void): () => void;
 }
 
 /**
@@ -94,6 +107,7 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
   let audio: AudioContextLike | null = null;
   let analyser: AnalyserLike | null = null;
   let samples: Float32Array<ArrayBuffer> | null = null;
+  const sampleListeners = new Set<(samples: Float32Array, rate: number) => void>();
 
   const release = (): void => {
     tick?.();
@@ -203,7 +217,19 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
           analyser = audio.createAnalyser();
           analyser.fftSize = 1024;
           samples = new Float32Array(analyser.fftSize);
-          audio.createMediaStreamSource(stream).connect(analyser);
+          const source = audio.createMediaStreamSource(stream);
+          source.connect(analyser);
+          if (sampleListeners.size > 0 && audio.createScriptProcessor !== undefined && audio.destination !== undefined) {
+            const ctx = audio;
+            const tap = ctx.createScriptProcessor!(4096, 1, 1);
+            tap.onaudioprocess = (e) => {
+              const data = e.inputBuffer.getChannelData(0);
+              sampleListeners.forEach(fn => fn(data, ctx.sampleRate ?? 48000));
+            };
+            source.connect(tap);
+            // a processor runs only while connected to the output; it writes nothing there, so nothing is heard
+            tap.connect(ctx.destination);
+          }
         } catch {
           audio = null;
           analyser = null;
@@ -228,6 +254,12 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
         splitting = true;
         current.stop();
       });
+    },
+    samples(fn) {
+      sampleListeners.add(fn);
+      return () => {
+        sampleListeners.delete(fn);
+      };
     },
     level() {
       if (analyser === null || samples === null || state.value !== 'recording') {

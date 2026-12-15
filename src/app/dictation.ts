@@ -3,14 +3,18 @@
 // recognises it, and the text comes into the input where it started — the person reads and sends it. Fast typing is
 // never touched (hold.ts); a field that is not an input of a chat (the search, a dialog) keeps its space bar. While the
 // person speaks, the recording is cut at the pauses (pauses.ts) and each piece is recognised at once: its text comes
-// into the input in the order spoken, without waiting for the space bar to be let go.
-// spec: brief/client-app.md#голос-в-клиентском-приложении (main repository) — диктовка удержанием пробела
+// into the input in the order spoken, without waiting for the space bar to be let go. While the agent has a model that
+// recognises a stream, the sound goes to it as it is spoken instead and the text heard so far shows under the input;
+// a stream that does not open or breaks falls back to the pieces, nothing of the sound is lost.
+// spec: brief/client-app.md#потоковая-диктовка (main repository)
+// spec: brief/client-app.md#диктовка-удержанием-пробела (main repository)
 import { computed, onUnmounted, ref, type ComputedRef, type Ref } from 'vue';
 import { t } from '../i18n.js';
 import { HOLD_MS, holdStep, IDLE, type HoldState } from './hold.js';
 import { pausesFrom, pauseStep, spoke, type PauseState } from './pauses.js';
+import { joinBytes, Pcm16k, toBase64 } from './pcm.js';
 import { canRecord, createRecorder, type Recorder, type Recording } from './recorder.js';
-import type { Session } from './session.js';
+import type { Session, SpeechStreamLink } from './session.js';
 import { activeInput } from './type-focus.js';
 
 export type DictationPhase = 'idle' | 'recording' | 'recognising';
@@ -24,6 +28,8 @@ export interface Dictation {
   readonly seconds: Ref<number>;
   /** what went wrong with the last dictation; '' — nothing */
   readonly problem: Ref<string>;
+  /** the text a stream heard so far; '' — none */
+  readonly partial: Ref<string>;
   stop(): void;
 }
 
@@ -53,10 +59,15 @@ const joined = (add: (s: string) => void, before: () => string, text: string): v
 
 /** how often the loudness is read while recording */
 const METER_MS = 50;
+/** how often the sound of a stream goes to the server */
+const STREAM_MS = 250;
+/** the largest piece of a stream the server takes: two seconds of 16 kHz PCM */
+const STREAM_PIECE = 64000;
 
 export function useDictation(session: Session, enabled: () => boolean, recorder: Recorder = createRecorder(() => undefined), recordable: () => boolean = canRecord): Dictation {
   const phase = ref<DictationPhase>('idle');
   const problem = ref('');
+  const partial = ref('');
   const available = computed(() => session.has('dictation') && recordable());
   const why = computed(() => (!session.has('dictation') ? t('dictation.noSpeech') : !recordable() ? t('voice.unavailable') : ''));
   let state: HoldState = IDLE;
@@ -83,6 +94,54 @@ export function useDictation(session: Session, enabled: () => boolean, recorder:
   let meter: ReturnType<typeof setInterval> | null = null;
   /** the piece being cut: the recorder ends it before it stops */
   let cutting: Promise<unknown> = Promise.resolve();
+  /** the stream of the dictation, while it works */
+  let link: SpeechStreamLink | null = null;
+  /** the sound of the microphone not yet sent */
+  let pending: Uint8Array[] = [];
+  let offSamples: (() => void) | null = null;
+  let pump: ReturnType<typeof setInterval> | null = null;
+  let sending: Promise<void> = Promise.resolve();
+
+  const stopStream = (): void => {
+    if (pump !== null) {
+      clearInterval(pump);
+      pump = null;
+    }
+    offSamples?.();
+    offSamples = null;
+  };
+
+  /** The stream broke: the dictation goes on in pieces from the same recording. */
+  function streamBroke(): void {
+    link?.cancel();
+    link = null;
+    pending = [];
+    stopStream();
+    partial.value = '';
+    if (phase.value === 'recording') {
+      listen();
+    }
+  }
+
+  /** Sends the sound gathered so far, after what was sent before; the answer is the text heard so far. */
+  function flush(): Promise<void> {
+    sending = sending.then(async () => {
+      if (link === null || pending.length === 0) {
+        return;
+      }
+      const bytes = joinBytes(pending);
+      pending = [];
+      for (let at = 0; at < bytes.length && link !== null; at += STREAM_PIECE) {
+        const text = await link.send(toBase64(bytes.subarray(at, at + STREAM_PIECE)));
+        if (text === null) {
+          streamBroke();
+          return;
+        }
+        partial.value = text;
+      }
+    });
+    return sending;
+  }
 
   const stopMeter = (): void => {
     if (meter !== null) {
@@ -144,21 +203,81 @@ export function useDictation(session: Session, enabled: () => boolean, recorder:
     const el = document.activeElement;
     current = el instanceof HTMLTextAreaElement && el.matches(INPUTS) ? () => el.value : () => '';
     problem.value = '';
+    partial.value = '';
     phase.value = 'recording';
     generation++;
+    const gen = generation;
     pieces = 0;
+    pending = [];
+    const streamed = session.has('dictation.stream') && recorder.samples !== undefined;
+    if (streamed) {
+      let pcm: Pcm16k | null = null;
+      offSamples = recorder.samples!((samples, rate) => {
+        pcm ??= new Pcm16k(rate);
+        pending.push(pcm.push(samples));
+      });
+    }
+    const opening = streamed ? session.openSpeechStream() : Promise.resolve(null);
     await recorder.start();
     if (recorder.state.value === 'failed') {
+      stopStream();
+      void opening.then(l => l?.cancel());
       problem.value = t('voice.' + recorder.error.value);
       phase.value = 'idle';
       state = IDLE;
       return;
     }
-    listen();
+    const opened = await opening;
+    if (gen !== generation || phase.value !== 'recording') {
+      opened?.cancel();
+      return;
+    }
+    if (opened === null) {
+      stopStream();
+      listen();
+      return;
+    }
+    link = opened;
+    pump = setInterval(() => void flush(), STREAM_MS);
   }
 
   async function finish(): Promise<void> {
     stopMeter();
+    if (link !== null) {
+      if (pump !== null) {
+        clearInterval(pump);
+        pump = null;
+      }
+      await flush();
+    }
+    const streaming = link;
+    if (streaming !== null) {
+      link = null;
+      stopStream();
+      // the recording is kept: if the stream gives no text, it is recognised as a file
+      const recording = recorder.stop();
+      phase.value = 'recognising';
+      const to = deliver;
+      const before = current;
+      const gen = generation;
+      const text = await streaming.close();
+      if (gen !== generation) {
+        return;
+      }
+      partial.value = '';
+      if (text === null) {
+        recognise(recording);
+      } else if (text.trim() === '') {
+        problem.value = t('dictation.empty');
+      } else if (to !== null) {
+        joined(to, before, text.trim());
+      }
+      await queue.catch(() => undefined);
+      if (gen === generation) {
+        phase.value = 'idle';
+      }
+      return;
+    }
     // the piece being cut ends first: the last one follows it
     await cutting.catch(() => undefined);
     const last = recorder.stop();
@@ -176,6 +295,10 @@ export function useDictation(session: Session, enabled: () => boolean, recorder:
 
   function cancel(): void {
     stopMeter();
+    link?.cancel();
+    link = null;
+    stopStream();
+    partial.value = '';
     generation++;
     recorder.cancel();
     phase.value = 'idle';
@@ -252,5 +375,5 @@ export function useDictation(session: Session, enabled: () => boolean, recorder:
     cancel();
   };
   onUnmounted(stop);
-  return { available, why, phase, seconds: recorder.seconds, problem, stop };
+  return { available, why, phase, seconds: recorder.seconds, problem, partial, stop };
 }

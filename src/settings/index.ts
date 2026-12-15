@@ -18,7 +18,7 @@ export interface Settings {
   theme: Theme;
   /** the view the app opens in */
   view: ViewKind;
-  /** holding the space bar dictates into the input (spec: brief/client-app.md#голос-в-клиентском-приложении) */
+  /** holding the space bar dictates into the input (spec: brief/client-app.md#диктовка-удержанием-пробела) */
   voiceInput: 'on' | 'off';
 }
 

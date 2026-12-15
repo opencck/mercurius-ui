@@ -52,6 +52,13 @@ export interface SessionOptions {
 /** `quote` — the piece of the message of `replyTo` the person selected */
 export type SendOptions = { files?: Attachment[]; replyTo?: string; quote?: string };
 
+/** A stream of a dictation: the sound by pieces, the text heard so far, the whole text at the end; null — it failed. */
+export interface SpeechStreamLink {
+  send(pcm: string): Promise<string | null>;
+  close(): Promise<string | null>;
+  cancel(): void;
+}
+
 export interface Session {
   readonly state: ShallowRef<ClientState>;
   readonly agent: ComputedRef<AgentState>;
@@ -114,6 +121,8 @@ export interface Session {
    * the reason in `error`.
    */
   dictate(sound: Blob, type: string): Promise<string | null>;
+  /** A stream of a dictation while the agent has a model that takes one (`dictation.stream`); null — none opened. */
+  openSpeechStream(): Promise<SpeechStreamLink | null>;
   /** The open nodes of the list of chats as the server keeps them; null — the server keeps none (no `sidebar`) or refused. */
   sidebarNodes(): Promise<SidebarNodes | null>;
   /** Keeps the open nodes of the list on the server; the new version, or null. */
@@ -573,6 +582,23 @@ export function createSession(options: SessionOptions): Session {
         }
         return client.speechText(ticket.file);
       });
+    },
+    async openSpeechStream() {
+      if (!has('dictation.stream')) {
+        return null;
+      }
+      // a stream that fails falls back to the dictation by pieces: quietly, the person sees no error of it
+      const id = await client.speechStreamOpen().catch(() => null);
+      if (id === null) {
+        return null;
+      }
+      return {
+        send: (pcm: string) => client.speechStreamAudio(id, pcm).catch(() => null),
+        close: () => client.speechStreamClose(id).catch(() => null),
+        cancel: () => {
+          client.speechStreamCancel(id).catch(() => undefined);
+        },
+      };
     },
     sidebarNodes: () => (has('sidebar') ? ask(async () => {
       const got = await client.sidebarNodes();

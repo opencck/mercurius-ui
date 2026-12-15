@@ -6,8 +6,13 @@ import type { Recorder, Recording } from '../../src/app/recorder.js';
 import { activateInput } from '../../src/app/type-focus.js';
 import { fakeSession } from '../chat/fake-session.js';
 
+/** the hosts mounted by a test: each listens on the window until unmounted */
+const mounted: { unmount(): void }[] = [];
+
 afterEach(() => {
+  mounted.splice(0).forEach(v => v.unmount());
   document.body.innerHTML = '';
+  vi.restoreAllMocks();
 });
 
 function fakeRecorder(): Recorder & { started: number } {
@@ -49,6 +54,7 @@ function setup(features: string[], on = true) {
     },
   });
   const view = mount(Host, { attachTo: document.body });
+  mounted.push(view);
   const area = view.element as HTMLTextAreaElement;
   area.focus();
   return { session, dictate, recorder, text, area, view, d: () => d };
@@ -208,4 +214,91 @@ describe('dictation by holding the space bar', () => {
     expect(s.text.value).toBe('words');
     vi.useRealTimers();
   });
+
+  describe('with a model that takes a stream', () => {
+    function streamed(sends: (string | null)[], close: string | null) {
+      vi.useFakeTimers();
+      vi.spyOn(performance, 'now').mockReturnValue(0);
+      const s = setup(['dictation', 'dictation.stream']);
+      s.text.value = '';
+      let feed: ((samples: Float32Array, rate: number) => void) | null = null;
+      Object.assign(s.recorder, {
+        samples: (fn: (samples: Float32Array, rate: number) => void) => {
+          feed = fn;
+          return () => {
+            feed = null;
+          };
+        },
+      });
+      const sent: string[] = [];
+      const link = {
+        send: vi.fn((pcm: string) => {
+          sent.push(pcm);
+          return Promise.resolve(sends.length > 0 ? sends.shift()! : 'still');
+        }),
+        close: vi.fn(() => Promise.resolve(close)),
+        cancel: vi.fn(),
+      };
+      Object.assign(s.session, { openSpeechStream: vi.fn(() => Promise.resolve(link)) });
+      return { ...s, link, sent, feed: (n: number) => feed?.(new Float32Array(n).fill(0.25), 48000), fed: () => feed !== null };
+    }
+
+    it('sends the sound as it is spoken, shows the text heard so far and puts the whole text in', async () => {
+      const s = streamed(['раз', 'раз два'], 'Раз, два, три.');
+      press('keydown', 0);
+      press('keydown', 600, true);
+      await flushPromises();
+      expect(s.fed()).toBe(true);
+      s.feed(4800);
+      await vi.advanceTimersByTimeAsync(260);
+      expect(s.sent).toHaveLength(1);
+      // 4800 samples at 48 kHz are 1600 at 16 kHz, 3200 bytes
+      expect(atob(s.sent[0]!).length).toBe(3200);
+      expect(s.d().partial.value).toBe('раз');
+      s.feed(4800);
+      press('keyup', 3000);
+      await vi.advanceTimersByTimeAsync(500);
+      await flushPromises();
+      expect(s.sent).toHaveLength(2);
+      expect(s.link.close).toHaveBeenCalled();
+      expect(s.dictate).not.toHaveBeenCalled();
+      expect(s.text.value).toBe('Раз, два, три.');
+      expect(s.d().partial.value).toBe('');
+      expect(s.d().phase.value).toBe('idle');
+      vi.useRealTimers();
+    });
+
+    it('recognises the recording as a file when the stream gives no text', async () => {
+      const s = streamed([], null);
+      press('keydown', 0);
+      press('keydown', 600, true);
+      await flushPromises();
+      s.feed(4800);
+      press('keyup', 3000);
+      await vi.advanceTimersByTimeAsync(500);
+      await flushPromises();
+      expect(s.dictate).toHaveBeenCalledTimes(1);
+      expect(s.text.value).toBe('dictated words');
+      vi.useRealTimers();
+    });
+
+    it('goes on in pieces when the stream breaks while speaking', async () => {
+      const s = streamed([null], 'never');
+      press('keydown', 0);
+      press('keydown', 600, true);
+      await flushPromises();
+      s.feed(4800);
+      await vi.advanceTimersByTimeAsync(260);
+      expect(s.link.cancel).toHaveBeenCalled();
+      expect(s.fed()).toBe(false);
+      press('keyup', 3000);
+      await vi.advanceTimersByTimeAsync(500);
+      await flushPromises();
+      expect(s.link.close).not.toHaveBeenCalled();
+      expect(s.dictate).toHaveBeenCalledTimes(1);
+      expect(s.text.value).toBe('dictated words');
+      vi.useRealTimers();
+    });
+  });
 });
+

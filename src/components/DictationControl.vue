@@ -11,7 +11,7 @@ import type { SettingsStore } from '../settings/index.js';
 // The switch of the voice input in the header and the sign of a dictation: while it is on, holding the space bar
 // dictates into the input. Unavailable — and saying why — when the agent does not recognise speech or this device
 // cannot record. Off by default: a held space bar is no surprise to anyone who did not ask for it.
-// spec: brief/client-app.md#голос-в-клиентском-приложении (main repository) — переключатель «голосовой ввод»
+// spec: brief/client-app.md#диктовка-удержанием-пробела (main repository) — переключатель «голосовой ввод»
 const props = defineProps<{ session: Session; settings: SettingsStore }>();
 
 const on = computed(() => props.settings.state.voiceInput === 'on');
@@ -48,6 +48,7 @@ function toggle(): void {
       <template v-if="dictation.phase.value === 'recording'">
         <span class="size-2 animate-pulse rounded-full bg-error" />
         <span>{{ fill('dictation.recording', { time: clock }) }}</span>
+        <span v-if="dictation.partial.value !== ''" class="max-w-md truncate text-muted" data-dictation-partial>{{ dictation.partial.value.slice(-80) }}</span>
       </template>
       <template v-else-if="dictation.phase.value === 'recognising'">
         <UIcon name="i-lucide-loader-circle" class="animate-spin" />

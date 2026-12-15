@@ -71,6 +71,9 @@ const CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** a stream of a chat as one key: a chat id has no line break */
 const streamKey = (chat: string, stream: string): string => `${chat}\n${stream}`;
 
+/** The text of an answer of speech, bounded. */
+const textOf = (v: unknown): string | null => (typeof v === 'object' && v !== null && typeof (v as { text?: unknown }).text === 'string' ? (v as { text: string }).text.slice(0, 8000) : null);
+
 export class AppClient {
   private readonly connection: Connection;
   private rpc: RpcClient;
@@ -360,6 +363,25 @@ export class AppClient {
   /** The text of a dictation uploaded with `dictation` (`dictation` in the features). */
   async speechText(file: string): Promise<string> {
     return this.typed('speech.text', { file }, v => (typeof v === 'object' && v !== null && typeof (v as { text?: unknown }).text === 'string' ? (v as { text: string }).text.slice(0, 8000) : null));
+  }
+
+  /** Opens a stream of a dictation (`dictation.stream` in the features): its id. */
+  async speechStreamOpen(): Promise<string> {
+    return this.typed('speech.stream.open', {}, v => (typeof v === 'object' && v !== null && typeof (v as { stream?: unknown }).stream === 'string' ? (v as { stream: string }).stream.slice(0, 64) : null));
+  }
+
+  /** A piece of the sound of the stream, base64 of 16 kHz mono PCM: the text heard so far. */
+  async speechStreamAudio(stream: string, pcm: string): Promise<string> {
+    return this.typed('speech.stream.audio', { stream, pcm }, textOf);
+  }
+
+  /** Ends the sound of the stream: the whole text. */
+  async speechStreamClose(stream: string): Promise<string> {
+    return this.typed('speech.stream.close', { stream }, textOf);
+  }
+
+  async speechStreamCancel(stream: string): Promise<void> {
+    await this.typed('speech.stream.cancel', { stream }, () => true);
   }
 
   /** The path to GET a file a message of the chat carried. */

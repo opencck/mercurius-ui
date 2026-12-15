@@ -3,7 +3,7 @@
 // is held long enough the space it typed is taken back and the recording starts; letting it go stops it; a recording
 // shorter than words is dropped; the window losing the focus — the key-up will never come — cancels it. Pure: the
 // caller does the actions.
-// spec: brief/client-app.md#голос-в-клиентском-приложении (main repository) — диктовка удержанием пробела
+// spec: brief/client-app.md#диктовка-удержанием-пробела (main repository)
 // Образца в hermes нет: там диктовка включается нажатием, без удержания (apps/desktop/src/lib/keybinds/actions.ts@e96221fa:L150).
 
 /** how long the space bar is held before the recording starts */
