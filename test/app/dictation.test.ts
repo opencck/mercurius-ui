@@ -166,6 +166,30 @@ describe('dictation by holding the space bar', () => {
     vi.useRealTimers();
   });
 
+  it('asks as well while the agent recognises no speech, and leaves it alone when the input is off and speech is there', async () => {
+    vi.useFakeTimers();
+    const none = setup([], false);
+    const off = setup(['dictation'], false);
+    await vi.advanceTimersByTimeAsync(61000);
+    expect(none.refresh).toHaveBeenCalledTimes(1);
+    expect(off.refresh).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('does not show an older error of the agent when the recording gave no sound', async () => {
+    const s = setup(['dictation']);
+    s.session.error.value = 'projects: an answer of a wrong shape';
+    Object.assign(s.recorder, { stop: () => Promise.resolve(null) });
+    press('keydown', 0);
+    press('keydown', 600, true);
+    await flushPromises();
+    press('keyup', 3000);
+    await flushPromises();
+    expect(s.dictate).not.toHaveBeenCalled();
+    expect(s.d().problem.value).not.toContain('projects');
+    expect(s.d().problem.value).not.toBe('');
+  });
+
   it('recognises the whole recording on a device that gives no samples', async () => {
     const s = setup(['dictation']);
     s.text.value = '';

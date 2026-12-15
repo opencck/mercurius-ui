@@ -208,13 +208,17 @@ export function useDictation(session: Session, enabled: () => boolean, recorder:
     if (text === null) {
       // no stream, or it gave no text: the whole recording is recognised
       const sound = await recording.catch(() => null);
-      text = sound === null || gen !== generation ? null : await session.dictate(sound.blob, sound.type);
+      if (gen !== generation) {
+        return;
+      }
+      text = sound === null ? null : await session.dictate(sound.blob, sound.type);
       if (gen !== generation) {
         return;
       }
       if (text === null) {
-        // what the stream heard before it broke stays in the input
-        problem.value = session.error.value !== '' ? session.error.value : t('dictation.failed');
+        // what the stream heard before it broke stays in the input; a recording that gave no sound asked the agent
+        // nothing, so the agent's last error is not about it
+        problem.value = sound !== null && session.error.value !== '' ? session.error.value : t('dictation.failed');
         phase.value = 'idle';
         return;
       }
@@ -298,9 +302,10 @@ export function useDictation(session: Session, enabled: () => boolean, recorder:
       onDown(new KeyboardEvent('keydown', { key: ' ', code: 'Space', repeat: true }));
     }
   }, 100);
-  // while the voice input is on, the way of the next dictation follows the agent
+  // while the voice input is on, the way of the next dictation follows the agent; while the agent recognises no
+  // speech the switch waits for it to start, whether it is on or not
   let asking: ReturnType<typeof setInterval> | null = setInterval(() => {
-    if (enabled() && available.value && phase.value === 'idle') {
+    if (phase.value === 'idle' && recordable() && (enabled() || !session.has('dictation'))) {
       void session.refreshFeatures();
     }
   }, FEATURES_MS);
