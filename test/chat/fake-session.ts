@@ -48,6 +48,7 @@ function makeCalls() {
     renameChat: ok(),
     archiveChat: ok(),
     deleteChat: ok(),
+    deleteChats: vi.fn((chats: string[]) => Promise.resolve({ deleted: chats, refused: [] as string[] })),
     pinChat: ok(),
     joinChat: ok(),
     leaveChat: ok(),

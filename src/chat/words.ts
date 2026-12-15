@@ -4,6 +4,12 @@ import { addWords, t } from '../i18n.js';
 
 addWords({
   en: {
+    'select.count': 'Selected: {n}',
+    'select.clear': 'Clear the selection',
+    'select.deleteTitle': 'Delete {n} chats',
+    'select.confirm': 'Delete these chats? {titles}. Their history is gone for everyone in them.',
+    'select.more': 'and {n} more',
+    'select.refused': 'Not deleted: {titles}.',
     stop: 'Stop',
     working: 'The agent is working…',
     olderMessages: 'Earlier messages',
@@ -97,6 +103,12 @@ addWords({
     loading: 'Loading…',
   },
   ru: {
+    'select.count': 'Выбрано: {n}',
+    'select.clear': 'Снять выбор',
+    'select.deleteTitle': 'Удалить чаты: {n}',
+    'select.confirm': 'Удалить эти чаты? {titles}. Их история пропадёт у всех участников.',
+    'select.more': 'и ещё {n}',
+    'select.refused': 'Не удалены: {titles}.',
     stop: 'Остановить',
     working: 'Агент работает…',
     olderMessages: 'Ранние сообщения',
@@ -190,6 +202,12 @@ addWords({
     loading: 'Загрузка…',
   },
   zh: {
+    'select.count': '已选择：{n}',
+    'select.clear': '取消选择',
+    'select.deleteTitle': '删除 {n} 个聊天',
+    'select.confirm': '删除这些聊天？{titles}。所有成员的历史记录都会消失。',
+    'select.more': '另外 {n} 个',
+    'select.refused': '未删除：{titles}。',
     stop: '停止',
     working: '代理正在工作…',
     olderMessages: '更早的消息',

@@ -7,9 +7,10 @@ import { t } from '../i18n.js';
 import ChatActions from './ChatActions.vue';
 import './words.js';
 
-// One chat in the sidebar: the mark of its kind, the title, a running turn, unread messages and its menu.
-defineProps<{ session: Session; item: SidebarChat; active: boolean }>();
-const emit = defineEmits<{ open: [chat: string]; members: [chat: string] }>();
+// One chat in the sidebar: the mark of its kind, the title, a running turn, unread messages and its menu. A click with
+// Ctrl, Cmd or Shift chooses the row instead of opening it; the list decides.
+withDefaults(defineProps<{ session: Session; item: SidebarChat; active: boolean; selected?: boolean }>(), { selected: false });
+const emit = defineEmits<{ members: [chat: string]; pick: [chat: string, e: MouseEvent] }>();
 
 const ICONS: Record<ChatMark, string> = {
   personal: 'i-lucide-bot',
@@ -22,8 +23,19 @@ const ICONS: Record<ChatMark, string> = {
 </script>
 
 <template>
-  <div class="group flex items-center rounded" :class="[active ? 'bg-elevated font-medium' : 'hover:bg-elevated/60', item.chat.archived ? 'opacity-60' : '']">
-    <button type="button" class="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-start text-sm" :data-chat="item.chat.id" :aria-current="active ? 'page' : undefined" @click="emit('open', item.chat.id)">
+  <div
+    class="group flex items-center rounded"
+    :class="[selected ? 'bg-primary/15 ring-1 ring-primary/40' : active ? 'bg-elevated font-medium' : 'hover:bg-elevated/60', item.chat.archived ? 'opacity-60' : '']"
+    :aria-selected="selected"
+    :data-selected="selected ? '' : undefined"
+  >
+    <button
+      type="button"
+      class="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-start text-sm"
+      :data-chat="item.chat.id"
+      :aria-current="active ? 'page' : undefined"
+      @click="emit('pick', item.chat.id, $event)"
+    >
       <UIcon :name="ICONS[item.mark]" class="shrink-0" :aria-label="t('kind.' + item.mark)" />
       <span class="truncate">{{ item.chat.title }}</span>
       <UIcon v-if="item.working" name="i-lucide-loader-circle" class="shrink-0 animate-spin text-primary" :aria-label="t('status.working')" />

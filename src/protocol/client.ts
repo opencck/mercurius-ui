@@ -10,7 +10,7 @@
 import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
-  decodeVersion, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
+  decodeVersion, decodeDeletion, type Deletion, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
   type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatInfo, decodeChatMembers, decodeProjectFiles,
   decodeProjectInfo, type ChatInfo, type ChatMember, type ProjectFiles, type ProjectInfo,
 } from './api.js';
@@ -218,6 +218,15 @@ export class AppClient {
   async deleteChat(chat: string): Promise<void> {
     await this.ok('chats.delete', { chat });
     this.watched.delete(chat);
+  }
+
+  /** Several chats in one call (`bulk` in the features): up to 50; what went and what was refused. */
+  async deleteChats(chats: string[]): Promise<Deletion> {
+    const result = await this.typed('chats.delete', { chats }, decodeDeletion);
+    for (const chat of result.deleted) {
+      this.watched.delete(chat);
+    }
+    return result;
   }
 
   async inviteToChat(chat: string, member: number): Promise<void> {

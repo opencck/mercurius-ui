@@ -85,6 +85,8 @@ export interface Session {
   renameChat(chat: string, title: string): Promise<boolean>;
   archiveChat(chat: string, archived: boolean): Promise<boolean>;
   deleteChat(chat: string): Promise<boolean>;
+  /** Deletes several chats at once; the ones the server refused come back in `refused`. */
+  deleteChats(chats: string[]): Promise<{ deleted: string[]; refused: string[] }>;
   pinChat(chat: string, pinned: boolean): Promise<boolean>;
   joinChat(chat: string): Promise<boolean>;
   leaveChat(chat: string): Promise<boolean>;
@@ -293,6 +295,39 @@ export function createSession(options: SessionOptions): Session {
     return listing;
   }
 
+  /**
+   * Deletes a selection of chats: in calls of up to 50 where the server takes a list (`bulk`), else one call per chat.
+   * The chats the server refused are named back; the list is read again after.
+   * spec: brief/client-app.md#чаты-клиентского-приложения — выбор нескольких чатов
+   */
+  async function deleteChats(chats: string[]): Promise<{ deleted: string[]; refused: string[] }> {
+    const deleted: string[] = [];
+    const refused: string[] = [];
+    try {
+      if (has('bulk')) {
+        for (let i = 0; i < chats.length; i += 50) {
+          const r = await client.deleteChats(chats.slice(i, i + 50));
+          deleted.push(...r.deleted);
+          refused.push(...r.refused.map(x => x.chat));
+        }
+      } else {
+        for (const chat of chats) {
+          try {
+            await client.deleteChat(chat);
+            deleted.push(chat);
+          } catch {
+            refused.push(chat);
+          }
+        }
+      }
+    } catch (e) {
+      fail(e);
+      refused.push(...chats.filter(c => !deleted.includes(c) && !refused.includes(c)));
+    }
+    void refreshChats();
+    return { deleted, refused };
+  }
+
   /** Runs an action of the list of chats; the list is read again after it (the event may come later). */
   async function act(run: () => Promise<unknown>): Promise<boolean> {
     try {
@@ -481,6 +516,7 @@ export function createSession(options: SessionOptions): Session {
     renameChat: (chat, title) => act(() => client.renameChat(chat, title)),
     archiveChat: (chat, archived) => act(() => client.archiveChat(chat, archived)),
     deleteChat: (chat) => act(() => client.deleteChat(chat)),
+    deleteChats,
     async pinChat(chat, pinned) {
       if (!has('marks')) {
         return false;

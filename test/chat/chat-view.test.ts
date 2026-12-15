@@ -71,6 +71,43 @@ describe('the sidebar', () => {
     expect(view.emitted('open')).toEqual([['ws:c99']]);
   });
 
+  it('chooses several chats with Ctrl and Shift and deletes them after asking', async () => {
+    const many = [chat('ws:c1', { title: 'One', lastMessageAt: '2026-12-15T03:00:00Z' }), chat('ws:c3', { title: 'Two', lastMessageAt: '2026-12-15T02:00:00Z' }), chat('ws:c4', { title: 'Three', lastMessageAt: '2026-12-15T01:00:00Z' }), chats[3]!];
+    const session = fakeSession({ chats: many, projects });
+    const view = mount(ChatSidebar, { props: { session, active: 'ws:c3', activeProject: null }, global, attachTo: body() });
+    await view.get('[data-chat="ws:c1"]').trigger('click', { ctrlKey: true });
+    await view.get('[data-chat="ws:c4"]').trigger('click', { shiftKey: true });
+    await view.get('[data-chat="telegram:-1"]').trigger('click', { ctrlKey: true });
+    expect(view.get('[data-selection-count]').text()).toBe('Selected: 3');
+    expect(view.findAll('[data-selected]')).toHaveLength(3);
+    expect(view.emitted('open')).toBeUndefined();
+    await view.get('[data-chat="ws:c1"]').trigger('keydown', { key: 'Delete' });
+    await flushPromises();
+    expect(body().textContent).toContain('«One», «Two», «Three»');
+    body().querySelector<HTMLElement>('[data-confirm-ok]')!.click();
+    await flushPromises();
+    expect(session.calls.deleteChats).toHaveBeenCalledWith(['ws:c1', 'ws:c3', 'ws:c4']);
+    expect(view.emitted('open')).toEqual([['ws:p5']]);
+    expect(view.find('[data-selection-bar]').exists()).toBe(false);
+    view.unmount();
+  });
+
+  it('drops the choice on a plain click, on Esc and on a new search', async () => {
+    const session = fakeSession({ chats, projects });
+    const view = mount(ChatSidebar, { props: { session, active: null, activeProject: null }, global });
+    await view.get('[data-chat="ws:c1"]').trigger('click', { ctrlKey: true });
+    await view.get('[data-chat="ws:c1"]').trigger('keydown', { key: 'Escape' });
+    expect(view.find('[data-selection-bar]').exists()).toBe(false);
+    await view.get('[data-chat="ws:c1"]').trigger('click', { ctrlKey: true });
+    await view.get('input[data-chat-search]').setValue('n');
+    expect(view.find('[data-selection-bar]').exists()).toBe(false);
+    await view.get('input[data-chat-search]').setValue('');
+    await view.get('[data-chat="ws:c1"]').trigger('click', { ctrlKey: true });
+    await view.get('[data-chat="ws:c2"]').trigger('click');
+    expect(view.find('[data-selection-bar]').exists()).toBe(false);
+    expect(view.emitted('open')).toEqual([['ws:c2']]);
+  });
+
   it('says there are no chats yet', () => {
     const view = mount(ChatSidebar, { props: { session: fakeSession(), active: null, activeProject: null }, global });
     expect(view.find('[data-no-chats]').exists()).toBe(true);

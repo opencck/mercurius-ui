@@ -2,30 +2,69 @@
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { NO_SELECTION, select, type Selection } from '../app/selection.js';
 import type { Session } from '../app/session.js';
-import { sidebarOf } from '../app/sidebar.js';
+import { sidebarOf, type SidebarChat } from '../app/sidebar.js';
 import { t } from '../i18n.js';
-import { personalChat } from '../state/index.js';
+import { own, personalChat } from '../state/index.js';
 import ChatCreate from './ChatCreate.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
 import SidebarRow from './SidebarRow.vue';
-import './words.js';
+import { fill } from './words.js';
 
 // The left side of the chat view: the private chat with the agent, search, a new chat, the pinned chats, then chats
-// without a project and each project with its chats; archived ones folded at the end of their group.
+// without a project and each project with its chats; archived ones folded at the end of their group. Several chats of
+// the app are chosen with Ctrl (Cmd) and Shift, as in a file manager, and deleted or archived together; Del asks first.
 // spec: brief/client-app.md#вид-чат (main repository) — слева проекты и их чаты
+// spec: brief/client-app.md#чаты-клиентского-приложения (main repository) — выбор нескольких чатов
 const props = defineProps<{ session: Session; active: string | null; activeProject: number | null }>();
 const emit = defineEmits<{ open: [chat: string]; project: [project: number]; members: [chat: string] }>();
+
+/** titles named in the question before deleting; the rest are counted */
+const NAMED = 5;
 
 const query = ref('');
 const creating = ref(false);
 const busy = ref(false);
 const unfolded = ref(new Set<string>());
+const selection = ref<Selection>(NO_SELECTION);
+const asking = ref(false);
+const refusedText = ref('');
 
 const agent = computed(() => props.session.agent.value);
 const view = computed(() => sidebarOf(agent.value, query.value));
 const personal = computed(() => (agent.value.member === null ? null : personalChat(agent.value.member.id)));
 const projects = computed(() => Object.values(agent.value.projects).sort((a, b) => a.name.localeCompare(b.name)));
+const online = computed(() => agent.value.connection === 'online');
+
+/** the rows as they are on screen now, top to bottom: the order a Shift range follows */
+const order = computed(() => {
+  const ids = view.value.pinned.map(c => c.chat.id);
+  for (const g of view.value.groups) {
+    ids.push(...g.chats.map(c => c.chat.id));
+    if (unfolded.value.has(String(g.project)) || query.value !== '') {
+      ids.push(...g.archived.map(c => c.chat.id));
+    }
+  }
+  return ids;
+});
+/** a chat of the app may be chosen; a place of a messenger is not deleted from here */
+const choosable = (chat: string): boolean => own(agent.value.chats, chat)?.kind !== 'place';
+const chosen = computed(() => new Set(selection.value.ids));
+const titles = computed(() => selection.value.ids.map(id => own(agent.value.chats, id)?.title ?? id));
+
+// a choice made over other rows does not carry over to a new search
+watch(query, () => {
+  selection.value = NO_SELECTION;
+});
+// chats that left the list leave the choice
+watch(() => agent.value.chats, () => {
+  const left = selection.value.ids.filter(id => own(agent.value.chats, id) !== undefined);
+  if (left.length !== selection.value.ids.length) {
+    selection.value = { ids: left, anchor: selection.value.anchor };
+  }
+});
 
 function fold(key: string): void {
   const next = new Set(unfolded.value);
@@ -33,6 +72,60 @@ function fold(key: string): void {
     next.add(key);
   }
   unfolded.value = next;
+}
+
+function pick(chat: string, e: MouseEvent): void {
+  if (e.ctrlKey || e.metaKey || e.shiftKey) {
+    // a place of a messenger is not chosen, and a click with a modifier does not open it either
+    if (choosable(chat)) {
+      selection.value = select(selection.value, order.value.filter(choosable), chat, { ctrl: e.ctrlKey, meta: e.metaKey, shift: e.shiftKey });
+    }
+    return;
+  }
+  selection.value = NO_SELECTION;
+  emit('open', chat);
+}
+
+function onKey(e: KeyboardEvent): void {
+  const field = e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable="true"]') !== null;
+  if (field || selection.value.ids.length === 0) {
+    return;
+  }
+  if (e.key === 'Escape') {
+    selection.value = NO_SELECTION;
+  } else if (e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) {
+    e.preventDefault();
+    if (online.value) {
+      asking.value = true;
+    }
+  }
+}
+
+const question = computed(() => {
+  const named = titles.value.slice(0, NAMED).map(x => '«' + x + '»').join(', ');
+  const rest = titles.value.length - NAMED;
+  return fill('select.confirm', { titles: rest > 0 ? named + ' ' + fill('select.more', { n: rest }) : named });
+});
+
+async function removeChosen(): Promise<void> {
+  asking.value = false;
+  const ids = [...selection.value.ids];
+  busy.value = true;
+  const { deleted, refused } = await props.session.deleteChats(ids);
+  busy.value = false;
+  selection.value = NO_SELECTION;
+  refusedText.value = refused.length === 0 ? '' : fill('select.refused', { titles: refused.map(id => own(agent.value.chats, id)?.title ?? id).join(', ') });
+  if (props.active !== null && deleted.includes(props.active) && personal.value !== null) {
+    emit('open', personal.value);
+  }
+}
+
+async function archiveChosen(): Promise<void> {
+  const ids = [...selection.value.ids];
+  selection.value = NO_SELECTION;
+  for (const id of ids) {
+    await props.session.archiveChat(id, true);
+  }
 }
 
 async function create(kind: 'private' | 'shared', title: string, project: number | null): Promise<void> {
@@ -45,22 +138,30 @@ async function create(kind: 'private' | 'shared', title: string, project: number
   }
 }
 
+const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active: c.chat.id === props.active, selected: chosen.value.has(c.chat.id) });
 </script>
 
 <template>
-  <nav class="flex h-full min-h-0 flex-col" :aria-label="t('chats')" data-chat-sidebar>
+  <nav class="flex h-full min-h-0 flex-col" :aria-label="t('chats')" data-chat-sidebar @keydown="onKey">
     <div class="space-y-2 border-b border-default p-3">
       <UInput v-model="query" icon="i-lucide-search" :placeholder="t('search')" size="sm" class="w-full" data-chat-search />
       <UButton block size="sm" icon="i-lucide-plus" data-new-chat @click="creating = true">{{ t('newChat') }}</UButton>
     </div>
-    <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-2">
+    <div v-if="selection.ids.length > 0" class="flex shrink-0 items-center gap-1 border-b border-default bg-primary/10 px-3 py-1.5 text-xs" role="toolbar" data-selection-bar>
+      <span class="me-auto font-medium" data-selection-count>{{ fill('select.count', { n: selection.ids.length }) }}</span>
+      <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-archive" :aria-label="t('action.archive')" :title="t('action.archive')" :disabled="!online" data-selection-archive @click="archiveChosen" />
+      <UButton size="xs" color="error" variant="ghost" icon="i-lucide-trash-2" :aria-label="t('action.delete')" :title="t('action.delete') + ' (Del)'" :disabled="!online" data-selection-delete @click="asking = true" />
+      <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('select.clear')" :title="t('select.clear') + ' (Esc)'" data-selection-clear @click="selection = NO_SELECTION" />
+    </div>
+    <p v-if="refusedText !== ''" class="shrink-0 px-3 py-1 text-xs text-warning" data-selection-refused>{{ refusedText }}</p>
+    <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-2" :aria-multiselectable="true" role="listbox">
       <button
         v-if="personal !== null"
         type="button"
         class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm"
         :class="personal === active ? 'bg-elevated font-medium' : 'hover:bg-elevated/60'"
         data-chat-personal
-        @click="emit('open', personal)"
+        @click="selection = NO_SELECTION; emit('open', personal)"
       >
         <UIcon name="i-lucide-bot" class="shrink-0" />
         <span class="truncate">{{ t('privateChat') }}</span>
@@ -73,7 +174,7 @@ async function create(kind: 'private' | 'shared', title: string, project: number
         <h3 class="mb-1 flex items-center gap-1 px-2 text-xs text-dimmed"><UIcon name="i-lucide-pin" />{{ t('pinned') }}</h3>
         <ul>
           <li v-for="c in view.pinned" :key="c.chat.id">
-            <SidebarRow :session="session" :item="c" :active="c.chat.id === active" @open="emit('open', $event)" @members="emit('members', $event)" />
+            <SidebarRow v-bind="rowProps(c)" @pick="pick" @members="emit('members', $event)" />
           </li>
         </ul>
       </section>
@@ -94,7 +195,7 @@ async function create(kind: 'private' | 'shared', title: string, project: number
         </h3>
         <ul>
           <li v-for="c in g.chats" :key="c.chat.id">
-            <SidebarRow :session="session" :item="c" :active="c.chat.id === active" @open="emit('open', $event)" @members="emit('members', $event)" />
+            <SidebarRow v-bind="rowProps(c)" @pick="pick" @members="emit('members', $event)" />
           </li>
         </ul>
         <template v-if="g.archived.length > 0">
@@ -104,12 +205,21 @@ async function create(kind: 'private' | 'shared', title: string, project: number
           </button>
           <ul v-if="unfolded.has(String(g.project)) || query !== ''">
             <li v-for="c in g.archived" :key="c.chat.id">
-              <SidebarRow :session="session" :item="c" :active="c.chat.id === active" @open="emit('open', $event)" @members="emit('members', $event)" />
+              <SidebarRow v-bind="rowProps(c)" @pick="pick" @members="emit('members', $event)" />
             </li>
           </ul>
         </template>
       </section>
     </div>
     <ChatCreate :open="creating" :projects="projects" :project="activeProject" :busy="busy" @create="create" @cancel="creating = false" />
+    <ConfirmDialog
+      :open="asking"
+      :title="fill('select.deleteTitle', { n: selection.ids.length })"
+      :text="question"
+      :action="t('action.delete')"
+      danger
+      @confirm="removeChosen"
+      @cancel="asking = false"
+    />
   </nav>
 </template>

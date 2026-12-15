@@ -259,12 +259,15 @@ describe('AppClient', () => {
         case 'chat.stop': return { result: { stopped: 'yes' } };
         case 'files.get': return { result: { url: `/api/app/files/${t}` } };
         case 'layout.put': return { result: { version: 4 } };
+        case 'chats.delete': return { result: { deleted: ['ws:c1'], refused: [{ chat: 'ws:c9', reason: 'not_found' }] } };
         default: return { result: {} };
       }
     });
     h.client.start('wss://a/connect/ws');
     h.links[0]!.ev.open();
     await flush();
+    await expect(h.client.deleteChats(['ws:c1', 'ws:c9'])).resolves.toEqual({ deleted: ['ws:c1'], refused: [{ chat: 'ws:c9', reason: 'not_found' }] });
+    h.links[0]!.calls.splice(1, 1);
     await expect(h.client.chats(false)).resolves.toMatchObject([{ id: 'ws:c1', kind: 'private' }]);
     await expect(h.client.renameChat('ws:c1', 'B')).resolves.toBeUndefined();
     await expect(h.client.stopRun('ws:c1')).rejects.toThrow('chat.stop: an answer of a wrong shape');

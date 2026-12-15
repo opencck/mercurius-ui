@@ -92,7 +92,7 @@ const size = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${
           <h3 class="mb-1 text-xs text-dimmed">{{ t('chats') }}</h3>
           <ul v-if="chats !== null && chats.chats.length + chats.archived.length > 0">
             <li v-for="c in [...chats.chats, ...chats.archived]" :key="c.chat.id">
-              <SidebarRow :session="session" :item="c" :active="false" @open="emit('open', $event)" @members="emit('members', $event)" />
+              <SidebarRow :session="session" :item="c" :active="false" @pick="(chat: string) => emit('open', chat)" @members="emit('members', $event)" />
             </li>
           </ul>
           <p v-else class="text-sm text-muted">{{ t('noChats') }}</p>

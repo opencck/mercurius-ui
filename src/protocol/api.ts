@@ -200,6 +200,24 @@ export function decodeVersion(v: unknown): number | null {
   return isObj(v) ? int(v.version, 0) : null;
 }
 
+export type Deletion = { deleted: string[]; refused: { chat: string; reason: string }[] };
+
+/** The answer to `chats.delete {chats}`: what went and what was refused with the reason. */
+export function decodeDeletion(v: unknown): Deletion | null {
+  if (!isObj(v) || !Array.isArray(v.refused)) {
+    return null;
+  }
+  const deleted = strings(v.deleted, 80, 50);
+  const refused: Deletion['refused'] = [];
+  for (const r of v.refused.slice(0, 50)) {
+    if (!isObj(r) || typeof r.chat !== 'string' || typeof r.reason !== 'string') {
+      return null;
+    }
+    refused.push({ chat: r.chat.slice(0, 80), reason: r.reason.slice(0, 40) });
+  }
+  return deleted === null ? null : { deleted, refused };
+}
+
 export function decodeOk(v: unknown): boolean {
   return isObj(v) && v.ok === true;
 }

@@ -57,7 +57,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     send: () => true, retry() {}, drop() {}, stopRun: () => Promise.resolve(), press: () => Promise.resolve(),
     refreshChats: () => Promise.resolve(), refreshProjects: () => Promise.resolve(), fileUrl: () => Promise.resolve('/x'),
     has: () => true,
-    createChat: () => Promise.resolve(null), renameChat: nothing, archiveChat: nothing, deleteChat: nothing, pinChat: nothing,
+    createChat: () => Promise.resolve(null), renameChat: nothing, archiveChat: nothing, deleteChat: nothing, deleteChats: (chats: string[]) => Promise.resolve({ deleted: chats, refused: [] }), pinChat: nothing,
     joinChat: nothing, leaveChat: nothing, inviteToChat: nothing, setMentionOnly: nothing,
     manage: what => Promise.resolve(sampleManage(what)), settings: () => Promise.resolve(sampleSettings), machineCode: () => Promise.resolve({ error: 'stories' }),
     members: () => Promise.resolve([{ id: 1, name: 'Ann', creator: true }, { id: 2, name: 'Bob', creator: false }]),
