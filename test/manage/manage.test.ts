@@ -129,5 +129,6 @@ describe('what a secret leaves behind', () => {
     expect(drafts.get('c')).toBe('');
     expect(history.of('c')).toEqual(['uptime']);
     expect(mayCarrySecret('hello')).toBe(false);
+    expect(mayCarrySecret('/gemini AQ.key-of-google-ai-studio')).toBe(true);
   });
 });

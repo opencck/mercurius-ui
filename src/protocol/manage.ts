@@ -88,7 +88,7 @@ export function commandOf(a: ManageAction, value: string): string {
 }
 
 /** Commands whose text carries a value that must not be kept on the device (a secret, a code, a password). */
-const CARRIERS = /^\s*\/(secret|set|claude|antigravity|export|import|project|apikey)(@\S+)?(\s|$)/i;
+const CARRIERS = /^\s*\/(secret|set|claude|antigravity|gemini|export|import|project|apikey)(@\S+)?(\s|$)/i;
 
 /** Whether a text may carry a secret: then it is kept neither in the drafts nor in the input history. */
 // spec: brief/client-app.md#секрет-набранный-в-приложении (main repository) — секрет не остаётся на устройстве
