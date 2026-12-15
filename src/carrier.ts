@@ -22,6 +22,26 @@ export function useCapabilities(): Readonly<Ref<Capabilities>> {
   return inject(CAPABILITIES, () => ref(NO_CAPABILITIES), true);
 }
 
+/**
+ * The edit commands of a carrier that has them (the desktop): the menu of the right button asks its main process to copy,
+ * paste or put a word of the spelling, and hears the misspelled word under the pointer. A carrier without them (the web)
+ * leaves the fields to the menu of the browser.
+ * spec: brief/client-app.md#вид-чат (main repository) — меню правой кнопки
+ */
+export type CarrierEdit = {
+  edit(command: 'copy' | 'cut' | 'paste' | 'selectAll'): void;
+  replaceMisspelling(word: string): void;
+  copyImage(): void;
+  onSpelling(fn: (s: { word: string; suggestions: string[] }) => void): () => void;
+};
+
+export const CARRIER_EDIT: InjectionKey<CarrierEdit> = Symbol('mercurius.carrierEdit');
+
+/** The edit commands of the carrier; null — it has none. */
+export function useCarrierEdit(): CarrierEdit | null {
+  return inject(CARRIER_EDIT, null);
+}
+
 /** The address as the browser reads it, when it is http(s) with a host; anything else (javascript:, file:, data:, a relative path) is null. */
 export function externalUrl(raw: string): string | null {
   if (!/^https?:\/\//i.test(raw)) {

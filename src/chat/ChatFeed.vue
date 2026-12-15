@@ -2,6 +2,7 @@
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, ref } from 'vue';
+import { useMenu } from '../app/context-menu.js';
 import { ownMessage, useFeed } from '../app/feed.js';
 import { isAudio, isImage, type Images } from '../app/images.js';
 import VoiceMessage from './VoiceMessage.vue';
@@ -62,6 +63,18 @@ async function copy(m: ChatMessage): Promise<void> {
 }
 
 const showQuoted = (id: string): void => feed.scrollTo(id);
+
+// the right button on a message: reply, copy it; the menu adds copying a selection and links by itself
+useMenu(list, (target) => {
+  const m = target.message === null ? undefined : byId.value.get(target.message.id);
+  if (m === undefined) {
+    return [];
+  }
+  return [[
+    ...(props.canWrite ? [{ label: t('reply'), icon: 'i-lucide-reply', run: () => emit('reply', m) }] : []),
+    ...(m.text !== '' ? [{ label: t('menu.copyMessage'), icon: 'i-lucide-copy', run: () => void copy(m) }] : []),
+  ]];
+});
 
 const stepIcon = (s: Step): string => (s.state === 'running' ? 'i-lucide-loader-circle' : s.state === 'done' ? 'i-lucide-check' : 'i-lucide-x');
 const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) + '…' : text);

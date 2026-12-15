@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useMenu } from '../app/context-menu.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import { t } from '../i18n.js';
 import './words.js';
@@ -20,13 +21,20 @@ function save(title: string): void {
   emit('rename', title);
 }
 
+const root = ref<HTMLElement | null>(null);
+// the right button on the tab: rename, close the pane
+useMenu(root, () => [[
+  ...(props.canRename ? [{ label: t('action.rename'), icon: 'i-lucide-pencil', run: () => { editing.value = true; } }] : []),
+  { label: t('console.closePane'), icon: 'i-lucide-x', run: () => emit('close') },
+]]);
+
 defineExpose({ edit: () => {
   editing.value = props.canRename;
 } });
 </script>
 
 <template>
-  <div class="flex h-full min-w-0 items-center gap-1 px-2 text-xs" data-console-tab>
+  <div ref="root" class="flex h-full min-w-0 items-center gap-1 px-2 text-xs" data-console-tab>
     <InlineTitle v-if="editing" :value="title" :max="MAX_TITLE" @save="save" @cancel="editing = false" />
     <span v-else class="truncate" :title="canRename ? t('console.renameHint') : title" data-console-tab-title @dblclick.stop="editing = canRename">{{ title }}</span>
     <button

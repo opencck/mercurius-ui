@@ -2,6 +2,7 @@
 import UButton from '@nuxt/ui/components/Button.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAttachments } from '../app/attachments.js';
+import { useMenu } from '../app/context-menu.js';
 import type { Drafts } from '../app/drafts.js';
 import { useFileDrop } from '../app/drop.js';
 import { ownMessage, useChatInfo, useCommands, useFeed } from '../app/feed.js';
@@ -136,6 +137,29 @@ async function send(): Promise<void> {
   walker.reset();
 }
 
+const root = ref<HTMLElement | null>(null);
+const input = ref<HTMLTextAreaElement | null>(null);
+
+/** Puts text into the input as a quote (`> ` before each line), after what is typed there. */
+function quote(body: string): void {
+  const quoted = body.split('\n').map(l => '> ' + l).join('\n') + '\n';
+  text.value = text.value.trim() === '' ? quoted : text.value.replace(/\n*$/, '\n') + quoted;
+  input.value?.focus();
+}
+
+// the right button on a line: copy the message, quote the selection (or the message) into the input
+useMenu(root, (target) => {
+  const m = target.message === null ? undefined : messages.value.find(x => x.id === target.message!.id);
+  if (m === undefined) {
+    return [];
+  }
+  const part = target.message!.selected ? target.message!.text : m.text;
+  return [[
+    ...(m.text !== '' ? [{ label: t('menu.copyMessage'), icon: 'i-lucide-copy', run: () => void navigator.clipboard?.writeText(m.text).catch(() => undefined) }] : []),
+    ...(props.canWrite && part !== '' ? [{ label: t('menu.quoteInput'), icon: 'i-lucide-quote', run: () => quote(part) }] : []),
+  ]];
+});
+
 function onPaste(e: ClipboardEvent): void {
   const pasted = e.clipboardData?.files;
   if (pasted !== undefined && pasted.length > 0 && props.session.canAttach) {
@@ -181,6 +205,7 @@ function onKey(e: KeyboardEvent): void {
 
 <template>
   <div
+    ref="root"
     class="m-console relative flex h-full min-h-0 flex-col font-mono text-sm"
     :data-console="chat"
     @dragenter="drop.on.dragenter"
@@ -193,7 +218,7 @@ function onKey(e: KeyboardEvent): void {
       <p v-if="typeof conversation.older === 'number'" class="mb-2 text-xs text-dimmed">…</p>
       <p v-if="conversation.older !== undefined && messages.length === 0 && draft === null" class="text-dimmed">{{ t('noMessages') }}</p>
       <div :style="{ height: before + 'px' }" aria-hidden="true" />
-      <div v-for="row in rows" :key="String(row.key)" :ref="measure" :data-index="row.index" class="pb-2" data-console-line>
+      <div v-for="row in rows" :key="String(row.key)" :ref="measure" :data-index="row.index" class="pb-2" :data-message-id="messages[row.index]!.id" data-console-line>
         <template v-for="m in [messages[row.index]!]" :key="m.id">
           <div v-if="m.author === 'person'" class="flex gap-2 whitespace-pre-wrap break-words" :class="mine(m) ? 'text-highlighted' : 'text-default'">
             <span class="shrink-0 text-primary">›</span>
@@ -264,6 +289,7 @@ function onKey(e: KeyboardEvent): void {
       </ul>
       <span class="pt-0.5 text-primary">❯</span>
       <textarea
+        ref="input"
         v-model="text"
         rows="1"
         class="m-console-input min-h-6 flex-1 resize-none bg-transparent outline-none"

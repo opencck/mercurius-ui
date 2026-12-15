@@ -152,6 +152,21 @@ describe('the sidebar', () => {
     expect(view.find('[data-chat="telegram:-1"]').exists()).toBe(true);
   });
 
+  it('offers rename, archive and delete on the right button of a chat, and the chosen ones together', async () => {
+    const { menuFor } = await import('../../src/app/context-menu.js');
+    const session = fakeSession({ chats, projects });
+    const view = mount(ChatSidebar, { props: { session, active: null, activeProject: null }, global, attachTo: body() });
+    const env = { edit: null, openLink: null, copyText: () => undefined };
+    const row = view.get('[data-chat="ws:c1"]').element;
+    expect(menuFor(row, null, env).map(s => s.map(i => i.label))).toEqual([['Open', 'Rename'], ['To the archive'], ['Delete']]);
+    menuFor(row, null, env)[0]![1]!.run();
+    await nextTick();
+    expect(view.find('[data-chat-editing="ws:c1"]').exists()).toBe(true);
+    await view.get('[data-node="project:2"]').trigger('click');
+    expect(menuFor(view.get('[data-chat="telegram:-1"]').element, null, env).map(s => s.map(i => i.label))).toEqual([['Open']]);
+    view.unmount();
+  });
+
   it('says there are no chats yet', () => {
     const view = mount(ChatSidebar, { props: { session: fakeSession(), active: null, activeProject: null }, global });
     expect(view.find('[data-no-chats]').exists()).toBe(true);
@@ -173,6 +188,18 @@ describe('the feed', () => {
     expect(items[2]!.text()).not.toContain('Ann');
     await items[0]!.get('[data-reply]').trigger('click');
     expect(view.emitted('reply')?.[0]?.[0]).toMatchObject({ id: 'm1' });
+  });
+
+  it('offers reply and copy on the right button of a message', async () => {
+    const { menuFor } = await import('../../src/app/context-menu.js');
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { text: 'Hello' })] } });
+    const view = mount(ChatFeed, { props: { session, ...props({ group: false }) }, global, attachTo: document.body });
+    const bubble = view.get('[data-message-id="m1"]').element;
+    const sections = menuFor(bubble, null, { edit: null, openLink: null, copyText: () => undefined });
+    expect(sections.map(s => s.map(i => i.label))).toEqual([['Reply', 'Copy the message']]);
+    sections[0]![0]!.run();
+    expect(view.emitted('reply')?.[0]?.[0]).toMatchObject({ id: 'm1' });
+    view.unmount();
   });
 
   it('folds the steps of a turn into one line and draws the answer being written', async () => {

@@ -4,6 +4,7 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useSidebarNodes } from '../app/nodes.js';
+import type { MenuSections } from '../app/context-menu.js';
 import { NO_SELECTION, select, type Selection } from '../app/selection.js';
 import type { Session } from '../app/session.js';
 import { archiveNodeOf, sidebarOf, type NodeKey, type SidebarChat, type SidebarGroup } from '../app/sidebar.js';
@@ -152,7 +153,28 @@ async function create(kind: 'private' | 'shared', title: string, project: number
   }
 }
 
-const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active: c.chat.id === props.active, selected: chosen.value.has(c.chat.id) });
+/** What the list adds to the menu of a row: the chosen chats together, or this one alone. */
+function rowMenu(c: SidebarChat): MenuSections {
+  if (c.chat.kind === 'place' || !online.value) {
+    return [];
+  }
+  if (chosen.value.has(c.chat.id) && selection.value.ids.length > 1) {
+    const n = selection.value.ids.length;
+    return [[
+      { label: t('action.archive') + ' (' + String(n) + ')', icon: 'i-lucide-archive', run: () => void archiveChosen() },
+      { label: fill('select.deleteTitle', { n }), icon: 'i-lucide-trash-2', danger: true, run: () => { asking.value = true; } },
+    ]];
+  }
+  return [
+    [{ label: t(c.chat.archived ? 'action.unarchive' : 'action.archive'), icon: 'i-lucide-archive', run: () => void props.session.archiveChat(c.chat.id, !c.chat.archived) }],
+    [{ label: t('action.delete'), icon: 'i-lucide-trash-2', danger: true, run: () => {
+      selection.value = { ids: [c.chat.id], anchor: c.chat.id };
+      asking.value = true;
+    } }],
+  ];
+}
+
+const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active: c.chat.id === props.active, selected: chosen.value.has(c.chat.id), menu: () => rowMenu(c) });
 </script>
 
 <template>

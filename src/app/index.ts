@@ -1,5 +1,6 @@
 // The logic of the app between the protocol and the views: the session of an agent, pictures, drafts, the sidebar.
 export * from './attachments.js';
+export * from './context-menu.js';
 export * from './drafts.js';
 export * from './drop.js';
 export * from './feed.js';

@@ -7,6 +7,7 @@ import { t } from '../i18n.js';
 import { useSettings } from '../settings/index.js';
 import type { SettingsStore, ShellMode } from '../settings/index.js';
 import type { ConnectionState } from '../types.js';
+import ContextMenu from './ContextMenu.vue';
 import SettingsMenu from './SettingsMenu.vue';
 import ViewSwitch from './ViewSwitch.vue';
 
@@ -23,7 +24,9 @@ const props = withDefaults(defineProps<{
   /** the view shown now (v-model:mode); without it the shell starts from the view at start of the settings */
   mode?: ShellMode | undefined;
   store?: SettingsStore | undefined;
-}>(), { server: '', state: 'idle', signedIn: true, mode: undefined, store: undefined });
+  /** leaves the app for a link after the person agrees: the menu of the right button opens links through it */
+  openLink?: ((url: string) => void) | undefined;
+}>(), { server: '', state: 'idle', signedIn: true, mode: undefined, store: undefined, openLink: undefined });
 const emit = defineEmits<{ signOut: []; 'update:mode': [mode: ShellMode] }>();
 
 const settings = props.store ?? useSettings();
@@ -82,5 +85,6 @@ const color = computed(() => (props.state === 'online' ? 'success' : props.state
     <main class="flex min-h-0 min-w-0 flex-1 flex-col" :class="signedIn ? 'overflow-hidden' : 'overflow-y-auto'">
       <slot :mode="current" />
     </main>
+    <ContextMenu v-if="signedIn" :open-link="openLink" />
   </div>
 </template>
