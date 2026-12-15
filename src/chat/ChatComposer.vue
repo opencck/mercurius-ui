@@ -5,6 +5,7 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import type { Drafts } from '../app/drafts.js';
 import { useAttachments } from '../app/attachments.js';
+import { activateInput } from '../app/type-focus.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { ChatItem, ChatMessage } from '../protocol/index.js';
@@ -90,6 +91,20 @@ const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = us
 
 const place = computed(() => (props.item?.kind === 'place' ? props.item.messenger ?? '' : null));
 const canSend = computed(() => (text.value.trim() !== '' || files.value.length > 0) && !sending.value && (files.value.length === 0 || online.value));
+
+// the open chat takes what is typed or pasted while the focus is on no field
+// spec: brief/client-app.md#вид-консоль (main repository) — ввод без щелчка по полю
+const release = activateInput({
+  insert: (s) => {
+    text.value += s;
+  },
+  focus: () => {
+    const el = document.querySelector<HTMLTextAreaElement>('[data-composer] textarea[data-input]');
+    el?.focus({ preventScroll: true });
+    el?.setSelectionRange(el.value.length, el.value.length);
+  },
+});
+onUnmounted(() => release());
 
 /** Files dropped on the chat (the feed or the input) come here, as chosen ones do. */
 defineExpose({ take });

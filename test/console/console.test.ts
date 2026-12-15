@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
+import { nextTick } from 'vue';
 import { createDrafts } from '../../src/app/drafts.js';
 import { createInputHistory } from '../../src/app/history.js';
 import ConsolePane from '../../src/console/ConsolePane.vue';
@@ -106,6 +107,26 @@ describe('a console pane', () => {
     const view = pane(undefined, { canWrite: false });
     await view.trigger('dragenter', { dataTransfer: { types: ['Files'], files: [], dropEffect: 'none' } });
     expect(view.find('[data-drop-zone]').exists()).toBe(false);
+  });
+
+  it('takes what is typed after a click on the pane, without a click on its input', async () => {
+    const { onWindowKey } = await import('../../src/app/type-focus.js');
+    const storage = memoryStorage();
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
+    const view = mount(ConsolePane, {
+      props: { session, chat: 'ws:c1', group: false, canWrite: true, buttons: false, openLink: () => undefined, resolveImage: () => null, drafts: createDrafts(storage), history: createInputHistory(storage) },
+      global, attachTo: document.body,
+    });
+    await view.get('[data-console-feed]').trigger('pointerdown');
+    (document.activeElement as HTMLElement | null)?.blur();
+    const e = new KeyboardEvent('keydown', { key: 'h', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(e);
+    onWindowKey(e);
+    await nextTick();
+    const input = view.get('textarea[data-console-input]').element as HTMLTextAreaElement;
+    expect(input.value).toBe('h');
+    expect(document.activeElement).toBe(input);
+    view.unmount();
   });
 
   it('opens its chat itself, so a console shown first has the history', () => {

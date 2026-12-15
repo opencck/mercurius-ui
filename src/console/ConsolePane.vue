@@ -3,6 +3,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAttachments } from '../app/attachments.js';
 import { useMenu } from '../app/context-menu.js';
+import { activateInput } from '../app/type-focus.js';
 import type { Drafts } from '../app/drafts.js';
 import { useFileDrop } from '../app/drop.js';
 import { ownMessage, useChatInfo, useCommands, useFeed } from '../app/feed.js';
@@ -147,6 +148,37 @@ function quote(body: string): void {
   input.value?.focus();
 }
 
+// a click anywhere in the pane makes its input the one typing goes to; a click on the feed that selected nothing puts the
+// caret there at once, so the person clicks the console and types
+// spec: brief/client-app.md#вид-консоль (main repository) — щелчок по консоли и сразу ввод
+let release: (() => void) | null = null;
+function activate(): void {
+  if (!props.canWrite) {
+    return;
+  }
+  release?.();
+  release = activateInput({
+    insert: (s) => {
+      text.value += s;
+    },
+    focus: () => {
+      const el = input.value;
+      el?.focus({ preventScroll: true });
+      el?.setSelectionRange(el.value.length, el.value.length);
+    },
+  });
+}
+function onFeedClick(): void {
+  if ((window.getSelection()?.toString() ?? '') === '') {
+    input.value?.focus({ preventScroll: true });
+  }
+}
+onUnmounted(() => release?.());
+defineExpose({ focus: () => {
+  activate();
+  input.value?.focus({ preventScroll: true });
+} });
+
 // the right button on a line: copy the message, quote the selection (or the message) into the input
 useMenu(root, (target) => {
   const m = target.message === null ? undefined : messages.value.find(x => x.id === target.message!.id);
@@ -208,13 +240,15 @@ function onKey(e: KeyboardEvent): void {
     ref="root"
     class="m-console relative flex h-full min-h-0 flex-col font-mono text-sm"
     :data-console="chat"
+    @pointerdown="activate"
+    @focusin="activate"
     @dragenter="drop.on.dragenter"
     @dragover="drop.on.dragover"
     @dragleave="drop.on.dragleave"
     @drop="drop.on.drop"
   >
     <div v-if="drop.dragging.value" class="pointer-events-none absolute inset-1 z-30 flex items-center justify-center rounded border-2 border-dashed border-primary bg-default/80 text-sm" data-drop-zone>{{ t('dropHere') }}</div>
-    <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-3 py-2" data-console-feed @scroll.passive="onScroll">
+    <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-3 py-2" data-console-feed @scroll.passive="onScroll" @click="onFeedClick">
       <p v-if="typeof conversation.older === 'number'" class="mb-2 text-xs text-dimmed">…</p>
       <p v-if="conversation.older !== undefined && messages.length === 0 && draft === null" class="text-dimmed">{{ t('noMessages') }}</p>
       <div :style="{ height: before + 'px' }" aria-hidden="true" />

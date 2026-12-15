@@ -186,6 +186,21 @@ function save(): void {
 function onReady(e: DockviewReadyEvent): void {
   api.value = e.api;
   e.api.onDidLayoutChange(save);
+  // the pane made active (a click, Ctrl+Alt+arrows, a chat opened from the palette) gets the caret in its input, so the
+  // person types at once; the focus is not taken from a field or a dialog outside the tiling
+  // spec: brief/client-app.md#вид-консоль (main repository) — щелчок по консоли и сразу ввод
+  e.api.onDidActivePanelChange((change) => {
+    const chat = (change.panel?.params as { chat?: string } | undefined)?.chat;
+    const now = document.activeElement;
+    if (chat === undefined || (now !== null && now !== document.body && now.closest('.m-dockview') === null)) {
+      return;
+    }
+    queueMicrotask(() => {
+      [...document.querySelectorAll<HTMLTextAreaElement>('[data-console] textarea[data-console-input]')]
+        .find(el => el.closest<HTMLElement>('[data-console]')?.dataset.console === chat)
+        ?.focus({ preventScroll: true });
+    });
+  });
   if (env.value !== null) {
     apply(env.value);
   }

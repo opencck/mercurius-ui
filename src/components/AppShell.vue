@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { hasFiles } from '../app/drop.js';
+import { onWindowKey, onWindowPaste } from '../app/type-focus.js';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import { t } from '../i18n.js';
@@ -54,10 +55,15 @@ const refuseStray = (e: DragEvent): void => {
 onMounted(() => {
   window.addEventListener('dragover', refuseStray);
   window.addEventListener('drop', refuseStray);
+  // spec: brief/client-app.md#вид-консоль (main repository) — a key or a paste on no field goes to the active input
+  window.addEventListener('keydown', onWindowKey);
+  window.addEventListener('paste', onWindowPaste);
 });
 onUnmounted(() => {
   window.removeEventListener('dragover', refuseStray);
   window.removeEventListener('drop', refuseStray);
+  window.removeEventListener('keydown', onWindowKey);
+  window.removeEventListener('paste', onWindowPaste);
 });
 
 const color = computed(() => (props.state === 'online' ? 'success' : props.state === 'refused' ? 'error' : props.state === 'pending' ? 'warning' : 'neutral'));
