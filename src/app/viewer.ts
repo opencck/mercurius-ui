@@ -11,6 +11,8 @@ import type { DiffFile } from '../render/diff.js';
 export type ViewTarget =
   /** the steps of the turn behind a message, or of the stream that goes on; `focus` — the step to open */
   | { kind: 'steps'; chat: string; message: string | null; stream: string | null; focus: string | null }
+  /** a run by its number, from a link; it belongs to no chat on the screen */
+  | { kind: 'run'; chat: ''; run: number; focus: number | null }
   | { kind: 'code'; chat: string; text: string; lang: string }
   | { kind: 'diff'; chat: string; file: DiffFile }
   | { kind: 'file'; chat: string; file: FileRef };
@@ -26,8 +28,12 @@ export interface Viewer {
 
 const same = (a: ViewTarget, b: ViewTarget): boolean => a.kind === b.kind && a.chat === b.chat && (
   a.kind === 'steps' ? b.kind === 'steps' && a.message === b.message && a.stream === b.stream && a.focus === b.focus
+    : a.kind === 'run' ? b.kind === 'run' && a.run === b.run && a.focus === b.focus
     : a.kind === 'code' ? b.kind === 'code' && a.text === b.text
-      : b.kind === a.kind && a.file === b.file);
+      : b.kind === a.kind && 'file' in b && a.file === b.file);
+
+/** A run a link named: the app opens it once it is on line. */
+export type StartRun = { run: number; step: number | null };
 
 export function createViewer(): Viewer {
   const target = shallowRef<ViewTarget | null>(null);
@@ -59,7 +65,8 @@ export function createViewer(): Viewer {
     },
     close,
     keep(chat) {
-      if (target.value !== null && target.value.chat !== chat) {
+      // a run opened by a link stays while the chats change under it; with nobody signed in it goes too
+      if (target.value !== null && (target.value.kind === 'run' ? chat === null : target.value.chat !== chat)) {
         from = null;
         close();
       }

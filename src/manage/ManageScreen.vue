@@ -139,12 +139,16 @@ watch(answer, (a) => {
         <button
           v-for="p in places" :key="p.key" type="button" class="shrink-0 rounded px-2 py-1 text-start text-sm"
           :class="place?.key === p.key ? 'bg-elevated font-medium' : 'text-muted hover:bg-elevated'" :data-manage-place="p.key" @click="chosen = p.key"
-        >{{ p.label }}</button>
+        >
+          {{ p.label }}
+        </button>
         <p v-if="agentPlaces.length > 0" class="hidden px-2 pt-3 text-xs text-dimmed uppercase sm:block">{{ t('manage.agent') }}</p>
         <button
           v-for="p in agentPlaces" :key="p.key" type="button" class="shrink-0 rounded px-2 py-1 text-start text-sm"
           :class="place?.key === p.key ? 'bg-elevated font-medium' : 'text-muted hover:bg-elevated'" :data-manage-place="p.key" @click="chosen = p.key"
-        >{{ p.label }}</button>
+        >
+          {{ p.label }}
+        </button>
       </div>
     </nav>
 

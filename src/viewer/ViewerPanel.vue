@@ -7,7 +7,7 @@ import type { Images } from '../app/images.js';
 import type { Session } from '../app/session.js';
 import type { Viewer } from '../app/viewer.js';
 import { t } from '../i18n.js';
-import type { FileRef } from '../protocol/index.js';
+import type { FileRef, RunSteps } from '../protocol/index.js';
 import CodeBlock from '../render/CodeBlock.js';
 import DiffBlock from '../render/DiffBlock.js';
 import { own, personalChat, type Step } from '../state/index.js';
@@ -25,7 +25,10 @@ const props = defineProps<{
   images: Images;
   mode: 'side' | 'over' | 'full';
   download?: ((chat: string, file: FileRef) => void) | null | undefined;
+  /** the view can open the chat of a run */
+  opensChats?: boolean;
 }>();
+const emit = defineEmits<{ open: [chat: string] }>();
 
 const root = ref<HTMLElement | null>(null);
 const stepsView = ref<InstanceType<typeof ViewerSteps> | null>(null);
@@ -34,6 +37,19 @@ const large = ref(false);
 const at = computed(() => (large.value ? 'full' : props.mode));
 /** it covers what lies under it: the keyboard stays inside */
 const covers = computed(() => at.value !== 'side');
+
+/** the run of a link: undefined — being read, null — none for this member */
+const run = ref<RunSteps | null | undefined>(undefined);
+watch(target, async (v) => {
+  run.value = undefined;
+  if (v?.kind === 'run') {
+    const got = await props.session.runSteps(v.run);
+    if (target.value === v) {
+      run.value = got;
+    }
+  }
+}, { immediate: true });
+const chatOfRun = computed(() => (target.value?.kind === 'run' ? run.value?.chat ?? null : null));
 
 const steps = computed<Step[]>(() => {
   const v = target.value;
@@ -50,9 +66,12 @@ const steps = computed<Step[]>(() => {
 });
 const title = computed(() => {
   const v = target.value;
-  return v === null ? '' : v.kind === 'steps' ? t('viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
+  return v === null ? '' : v.kind === 'steps' || v.kind === 'run' ? t('viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
 });
-const detailOf = (step: number) => (target.value === null ? Promise.resolve(null) : props.session.stepDetail(target.value.chat, step, true));
+const detailOf = (step: number) => {
+  const v = target.value;
+  return v === null ? Promise.resolve(null) : v.kind === 'run' ? props.session.runStep(v.run, step) : props.session.stepDetail(v.chat, step, true);
+};
 
 // what belongs to a chat goes with it: left, deleted, taken away; so does what belongs to another member or agent
 watch(() => props.session.agent.value, (agent) => {
@@ -60,14 +79,14 @@ watch(() => props.session.agent.value, (agent) => {
   if (v === null) {
     return;
   }
-  if (agent.member === null || (v.chat !== personalChat(agent.member.id) && agent.connection === 'online' && !Object.hasOwn(agent.chats, v.chat))) {
+  if (agent.member === null || (v.kind !== 'run' && v.chat !== personalChat(agent.member.id) && agent.connection === 'online' && !Object.hasOwn(agent.chats, v.chat))) {
     props.viewer.keep(null);
   }
 });
 watch(target, (v, before) => {
   if (v === null) {
     large.value = false;
-  } else if (before === null || !(v.kind === 'steps' && v.focus !== null)) {
+  } else if (before === null || !((v.kind === 'steps' || v.kind === 'run') && v.focus !== null)) {
     // the steps take the keyboard to the step named themselves
     void nextTick(() => {
       if (root.value !== null && !root.value.contains(document.activeElement)) {
@@ -143,6 +162,14 @@ function onKey(e: KeyboardEvent): void {
     </header>
     <div class="m-console min-h-0 flex-1 overflow-auto overscroll-contain" data-viewer-scroll>
       <ViewerSteps v-if="target.kind === 'steps'" :key="target.chat + (target.message ?? target.stream ?? '')" ref="stepsView" :steps="steps" :focus="target.focus" :detail-of="detailOf" />
+      <template v-else-if="target.kind === 'run'">
+        <p v-if="run === undefined" class="m-quiet p-3">{{ t('loading') }}</p>
+        <p v-else-if="run === null" class="m-quiet p-3" data-viewer-none>{{ t('viewer.noDetails') }}</p>
+        <template v-else>
+          <button v-if="opensChats && chatOfRun !== null" type="button" class="m-system m-press px-3 pt-3" data-viewer-chat @click="emit('open', chatOfRun)">{{ t('viewer.toChat') }}</button>
+          <ViewerSteps :key="'run' + String(target.run)" ref="stepsView" :steps="run.steps" :focus="target.focus === null ? null : 's' + String(target.focus)" :detail-of="detailOf" />
+        </template>
+      </template>
       <div v-else-if="target.kind === 'code'" class="p-3"><CodeBlock :text="target.text" :lang="target.lang" :limit="Infinity" /></div>
       <div v-else-if="target.kind === 'diff'" class="p-3"><DiffBlock :file="target.file" :limit="Infinity" /></div>
       <ViewerFile v-else :chat="target.chat" :file="target.file" :images="images" />

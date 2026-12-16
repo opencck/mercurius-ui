@@ -7,7 +7,8 @@ import type { Images } from '../app/images.js';
 import { createPlace, type PlaceStore, type Shown } from '../app/place.js';
 import type { Session } from '../app/session.js';
 import { useMedia } from '../app/media.js';
-import { createViewer } from '../app/viewer.js';
+import { useStartRun } from '../app/start-run.js';
+import { createViewer, type StartRun } from '../app/viewer.js';
 import { t } from '../i18n.js';
 import type { FileRef } from '../protocol/index.js';
 import { own, personalChat } from '../state/index.js';
@@ -32,8 +33,10 @@ const props = defineProps<{
   place?: PlaceStore;
   /** a chat to open once it is in the list (a link that opened the app named it); `started` says it was used */
   start?: string | null;
+  /** a run a link named: it opens in the panel */
+  startRun?: StartRun | null;
 }>();
-const emit = defineEmits<{ started: [] }>();
+const emit = defineEmits<{ started: []; startedRun: [] }>();
 
 
 const agent = computed(() => props.session.agent.value);
@@ -64,10 +67,19 @@ const membersItem = computed(() => (membersOf.value === null ? null : own(agent.
 const viewer = createViewer();
 const wide = useMedia('(min-width: 1280px)');
 watch(activeChat, chat => viewer.keep(chat));
+useStartRun({ session: () => props.session, viewer, start: () => props.startRun ?? null, started: () => emit('startedRun') });
 
 function openChat(id: string): void {
   pick({ kind: 'chat', id });
   narrowOpen.value = false;
+}
+
+/** The chat a run went in; on a narrow window the panel over it goes. */
+function openFromRun(id: string): void {
+  openChat(id);
+  if (!wide.value) {
+    viewer.close();
+  }
 }
 
 const pane = ref<InstanceType<typeof ChatPane> | null>(null);
@@ -157,7 +169,7 @@ watch(() => agent.value.connection === 'online', (online) => {
     />
     <ProjectPage v-else-if="shown?.kind === 'project'" :session="session" :project="shown.id" @open="openChat" @sidebar="narrowOpen = true" @members="membersOf = $event" />
     <p v-else class="flex flex-1 items-center justify-center text-sm text-muted">{{ t('state.' + agent.connection) }}</p>
-    <ViewerPanel :viewer="viewer" :session="session" :images="images" :download="download" :mode="wide ? 'side' : 'full'" />
+    <ViewerPanel :viewer="viewer" :session="session" :images="images" :download="download" :mode="wide ? 'side' : 'full'" opens-chats @open="openFromRun" />
     <ChatMembers v-if="membersItem !== null && membersItem.kind === 'shared'" :open="true" :session="session" :chat="membersItem" @close="membersOf = null" />
   </div>
 </template>

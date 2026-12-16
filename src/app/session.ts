@@ -6,7 +6,7 @@
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
-  type MachineCode, type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type StepDetail,
+  type MachineCode, type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
@@ -112,6 +112,9 @@ export interface Session {
   chatInfo(chat: string): Promise<ChatInfo | null>;
   /** What is behind the line of a step; null — nothing to show (no right, let go by its age, an older server). */
   stepDetail(chat: string, step: number, full?: boolean): Promise<StepDetail | null>;
+  /** the steps of a run by its number (a link of another messenger); null — none, not this member's, or the agent cannot */
+  runSteps(run: number): Promise<RunSteps | null>;
+  runStep(run: number, step: number): Promise<StepDetail | null>;
   /** What the model of a chat can be (`chat.models`); null — not served, not this member's to choose, or refused. */
   chatModels(chat: string): Promise<ChatModels | null>;
   /** Gives the chat a model, null — back to the roles; false — not done (the error is told). */
@@ -614,6 +617,8 @@ export function createSession(options: SessionOptions): Session {
     members: (chat) => (has('members') ? ask(() => client.chatMembers(chat)) : Promise.resolve(null)),
     project: (project) => (has('project') ? ask(() => client.project(project)) : Promise.resolve(null)),
     projectFiles: (project, path) => (has('project') ? ask(() => client.projectFiles(project, path)) : Promise.resolve(null)),
+    runSteps: run => (has('runs') ? client.runSteps(run).catch(() => null) : Promise.resolve(null)),
+    runStep: (run, step) => (has('runs') ? client.runStep(run, step).catch(() => null) : Promise.resolve(null)),
     stepDetail: (chat, step, full = false) => (has('steps') ? details(chat, step, full) : Promise.resolve(null)),
     chatInfo: (chat) => (has('info') ? client.chatInfo(chat).catch(() => null) : Promise.resolve(null)),
     chatModels: (chat) => (has('model') ? ask(() => client.chatModels(chat)) : Promise.resolve(null)),

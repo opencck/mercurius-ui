@@ -11,7 +11,7 @@ import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
   decodeVersion, decodeDeletion, type Deletion, decodeSidebarNodes, type SidebarNodes, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
-  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatContext, decodeChatContexts, decodeChatEffort, decodeChatInfo, decodeStepDetail, type StepDetail, type ChatContexts, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
+  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatContext, decodeChatContexts, decodeChatEffort, decodeChatInfo, decodeRunSteps, decodeStepDetail, type RunSteps, type StepDetail, type ChatContexts, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
   decodeProjectInfo, type ChatInfo, type ChatMember, type ChatModels, type ProjectFiles, type ProjectInfo,
 } from './api.js';
 import { Connection, systemClock, type Clock, type Dial, type State } from './connection.js';
@@ -280,6 +280,15 @@ export class AppClient {
   /** What is behind a step of a chat; refused alike when there is none and when it is not this member's to see. */
   async stepDetail(chat: string, step: number, full = false): Promise<StepDetail> {
     return this.typed('chat.step', { chat, step, ...(full ? { full } : {}) }, decodeStepDetail);
+  }
+
+  /** The steps of a run, wherever it went; refused alike when there is no such run and when it is not this member's. */
+  async runSteps(run: number): Promise<RunSteps> {
+    return this.typed('run.steps', { run }, decodeRunSteps);
+  }
+
+  async runStep(run: number, step: number): Promise<StepDetail> {
+    return this.typed('run.step', { run, step, full: true }, decodeStepDetail);
   }
 
   async chatInfo(chat: string): Promise<ChatInfo> {

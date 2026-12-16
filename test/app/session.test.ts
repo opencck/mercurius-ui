@@ -118,6 +118,28 @@ describe('the session of a carrier', () => {
     session.stop();
   });
 
+  it('reads the steps of a run by its number from an agent that can', async () => {
+    const step = { step: 's3', state: 'done', tool: 'write_file', kind: 'edit', target: 'a.ts', note: '+1 −0', detail: 3 };
+    const answers = (features: string[]) => fakeAgent({
+      'app.hello': () => ({ ...HELLO, features }), 'chats.list': () => ({ items: [] }),
+      'run.steps': p => { if (p.run !== 7) { throw new Error('not_found'); } return { run: 7, chat: 'telegram:42', steps: [step] }; },
+      'run.step': () => ({ files: [], command: 'ls', exit: 0, output: ['a'], total: 1 }),
+    });
+    const [old, agent] = [answers(['steps']), answers(['steps', 'runs'])];
+    for (const a of [old, agent]) {
+      const session = createSession({ dial: a.dial, server: 'https://a.example' });
+      session.start('wss://a.example/connect/ws');
+      await settle();
+      const got = await session.runSteps(7);
+      expect(got === null ? null : [got.chat, got.steps.map(s => s.id)]).toEqual(a === old ? null : ['telegram:42', ['s3']]);
+      expect(await session.runSteps(8)).toBeNull();
+      expect((await session.runStep(7, 3))?.command ?? null).toBe(a === old ? null : 'ls');
+      session.stop();
+    }
+    expect(old.calls.filter(c => c.method.startsWith('run.'))).toEqual([]);
+    expect(agent.calls.find(c => c.method === 'run.step')?.params).toEqual({ run: 7, step: 3, full: true });
+  });
+
   it('sends with a clientId, and a retry after a refusal reuses it', async () => {
     const chat = personalChat(5);
     let refuse = true;

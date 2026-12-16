@@ -68,6 +68,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     project: (id) => Promise.resolve({ id, name: 'Site', goal: 'Build and run the company site', status: 'active', access: 'own', owner: { id: 1, name: 'Ann' }, members: [{ id: 2, name: 'Bob', level: 'write' }, { id: 3, name: 'Eve', level: 'read' }] }),
     projectFiles: () => Promise.resolve({ path: '', items: [{ name: 'src', dir: true, size: 0, modified: null }, { name: 'README.md', dir: false, size: 4200, modified: null }] }),
     chatInfo: () => Promise.resolve({ project: null, model: 'anthropic/claude-sonnet', effort: 'medium', usage: '$0.42', context: { used: 83000, limit: 100000 }, choice: { model: null, effort: null } }),
+    runSteps: () => Promise.resolve(null), runStep: () => Promise.resolve(null),
     chatModels: () => Promise.resolve({ items: [{ model: 'anthropic/claude-sonnet', roles: ['main'] }, { model: 'anthropic/claude-opus', roles: ['strong'] }], choice: null, efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], effort: null }),
     setChatModel: () => Promise.resolve(true),
     setChatEffort: () => Promise.resolve(true),

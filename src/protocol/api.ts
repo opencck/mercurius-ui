@@ -2,7 +2,7 @@
 // that pass and drops the rest; an answer whose own shape is wrong is an error of the call.
 // spec: brief/client-app.md#устройство-протокола (main repository)
 import { decodeSections, type AgentSection } from './manage.js';
-import { decodeEvent, decodeMessage, MAX_ID, MAX_NAME, type ChatEvent, type ChatMessage } from './events.js';
+import { steps, type Step, decodeEvent, decodeMessage, MAX_ID, MAX_NAME, type ChatEvent, type ChatMessage } from './events.js';
 import { bool, int, isObj, optStr, str, type Obj } from './guard.js';
 
 export class BadAnswer extends Error {
@@ -120,6 +120,13 @@ export function decodeStepDetail(v: unknown): StepDetail | null {
     output: (v.output.slice(0, 100) as unknown[]).flatMap(l => str(l, 4000) ?? []), total: int(v.total, 0) ?? 0,
     ...(Array.isArray(v.tail) ? { tail: (v.tail.slice(0, 400) as unknown[]).flatMap(l => str(l, 4000) ?? []) } : {}),
   };
+}
+
+/** The steps of a run read by its number; `chat` — where it went, when the member has that chat in the app. */
+export type RunSteps = { chat: string | null; steps: Step[] };
+
+export function decodeRunSteps(v: unknown): RunSteps | null {
+  return isObj(v) && Array.isArray(v.steps) ? { chat: optStr(v.chat, 200) ?? null, steps: steps(v.steps).steps ?? [] } : null;
 }
 
 /** A context a conversation of a private chat can work in: the member's own, the shared one of the owners, a project. */

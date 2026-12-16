@@ -22,7 +22,8 @@ import type { FileRef } from '../protocol/index.js';
 import { layoutKey, own, personalChat } from '../state/index.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import ChatMenu from './ChatMenu.vue';
-import { createViewer } from '../app/viewer.js';
+import { useStartRun } from '../app/start-run.js';
+import { createViewer, type StartRun } from '../app/viewer.js';
 import ViewerPanel from '../viewer/ViewerPanel.vue';
 import ConsolePane from './ConsolePane.vue';
 import ConsoleTab from './ConsoleTab.vue';
@@ -49,7 +50,10 @@ const props = defineProps<{
   history?: InputHistory;
   /** where the place shown is kept for both views; without it — on the device */
   place?: PlaceStore;
+  /** a run a link named: it opens in the panel */
+  startRun?: StartRun | null;
 }>();
+const emit = defineEmits<{ startedRun: [] }>();
 
 /** a change of the layout is written this long after the last one */
 const SAVE_AFTER = 1000;
@@ -72,6 +76,7 @@ const narrow = ref(typeof window !== 'undefined' && window.matchMedia(NARROW).ma
 const tab = ref<string | null>(null);
 // one panel over the consoles: what is opened from any of them
 const viewer = createViewer();
+useStartRun({ session: () => props.session, viewer, start: () => props.startRun ?? null, started: () => emit('startedRun') });
 const paletteOpen = ref(false);
 const query = ref('');
 let saveTimer: ReturnType<typeof setTimeout> | null = null;

@@ -203,7 +203,7 @@ function decodeInfo(p: Obj): StepInfo | null {
 }
 
 /** The steps of a message of the history; a wrong one is left out, the message stays. */
-function steps(v: unknown): { steps?: Step[] } {
+export function steps(v: unknown): { steps?: Step[] } {
   if (!Array.isArray(v)) {
     return {};
   }

@@ -58,6 +58,35 @@ describe('what the panel shows', () => {
     view.unmount();
   });
 
+  it('opens a run of another messenger by its number, with the way to its chat', async () => {
+    const { session, viewer, view } = panel({ detail: null });
+    await view.setProps({ opensChats: true });
+    session.calls.runSteps.mockResolvedValue({ chat: 'telegram:42', steps: [{ id: 's3', title: 'b', state: 'failed', info: info() }] } as never);
+    session.calls.runStep.mockResolvedValue({ files: [], command: 'make', exit: 1, output: ['boom'], total: 1 });
+    viewer.open({ kind: 'run', chat: '', run: 7, focus: 3 });
+    await flushPromises();
+    expect(session.calls.runSteps).toHaveBeenCalledWith(7);
+    expect(session.calls.runStep).toHaveBeenCalledWith(7, 7);
+    expect(session.calls.stepDetail).not.toHaveBeenCalled();
+    expect(view.get('[data-console-output]').text()).toBe('boom');
+    viewer.keep('ws:c1');
+    expect(viewer.target.value, 'it belongs to no chat on the screen').not.toBeNull();
+    await view.get('[data-viewer-chat]').trigger('click');
+    expect(view.emitted('open')).toEqual([['telegram:42']]);
+    viewer.keep(null);
+    expect(viewer.target.value).toBeNull();
+    view.unmount();
+  });
+
+  it('says the same of a run that is not there and of one of another member', async () => {
+    const { viewer, view } = panel();
+    viewer.open({ kind: 'run', chat: '', run: 8, focus: null });
+    await flushPromises();
+    expect(view.find('[data-viewer-none]').exists()).toBe(true);
+    expect(view.find('[data-viewer-step]').exists()).toBe(false);
+    view.unmount();
+  });
+
   it('scrolls the panel alone to a step: the screen around it never moves', async () => {
     const around = vi.fn();
     Element.prototype.scrollIntoView = around;
