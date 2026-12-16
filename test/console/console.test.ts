@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
+import UPopover from '@nuxt/ui/components/Popover.vue';
 import ui from '@nuxt/ui/vue-plugin';
+import ModelList from '../../src/chat/ModelList.vue';
 import ModelMenu from '../../src/chat/ModelMenu.vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import { nextTick } from 'vue';
@@ -67,17 +68,18 @@ describe('a console pane', () => {
     session.calls.chatInfo.mockResolvedValue({ project: null, model: 'a:main', effort: 'high', usage: null, context: null, choice: { model: null, effort: null } });
     const view = pane(session);
     await flushPromises();
-    expect(view.get('[data-console-model] [data-model-menu]').text()).toBe('auto: a:main (high)');
+    expect(view.get('[data-console-model] [data-model-menu]').text()).toBe('a:main (high)');
+    expect(view.find('[data-console-model] [data-auto]').exists(), '"Auto" is a mark').toBe(true);
 
     session.calls.chatInfo.mockResolvedValue({ project: null, model: 'a:strong', effort: 'high', usage: null, context: null, choice: { model: 'a:strong', effort: null } });
-    const dropdown = view.getComponent(ModelMenu).getComponent(UDropdownMenu);
-    dropdown.vm.$emit('update:open', true);
+    const menu = view.getComponent(ModelMenu);
+    menu.getComponent(UPopover).vm.$emit('update:open', true);
     await flushPromises();
-    const items = (dropdown.props() as { items: { label: string; onSelect?: () => void }[][] }).items.flat();
-    items.find(i => i.label === 'a:strong')!.onSelect!();
+    menu.getComponent(ModelList).vm.$emit('model', 'a:strong');
     await flushPromises();
     expect(session.calls.setChatModel).toHaveBeenCalledWith('ws:c1', 'a:strong');
     expect(view.get('[data-console-model]').text()).toBe('a:strong (high)');
+    expect(view.find('[data-console-model] [data-auto]').exists()).toBe(false);
     view.unmount();
   });
 

@@ -25,14 +25,12 @@ const status = computed(() => (liveStream(conversation.value) !== null ? 'workin
 const mark = computed(() => (props.item === null ? 'personal' : markOf(props.item)));
 const { info, reload: reloadInfo } = useChatInfo(props.session, () => props.chat, () => status.value);
 const project = computed(() => props.item?.project ?? info.value?.project ?? null);
-// under "Auto" the model shown is the one of the role; a chosen one is shown as it is
-const model = computed(() => {
-  const i = info.value;
-  return i === null || i.model === null ? null : i.choice !== null && i.choice.model === null ? `${t('model')}: ${t('model.autoShort')} (${i.model})` : `${t('model')}: ${i.model}`;
-});
+// under "Auto" the model and the effort shown are the ones of the role, with the mark of "Auto" in place of the word
+const model = computed(() => info.value?.model ?? null);
+const effort = computed(() => info.value?.effort ?? null);
+const autoModel = computed(() => info.value?.choice?.model === null);
+const autoEffort = computed(() => info.value?.choice?.effort === null);
 const details = computed(() => [
-  info.value?.effort === null || info.value?.effort === undefined ? null
-    : info.value.choice !== null && info.value.choice.effort === null ? `${t('effort')}: ${t('model.autoShort')} (${info.value.effort})` : `${t('effort')}: ${info.value.effort}`,
   info.value?.usage === null || info.value?.usage === undefined ? null : `${t('usage')}: ${info.value.usage}`,
 ].filter((x): x is string => x !== null));
 
@@ -55,7 +53,12 @@ const details = computed(() => [
           <UIcon name="i-lucide-folder" class="shrink-0" /><span class="truncate">{{ projectName(agent, project) }}</span>
         </button>
         <span v-if="model !== null" class="inline-flex min-w-0 truncate" data-chat-detail>
-          <ModelMenu :session="session" :chat="chat" :info="info" @changed="reloadInfo">{{ model }}</ModelMenu>
+          <ModelMenu :session="session" :chat="chat" :info="info" @changed="reloadInfo">
+            <UIcon v-if="autoModel" name="i-lucide-sparkles" class="shrink-0" :aria-label="t('model.auto')" :title="t('model.auto')" data-auto /><span class="truncate" :title="t('model') + ': ' + model">{{ model }}</span>
+          </ModelMenu>
+        </span>
+        <span v-if="effort !== null" class="inline-flex min-w-0 shrink-0 items-center gap-1" data-chat-detail>
+          {{ t('effort') }}: <UIcon v-if="autoEffort" name="i-lucide-sparkles" class="shrink-0" :aria-label="t('model.auto')" :title="t('model.auto')" data-auto />{{ effort }}
         </span>
         <span v-for="d in details" :key="d" class="min-w-0 truncate" data-chat-detail>{{ d }}</span>
       </p>

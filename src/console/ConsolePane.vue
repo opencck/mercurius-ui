@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAttachments } from '../app/attachments.js';
 import { useMenu } from '../app/context-menu.js';
@@ -319,7 +320,7 @@ function onKey(e: KeyboardEvent): void {
       <span v-if="project !== null" class="truncate">{{ projectName(agent, project) }}</span>
       <span v-if="info?.model" class="inline-flex min-w-0 truncate" data-console-model>
         <ModelMenu :session="session" :chat="chat" :info="info" @changed="reloadInfo">
-          <template v-if="info.choice !== null && info.choice.model === null">{{ t('model.autoShort') }}: </template>{{ info.model }}<template v-if="info.effort"> ({{ info.effort }})</template>
+          <UIcon v-if="info.choice !== null && info.choice.model === null" name="i-lucide-sparkles" class="shrink-0" :aria-label="t('model.auto')" :title="t('model.auto')" data-auto /><span class="truncate">{{ info.model }}<template v-if="info.effort"> ({{ info.effort }})</template></span>
         </ModelMenu>
       </span>
       <span v-if="fillOf !== null" :class="fillColor" :title="t('console.context')" data-console-context>{{ fillBar }} {{ fillOf }}%</span>
