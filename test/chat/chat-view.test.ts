@@ -280,7 +280,7 @@ describe('the feed', () => {
 
   it('plays a video in the message: nothing is loaded until asked, and one it cannot play is still saved', async () => {
     const clip = { name: 'a.mp4', mime: 'video/mp4', size: 10, file: 'f1', kind: 'video', duration: 15 };
-    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { files: [clip] } as never)] } });
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { files: [clip] })] } });
     const fetched = vi.fn(() => Promise.resolve(new Blob(['x'], { type: 'video/mp4' })));
     const download = vi.fn();
     const given = props({ group: false, download, images: createImages(() => Promise.resolve('/t'), fetched, { make: () => 'blob:v', revoke: () => undefined }) });
