@@ -68,6 +68,14 @@ describe('the console view on a narrow screen', () => {
     expect(view.get('[data-console-tab-chat="ws:c1"]').text()).toBe('Logs');
   });
 
+  it('reads the projects itself: a device that opens on the console view has not seen the chat view', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {} });
+    const view = screen(session);
+    await flushPromises();
+    expect(session.calls.refreshProjects).toHaveBeenCalled();
+    view.unmount();
+  });
+
   // spec: brief/client-app.md#вид-консоль (main repository) — личный чат не теряется
   it('keeps the private chat one press away: without a project its console opens again after it was closed', async () => {
     const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {} });

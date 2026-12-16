@@ -71,6 +71,12 @@ let lastJson = '';
 let ready = false;
 
 const projects = computed(() => Object.values(agent.value.projects).sort((a, b) => a.name.localeCompare(b.name)));
+// the list of projects is read here too: a device that opens on this view has not been through the chat view
+watch(() => agent.value.connection === 'online', (online) => {
+  if (online) {
+    void props.session.refreshProjects();
+  }
+}, { immediate: true });
 const projectItems = computed(() => [{ label: t('console.noProject'), value: 'none' as const }, ...projects.value.map(p => ({ label: p.name, value: p.id }))]);
 const group = computed(() => sidebarOf(agent.value).groups.find(g => g.project === projectId.value) ?? null);
 // The private chat with the agent is the main one — notices and the agent's own messages come there — and it is not a
