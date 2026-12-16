@@ -4,12 +4,14 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useSidebarNodes } from '../app/nodes.js';
+import { DEED_ICONS, deedsOf, mayManage, type Deed } from '../app/chat-deeds.js';
 import type { MenuSections } from '../app/context-menu.js';
 import { NO_SELECTION, select, type Selection } from '../app/selection.js';
 import type { Session } from '../app/session.js';
 import { archiveNodeOf, sidebarOf, type NodeKey, type SidebarChat, type SidebarGroup } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import { own, personalChat } from '../state/index.js';
+import ChatAsk from './ChatAsk.vue';
 import ChatCreate from './ChatCreate.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import SidebarRow from './SidebarRow.vue';
@@ -38,6 +40,9 @@ const asking = ref(false);
 const refusedText = ref('');
 
 const agent = computed(() => props.session.agent.value);
+/** a chat about to be shared or left, from the menu of its row */
+const deed = ref<{ chat: string; what: Deed } | null>(null);
+const deedChat = computed(() => (deed.value === null ? null : own(agent.value.chats, deed.value.chat) ?? null));
 const view = computed(() => sidebarOf(agent.value, query.value, store.nodes.value, props.active));
 const personal = computed(() => (agent.value.member === null ? null : personalChat(agent.value.member.id)));
 const projects = computed(() => Object.values(agent.value.projects).sort((a, b) => a.name.localeCompare(b.name)));
@@ -56,8 +61,11 @@ const order = computed(() => {
   }
   return ids;
 });
-/** a chat of the app may be chosen; a place of a messenger is not deleted from here */
-const choosable = (chat: string): boolean => own(agent.value.chats, chat)?.kind !== 'place';
+/** a chat the member manages may be chosen: what is chosen is archived and deleted; a place of a messenger is not */
+const choosable = (chat: string): boolean => {
+  const item = own(agent.value.chats, chat);
+  return item !== undefined && mayManage(item);
+};
 const chosen = computed(() => new Set(selection.value.ids));
 const titles = computed(() => selection.value.ids.map(id => own(agent.value.chats, id)?.title ?? id));
 
@@ -165,13 +173,17 @@ function rowMenu(c: SidebarChat): MenuSections {
       { label: fill('select.deleteTitle', { n }), icon: 'i-lucide-trash-2', danger: true, run: () => { asking.value = true; } },
     ]];
   }
+  const manages = mayManage(c.chat);
   return [
-    [{ label: t(c.chat.archived ? 'action.unarchive' : 'action.archive'), icon: 'i-lucide-archive', run: () => void props.session.archiveChat(c.chat.id, !c.chat.archived) }],
-    [{ label: t('action.delete'), icon: 'i-lucide-trash-2', danger: true, run: () => {
+    [
+      ...deedsOf(props.session, c.chat).filter(d => d !== 'delete').map(d => ({ label: t('action.' + d), icon: DEED_ICONS[d], run: () => { deed.value = { chat: c.chat.id, what: d }; } })),
+      ...(manages ? [{ label: t(c.chat.archived ? 'action.unarchive' : 'action.archive'), icon: 'i-lucide-archive', run: () => void props.session.archiveChat(c.chat.id, !c.chat.archived) }] : []),
+    ],
+    manages ? [{ label: t('action.delete'), icon: 'i-lucide-trash-2', danger: true, run: () => {
       selection.value = { ids: [c.chat.id], anchor: c.chat.id };
       asking.value = true;
-    } }],
-  ];
+    } }] : [],
+  ].filter(s => s.length > 0);
 }
 
 const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active: c.chat.id === props.active, selected: chosen.value.has(c.chat.id), menu: () => rowMenu(c) });
@@ -266,6 +278,7 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
       </section>
     </div>
     <ChatCreate :open="creating" :projects="projects" :project="activeProject" :busy="busy" @create="create" @cancel="creating = false" />
+    <ChatAsk :session="session" :chat="deedChat" :deed="deed?.what ?? null" @close="deed = null" />
     <ConfirmDialog
       :open="asking"
       :title="fill('select.deleteTitle', { n: selection.ids.length })"

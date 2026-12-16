@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import USelect from '@nuxt/ui/components/Select.vue';
+import ProjectMenu from '../../src/console/ProjectMenu.vue';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { clearDrafts, createDrafts } from '../../src/app/drafts.js';
@@ -94,11 +94,11 @@ describe('the place shown, kept for both views', () => {
     expect(place.get()).toEqual({ shown: { kind: 'chat', id: 'ws:c2' }, project: 8 });
 
     session.calls.layout.mockResolvedValue({ layout: preset('one', []) as unknown as Record<string, unknown>, version: 1, dropped: [] });
-    view.getComponent(USelect).vm.$emit('update:modelValue', 5);
+    view.getComponent(ProjectMenu).vm.$emit('pick', 5);
     await flushPromises();
     expect(session.calls.layout).toHaveBeenLastCalledWith(5);
     expect(place.get(), 'a project without consoles shows its page in the chat view').toEqual({ shown: { kind: 'project', id: 5 }, project: 5 });
-    view.getComponent(USelect).vm.$emit('update:modelValue', 'none');
+    view.getComponent(ProjectMenu).vm.$emit('pick', null);
     await flushPromises();
     expect(place.get().project).toBeNull();
     view.unmount();

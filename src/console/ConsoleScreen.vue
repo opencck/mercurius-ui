@@ -4,22 +4,27 @@ import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UModal from '@nuxt/ui/components/Modal.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
 import { DockviewVue, type DockviewApi, type DockviewReadyEvent, type IDockviewPanel } from 'dockview-vue';
 import 'dockview-vue/dist/styles/dockview.css';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { DEED_ICONS, deedsOf, mayManage, type Deed } from '../app/chat-deeds.js';
+import type { MenuSections } from '../app/context-menu.js';
 import { createDrafts, type Drafts } from '../app/drafts.js';
 import { createInputHistory, type InputHistory } from '../app/history.js';
 import type { Images } from '../app/images.js';
 import { createPlace, type PlaceStore } from '../app/place.js';
 import type { Session } from '../app/session.js';
-import { MARK_ICONS, markOf, sidebarOf, type ChatMark } from '../app/sidebar.js';
+import { MARK_ICONS, chatsOfProject, markOf, type ChatMark } from '../app/sidebar.js';
+import ChatAsk from '../chat/ChatAsk.vue';
+import { matchesParts } from '../chat/model-filter.js';
 import { t } from '../i18n.js';
 import { layoutKey, own, personalChat } from '../state/index.js';
 import InlineTitle from '../components/InlineTitle.vue';
+import ChatMenu from './ChatMenu.vue';
 import ConsolePane from './ConsolePane.vue';
 import ConsoleTab from './ConsoleTab.vue';
-import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, type Envelope, type Preset } from './layout.js';
+import ProjectMenu from './ProjectMenu.vue';
+import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, withoutChats, type Envelope, type Preset } from './layout.js';
 import './words.js';
 
 // The console view: the chats of one project as consoles tiled with dockview — split, resized, dragged, grouped in
@@ -52,10 +57,9 @@ const history = props.history ?? createInputHistory();
 // on screen back: the place is one for both views and kept on the device
 // spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — одно место на оба вида
 const place = props.place ?? createPlace();
-const project = ref<number | 'none'>(place.get().project ?? 'none');
+const projectId = ref<number | null>(place.get().project ?? null);
 /** the chat of the active pane of the tiling */
 const activeWide = ref<string | null>(null);
-const projectId = computed(() => (project.value === 'none' ? null : project.value));
 const api = shallowRef<DockviewApi | null>(null);
 const env = ref<Envelope | null>(null);
 const dropped = ref(false);
@@ -70,18 +74,16 @@ let lastJson = '';
 /** saving waits for a layout read from the server: a failed read must not replace the layout kept there */
 let ready = false;
 
-const projects = computed(() => Object.values(agent.value.projects).sort((a, b) => a.name.localeCompare(b.name)));
 // the list of projects is read here too: a device that opens on this view has not been through the chat view
 watch(() => agent.value.connection === 'online', (online) => {
   if (online) {
     void props.session.refreshProjects();
   }
 }, { immediate: true });
-const projectItems = computed(() => [{ label: t('console.noProject'), value: 'none' as const }, ...projects.value.map(p => ({ label: p.name, value: p.id }))]);
-const group = computed(() => sidebarOf(agent.value).groups.find(g => g.project === projectId.value) ?? null);
+const projectChats = computed(() => chatsOfProject(agent.value, projectId.value));
 // The private chat with the agent is the main one — notices and the agent's own messages come there — and it is not a
-// chat of the list: closing its console only takes it off the layout. Without a project it is always one press away.
-// spec: brief/client-app.md#вид-консоль (main repository) — личный чат не теряется
+// chat of the list: the menu of chats opens its console again, as of any other chat.
+// spec: brief/client-app.md#вид-консоль (main repository) — меню чатов
 const personal = computed(() => (projectId.value !== null || agent.value.member === null ? null : personalChat(agent.value.member.id)));
 /** what a console shows beside its title: nothing for a chat of the app, the mark of what the chat is bound to otherwise */
 const markOn = (chat: string): ChatMark | null => {
@@ -92,19 +94,9 @@ const markOn = (chat: string): ChatMark | null => {
   const mark = item === undefined ? null : markOf(item);
   return mark === 'private' ? null : mark;
 };
-/** how many bound chats the bar holds; the rest are in the palette */
-const BOUND_SHOWN = 6;
-// The chats that are bound to something outside the consoles — the private chat with the agent, the places of
-// messengers of this project — are not made here and are not lost with their pane: each has a button that opens its
-// console again (or shows the open one).
-// spec: brief/client-app.md#вид-консоль (main repository) — привязанные чаты не теряются
-const bound = computed(() => [
-  ...(personal.value === null ? [] : [{ chat: personal.value, mark: 'personal' as ChatMark, title: t('console.personal') }]),
-  ...(group.value?.chats ?? []).filter(c => c.chat.kind === 'place' && !c.chat.archived).map(c => ({ chat: c.chat.id, mark: c.mark, title: c.chat.title })),
-].slice(0, BOUND_SHOWN));
 /** the chats a console of this project may show: its chats, and the private chat without a project */
 const chats = computed(() => {
-  const list = (group.value?.chats ?? []).map(c => c.chat.id);
+  const list = projectChats.value.map(c => c.id);
   return personal.value !== null ? [personal.value, ...list] : list;
 });
 const titleOf = (chat: string): string => {
@@ -123,9 +115,29 @@ const paneProps = (chat: string) => {
 
 /** A console of a chat of the app is renamed on its tab; the private chat and a place of a messenger are not. */
 const canRename = (chat: string): boolean => {
-  const kind = own(agent.value.chats, chat)?.kind;
-  return kind !== undefined && kind !== 'place';
+  const item = own(agent.value.chats, chat);
+  return item !== undefined && mayManage(item);
 };
+
+// a chat made shared, left or deleted from here: the question, then the deed; the pane of a deleted one goes with it
+const deed = ref<{ chat: string; what: Deed } | null>(null);
+const deedChat = computed(() => (deed.value === null ? null : own(agent.value.chats, deed.value.chat) ?? null));
+/** What the menu of a console adds: share or leave, the archive, delete — as the member may. */
+function chatMenu(chat: string): MenuSections {
+  const item = own(agent.value.chats, chat);
+  if (item === undefined || agent.value.connection !== 'online') {
+    return [];
+  }
+  const row = (what: Deed) => ({ label: t('action.' + what), icon: DEED_ICONS[what], danger: what === 'delete', run: () => { deed.value = { chat, what }; } });
+  const deeds = deedsOf(props.session, item);
+  return [
+    [
+      ...deeds.filter(d => d !== 'delete').map(row),
+      ...(mayManage(item) ? [{ label: t('action.archive'), icon: 'i-lucide-archive', run: () => void archive(chat) }] : []),
+    ],
+    deeds.filter(d => d === 'delete').map(row),
+  ].filter(s => s.length > 0);
+}
 const renaming = ref<string | null>(null);
 async function rename(chat: string, title: string): Promise<void> {
   renaming.value = null;
@@ -146,6 +158,13 @@ watch(() => agent.value.chats, () => {
 
 /** What the tiling shows now, as the server would keep it. */
 const current = (dock: DockviewApi): Envelope => fromDockview(dock.toJSON());
+
+/** the chats that have a console now, for the menu of chats */
+const openedWide = ref<ReadonlySet<string>>(new Set());
+function readOpened(): void {
+  openedWide.value = new Set((api.value?.panels ?? []).map(p => (p.params as { chat?: string } | undefined)?.chat).filter((c): c is string => c !== undefined));
+}
+const opened = computed<ReadonlySet<string>>(() => (narrow.value ? new Set((env.value?.panes ?? []).map(p => p.chat)) : openedWide.value));
 
 function apply(next: Envelope): void {
   env.value = next;
@@ -168,6 +187,7 @@ function apply(next: Envelope): void {
     dock.clear();
   }
   lastJson = JSON.stringify(current(dock));
+  readOpened();
   dock.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === wanted)?.api.setActive();
   activeWide.value = (dock.activePanel?.params as { chat?: string } | undefined)?.chat ?? null;
 }
@@ -242,7 +262,10 @@ function save(): void {
 
 function onReady(e: DockviewReadyEvent): void {
   api.value = e.api;
-  e.api.onDidLayoutChange(save);
+  e.api.onDidLayoutChange(() => {
+    readOpened();
+    save();
+  });
   // the pane made active (a click, Ctrl+Alt+arrows, a chat opened from the palette) gets the caret in its input, so the
   // person types at once; the focus is not taken from a field or a dialog outside the tiling
   // spec: brief/client-app.md#вид-консоль (main repository) — щелчок по консоли и сразу ввод
@@ -304,12 +327,20 @@ watch(narrow, (isNarrow) => {
 // a pane whose chat left the list (deleted, access taken away) goes
 watch(() => agent.value.chats, () => {
   const dock = api.value;
-  if (dock === null || env.value === null || agent.value.connection !== 'online') {
+  if (env.value === null || agent.value.connection !== 'online') {
     return;
   }
   const personal = agent.value.member === null ? null : personalChat(agent.value.member.id);
+  const gone = (chat: string): boolean => chat !== personal && !Object.hasOwn(agent.value.chats, chat);
+  if (narrow.value) {
+    dropNarrow(gone);
+    return;
+  }
+  if (dock === null) {
+    return;
+  }
   for (const p of env.value.panes) {
-    if (p.chat !== personal && !Object.hasOwn(agent.value.chats, p.chat)) {
+    if (gone(p.chat)) {
       const panel = dock.getPanel(p.id);
       if (panel !== undefined) {
         dock.removePanel(panel);
@@ -317,6 +348,17 @@ watch(() => agent.value.chats, () => {
     }
   }
 });
+
+/** Takes consoles off the layout where there is no tiling to do it. */
+function dropNarrow(gone: (chat: string) => boolean): void {
+  if (env.value === null || !env.value.panes.some(p => gone(p.chat))) {
+    return;
+  }
+  const next = withoutChats(env.value, gone);
+  env.value = next;
+  tab.value = next.panes.find(p => p.id === tab.value)?.id ?? next.panes[0]?.id ?? null;
+  write(projectId.value, next);
+}
 
 // --- actions
 
@@ -356,7 +398,7 @@ function openChat(chat: string, direction: 'right' | 'below' = 'right'): void {
 }
 
 async function newConsole(direction: 'right' | 'below' = 'right'): Promise<void> {
-  const n = (group.value?.chats.length ?? 0) + 1;
+  const n = projectChats.value.length + 1;
   const chat = await props.session.createChat('private', `${t('console.title')} ${n}`, projectId.value);
   if (chat === null) {
     return;
@@ -382,12 +424,18 @@ function closeActive(): void {
   }
 }
 
-async function archiveActive(): Promise<void> {
-  paletteOpen.value = false;
-  const active = api.value?.activePanel;
-  const chat = (active?.params as { chat?: string } | undefined)?.chat;
-  if (chat !== undefined && own(agent.value.chats, chat) !== undefined && await props.session.archiveChat(chat, true)) {
-    closeActive();
+/** To the archive: its console goes, the chat stays in the archive of the chat view. */
+async function archive(chat: string): Promise<void> {
+  if (!await props.session.archiveChat(chat, true)) {
+    return;
+  }
+  if (narrow.value) {
+    dropNarrow(c => c === chat);
+    return;
+  }
+  const panel = api.value?.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === chat);
+  if (panel !== undefined) {
+    api.value?.removePanel(panel);
   }
 }
 
@@ -410,12 +458,15 @@ const actions = computed(() => [
   { label: t('console.columns'), run: () => usePreset('columns') },
   { label: t('console.grid'), run: () => usePreset('grid') },
   { label: t('console.reset'), run: () => usePreset('reset') },
-  { label: t('console.archiveChat'), run: () => void archiveActive() },
+  // what the menu of the tab offers, for the console on screen: a phone has no right button
+  ...(activeChat.value === null ? [] : chatMenu(activeChat.value).flat().map(i => ({ label: i.label + ' — ' + titleOf(activeChat.value!), run: () => {
+    paletteOpen.value = false;
+    i.run();
+  } }))),
 ]);
 const paletteItems = computed(() => {
-  const q = query.value.trim().toLocaleLowerCase();
   const openers = chats.value.map(chat => ({ label: titleOf(chat), hint: t('kind.' + (own(agent.value.chats, chat) === undefined ? 'personal' : markOf(own(agent.value.chats, chat)!))), run: () => openChat(chat) }));
-  return [...openers, ...actions.value.map(a => ({ ...a, hint: '' }))].filter(i => q === '' || i.label.toLocaleLowerCase().includes(q)).slice(0, 30);
+  return [...openers, ...actions.value.map(a => ({ ...a, hint: '' }))].filter(i => matchesParts(query.value, `${i.label} ${i.hint}`)).slice(0, 30);
 });
 
 function onKey(e: KeyboardEvent): void {
@@ -480,15 +531,9 @@ const presetItems = computed(() => [[
 <template>
   <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-console-screen>
     <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default px-3 py-1.5">
-      <USelect v-model="project" :items="projectItems" size="sm" class="w-48" :aria-label="t('console.project')" data-console-project />
+      <ProjectMenu :session="session" :project="projectId" @pick="projectId = $event" />
+      <ChatMenu :session="session" :project="projectId" :opened="opened" @pick="openChat($event)" />
       <UButton size="sm" icon="i-lucide-square-terminal" data-console-new @click="newConsole('right')">{{ t('console.new') }}</UButton>
-      <UButton
-        v-for="b in bound" :key="b.chat" size="sm" color="neutral" variant="ghost" :icon="MARK_ICONS[b.mark]" class="max-w-36 min-w-0"
-        :title="t('kind.' + b.mark) + ': ' + b.title + (b.mark === 'personal' ? ' — ' + t('console.personalHint') : '')" :data-console-bound="b.chat"
-        @click="openChat(b.chat)"
-      >
-        <span class="truncate">{{ b.title }}</span>
-      </UButton>
       <UDropdownMenu :items="presetItems">
         <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-layout-dashboard" data-console-layouts>{{ t('console.layouts') }}</UButton>
       </UDropdownMenu>
@@ -554,6 +599,7 @@ const presetItems = computed(() => [[
           :title="titleOf((params as { chat: string }).chat)"
           :mark="markOn((params as { chat: string }).chat)"
           :can-rename="canRename((params as { chat: string }).chat)"
+          :menu="() => chatMenu((params as { chat: string }).chat)"
           @rename="rename((params as { chat: string }).chat, $event)"
           @close="pane.close()"
         />
@@ -569,6 +615,7 @@ const presetItems = computed(() => [[
       </template>
     </DockviewVue>
 
+    <ChatAsk :session="session" :chat="deedChat" :deed="deed?.what ?? null" @close="deed = null" />
     <UModal v-model:open="paletteOpen" :title="t('console.palette')">
       <template #body>
         <UInput v-model="query" autofocus :placeholder="t('console.paletteHint')" class="mb-2 w-full" data-console-query @keydown.enter="paletteItems[0]?.run()" />

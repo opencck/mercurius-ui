@@ -194,5 +194,12 @@ export function withPane(env: Envelope, chat: string): Envelope {
   return { schema: LAYOUT_SCHEMA, panes: [...env.panes, pane].filter(p => contains(shaped, p.id)), tree: { orientation: env.tree.orientation, root: shaped } };
 }
 
+/** The layout without the panes of the chats named; the rest keeps its shape. */
+export function withoutChats(env: Envelope, gone: (chat: string) => boolean): Envelope {
+  const left = new Set(env.panes.filter(p => !gone(p.chat)).map(p => p.id));
+  const cut = (n: LayoutNode): LayoutNode => (n.type === 'leaf' ? { ...n, views: n.views.filter(v => left.has(v)) } : { ...n, children: n.children.map(cut) });
+  return { ...env, panes: env.panes.filter(p => left.has(p.id)), tree: { ...env.tree, root: normalize(cut(env.tree.root)) ?? emptyRoot() } };
+}
+
 /** The chats of the panes of a layout, in the order of the panes. */
 export const chatsOf = (env: Envelope): string[] => env.panes.map(p => p.chat);

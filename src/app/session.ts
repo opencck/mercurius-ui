@@ -98,6 +98,8 @@ export interface Session {
   pinChat(chat: string, pinned: boolean): Promise<boolean>;
   joinChat(chat: string): Promise<boolean>;
   leaveChat(chat: string): Promise<boolean>;
+  /** Makes a private chat of a project shared; false — refused (the error is told, also that the agent works there now). */
+  shareChat(chat: string): Promise<boolean>;
   inviteToChat(chat: string, member: number): Promise<boolean>;
   setMentionOnly(chat: string, on: boolean): Promise<boolean>;
   members(chat: string): Promise<ChatMember[] | null>;
@@ -565,6 +567,9 @@ export function createSession(options: SessionOptions): Session {
     },
     joinChat: (chat) => act(() => client.joinChat(chat)),
     leaveChat: (chat) => act(() => client.leaveChat(chat)),
+    shareChat: (chat) => act(() => client.shareChat(chat).catch((e: unknown) => {
+      throw e instanceof RpcError && e.message === 'busy' ? new Error(t('shareBusy')) : e;
+    })),
     inviteToChat: (chat, member) => act(() => client.inviteToChat(chat, member)),
     setMentionOnly: (chat, on) => act(() => client.setMentionOnly(chat, on)),
     members: (chat) => (has('members') ? ask(() => client.chatMembers(chat)) : Promise.resolve(null)),

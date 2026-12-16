@@ -52,6 +52,7 @@ function makeCalls() {
     pinChat: ok(),
     joinChat: ok(),
     leaveChat: ok(),
+    shareChat: ok(),
     inviteToChat: ok(),
     setMentionOnly: ok(),
     members: vi.fn(() => Promise.resolve([{ id: 5, name: 'Ann', creator: true }])),

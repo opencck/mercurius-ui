@@ -255,6 +255,11 @@ export class AppClient {
     await this.ok('chats.leave', { chat });
   }
 
+  /** Makes a private chat of a project shared; its history and conversation stay. */
+  async shareChat(chat: string): Promise<void> {
+    await this.ok('chats.share', { chat });
+  }
+
   async setMentionOnly(chat: string, on: boolean): Promise<void> {
     await this.ok('chats.mentionOnly', { chat, on });
   }

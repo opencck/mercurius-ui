@@ -6,6 +6,7 @@
 // component only draws it.
 // spec: brief/client-app.md#вид-чат (main repository) — слева проекты и их чаты, дерево проектов
 // ref: references/hermes-agent/apps/desktop/src/store/layout.ts@e96221fa:L162-L186 ($sidebarWorkspaceNodeOpen) — явный выбор на узел, узел без записи берёт умолчание
+import { matchesParts } from '../chat/model-filter.js';
 import type { ChatItem } from '../protocol/index.js';
 import { own, personalChat, type AgentState } from '../state/index.js';
 
@@ -72,7 +73,7 @@ const newGroup = (project: number | null, name: string): SidebarGroup => ({
  * @param active the chat on screen: its group is shown open
  */
 export function sidebarOf(agent: AgentState, query = '', nodes: Nodes = {}, active: string | null = null): Sidebar {
-  const q = query.trim().toLocaleLowerCase();
+  const q = query.trim();
   const personal = agent.member === null ? null : personalChat(agent.member.id);
   const pinned: SidebarChat[] = [];
   const groups = new Map<number | null, SidebarGroup>();
@@ -96,7 +97,7 @@ export function sidebarOf(agent: AgentState, query = '', nodes: Nodes = {}, acti
       group.summary.unread += chat.unread;
       group.summary.working ||= working;
     }
-    if (q !== '' && !chat.title.toLocaleLowerCase().includes(q) && !group.name.toLocaleLowerCase().includes(q)) {
+    if (!matchesParts(q, `${chat.title} ${group.name}`)) {
       continue;
     }
     if (chat.id === active) {
@@ -113,7 +114,7 @@ export function sidebarOf(agent: AgentState, query = '', nodes: Nodes = {}, acti
     }
   }
   const list = [...groups.values()]
-    .filter(g => q === '' || g.chats.length + g.archived.length > 0 || g.name.toLocaleLowerCase().includes(q))
+    .filter(g => q === '' || g.chats.length + g.archived.length > 0 || matchesParts(q, g.name))
     .filter(g => g.project !== null || g.chats.length + g.archived.length > 0)
     .sort((a, b) => (a.project === null ? -1 : b.project === null ? 1 : a.name.localeCompare(b.name)));
   for (const g of list) {
@@ -124,6 +125,13 @@ export function sidebarOf(agent: AgentState, query = '', nodes: Nodes = {}, acti
     g.archiveOpen = q !== '' || (here && activeArchived) || isOpen(nodes, archiveNodeOf(g.project));
   }
   return { pinned: pinned.sort(byRecent), groups: list, empty: !any };
+}
+
+/** The chats of a project (null — without one) not in the archive, pinned ones too, the newest message first; the private chat with the agent is not one of them. */
+export function chatsOfProject(agent: AgentState, project: number | null): ChatItem[] {
+  const personal = agent.member === null ? null : personalChat(agent.member.id);
+  return Object.values(agent.chats).filter(c => c.project === project && !c.archived && c.id !== personal)
+    .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '') || a.title.localeCompare(b.title));
 }
 
 /** Unread messages of all chats but the one on screen, for the badge of a closed sidebar. */

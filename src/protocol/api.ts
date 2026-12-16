@@ -45,6 +45,10 @@ export type ChatItem = {
   pinned: boolean;
   /** messages not read by this member, 0–99 (99 — 99 and more) */
   unread: number;
+  /** renames, archives and deletes it; absent — the server does not tell */
+  canManage?: boolean;
+  /** may make it shared (a private chat of a project); absent — the server does not tell */
+  canShare?: boolean;
 };
 
 export type HistoryPage = { items: ChatMessage[]; next: number | null };
@@ -149,7 +153,10 @@ export function decodeChat(v: unknown): ChatItem | null {
     || pinned === null || unread === null) {
     return null;
   }
-  return { id: chatId, kind, project, title, mentionOnly, archived, lastMessageAt, canWrite, messenger, pinned, unread: Math.min(unread, 99) };
+  return {
+    id: chatId, kind, project, title, mentionOnly, archived, lastMessageAt, canWrite, messenger, pinned, unread: Math.min(unread, 99),
+    ...(typeof v.canManage === 'boolean' ? { canManage: v.canManage } : {}), ...(typeof v.canShare === 'boolean' ? { canShare: v.canShare } : {}),
+  };
 }
 
 export function decodeChats(v: unknown): ChatItem[] | null {

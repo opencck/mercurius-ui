@@ -3,7 +3,7 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import { ref } from 'vue';
 import { MARK_ICONS, type ChatMark } from '../app/sidebar.js';
 import '../chat/words.js';
-import { useMenu } from '../app/context-menu.js';
+import { useMenu, type MenuSections } from '../app/context-menu.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import { t } from '../i18n.js';
 import './words.js';
@@ -12,7 +12,7 @@ import './words.js';
 // pane (the chat stays). The title comes from the list of chats, so a chat renamed elsewhere — in the chat view, on
 // another device — shows its new title here too.
 // spec: brief/client-app.md#вид-консоль (main repository) — переименование консоли на вкладке
-const props = defineProps<{ title: string; canRename: boolean; /** what the chat is bound to: the private chat, a place of a messenger, a shared chat */ mark?: ChatMark | null }>();
+const props = defineProps<{ title: string; canRename: boolean; /** what the chat is bound to: the private chat, a place of a messenger, a shared chat */ mark?: ChatMark | null; /** what the console view adds to the menu: share, leave, archive, delete */ menu?: () => MenuSections }>();
 const emit = defineEmits<{ rename: [title: string]; close: [] }>();
 
 /** the longest title the server keeps */
@@ -25,11 +25,11 @@ function save(title: string): void {
 }
 
 const root = ref<HTMLElement | null>(null);
-// the right button on the tab: rename, close the pane
+// the right button on the tab: rename, close the pane, and what the console view adds about the chat
 useMenu(root, () => [[
   ...(props.canRename ? [{ label: t('action.rename'), icon: 'i-lucide-pencil', run: () => { editing.value = true; } }] : []),
   { label: t('console.closePane'), icon: 'i-lucide-x', run: () => emit('close') },
-]]);
+], ...(props.menu?.() ?? [])]);
 
 defineExpose({ edit: () => {
   editing.value = props.canRename;

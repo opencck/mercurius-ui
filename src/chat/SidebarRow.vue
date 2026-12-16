@@ -2,6 +2,7 @@
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { ref } from 'vue';
+import { mayManage } from '../app/chat-deeds.js';
 import { useMenu, type MenuSections } from '../app/context-menu.js';
 import type { Session } from '../app/session.js';
 import { MARK_ICONS, type SidebarChat } from '../app/sidebar.js';
@@ -21,7 +22,7 @@ const MAX_TITLE = 120;
 const editing = ref(false);
 
 function startEdit(e: MouseEvent): void {
-  if (props.item.chat.kind !== 'place' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+  if (mayManage(props.item.chat) && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
     editing.value = true;
   }
 }
@@ -36,19 +37,17 @@ const root = ref<HTMLElement | null>(null);
 useMenu(root, () => [
   [
     { label: t('menu.open'), icon: 'i-lucide-message-square', run: () => emit('pick', props.item.chat.id, new MouseEvent('click')) },
-    ...(props.item.chat.kind === 'place' ? [] : [{ label: t('action.rename'), icon: 'i-lucide-pencil', run: () => { editing.value = true; } }]),
+    ...(mayManage(props.item.chat) ? [{ label: t('action.rename'), icon: 'i-lucide-pencil', run: () => { editing.value = true; } }] : []),
   ],
   ...(props.menu?.() ?? []),
 ]);
 
 /** The menu of the row (the right button) asks for the same edit. */
 defineExpose({ edit: () => {
-  if (props.item.chat.kind !== 'place') {
+  if (mayManage(props.item.chat)) {
     editing.value = true;
   }
 } });
-
-const ICONS = MARK_ICONS;
 </script>
 
 <template>
@@ -60,7 +59,7 @@ const ICONS = MARK_ICONS;
     :data-selected="selected ? '' : undefined"
   >
     <div v-if="editing" class="flex min-w-0 flex-1 items-center gap-2 px-2 py-1" :data-chat-editing="item.chat.id">
-      <UIcon :name="ICONS[item.mark]" class="shrink-0" />
+      <UIcon :name="MARK_ICONS[item.mark]" class="shrink-0" />
       <InlineTitle :value="item.chat.title" :max="MAX_TITLE" @save="rename" @cancel="editing = false" />
     </div>
     <button
@@ -72,7 +71,7 @@ const ICONS = MARK_ICONS;
       @click="emit('pick', item.chat.id, $event)"
       @dblclick="startEdit"
     >
-      <UIcon :name="ICONS[item.mark]" class="shrink-0" :aria-label="t('kind.' + item.mark)" />
+      <UIcon :name="MARK_ICONS[item.mark]" class="shrink-0" :aria-label="t('kind.' + item.mark)" />
       <span class="truncate">{{ item.chat.title }}</span>
       <UIcon v-if="item.working" name="i-lucide-loader-circle" class="shrink-0 animate-spin text-primary" :aria-label="t('status.working')" />
       <UBadge v-if="item.chat.unread > 0" size="sm" class="ms-auto shrink-0" data-unread>{{ item.chat.unread >= 99 ? '99+' : item.chat.unread }}</UBadge>

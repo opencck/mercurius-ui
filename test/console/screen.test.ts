@@ -32,6 +32,14 @@ function screen(session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' }
   return mount(ConsoleScreen, { props: { session, images, openLink: () => undefined, drafts: createDrafts(storage), history: createInputHistory(storage), place }, global, attachTo: document.body });
 }
 
+/** Opens a chat through the menu of chats. */
+async function open(view: ReturnType<typeof screen>, id: string): Promise<void> {
+  await view.get('[data-console-chats]').trigger('click');
+  await flushPromises();
+  document.body.querySelector<HTMLElement>(`[data-chats-item="${id}"]`)!.click();
+  await flushPromises();
+}
+
 describe('the tab of a console in the tiling', () => {
   it('edits the title on a double click and closes the pane', async () => {
     const view = mount(ConsoleTab, { props: { title: 'Console 6', canRename: true }, global, attachTo: document.body });
@@ -76,21 +84,21 @@ describe('the console view on a narrow screen', () => {
     view.unmount();
   });
 
-  // spec: brief/client-app.md#вид-консоль (main repository) — личный чат не теряется
-  it('keeps the private chat one press away: without a project its console opens again after it was closed', async () => {
+  // spec: brief/client-app.md#вид-консоль (main repository) — меню чатов
+  it('keeps the private chat in the menu of chats: without a project its console opens again after it was closed', async () => {
     const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {} });
     session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 1, dropped: [] });
     const view = screen(session);
     await flushPromises();
     expect(view.find('[data-console-tab-chat="ws:p5"]').exists(), 'its console is not in the layout').toBe(false);
-    await view.get('[data-console-bound="ws:p5"]').trigger('click');
+    await open(view, 'ws:p5');
     await flushPromises();
     expect(view.get('[role="tab"][aria-selected="true"]').attributes('data-console-tab-chat')).toBe('ws:p5');
     expect(session.calls.createChat, 'the private chat is opened, not made').not.toHaveBeenCalled();
     view.unmount();
   });
 
-  it('keeps the places of messengers of the project at hand too, with their marks on the buttons and the tabs', async () => {
+  it('opens a place of a messenger from the menu, with its mark on the tab', async () => {
     const session = fakeSession({
       projects: [{ id: 3, name: 'Site', goal: '', status: 'active', access: 'own' }],
       chats: [
@@ -103,14 +111,31 @@ describe('the console view on a narrow screen', () => {
     session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 1, dropped: [] });
     const view = screen(session, { project: 3 });
     await flushPromises();
-    expect(view.findAll('[data-console-bound]').map(b => [b.attributes('data-console-bound'), b.text()])).toEqual([['slack:C1', 'dev'], ['telegram:-1001', 'Team group']]);
-    expect(view.get('[data-console-bound="telegram:-1001"]').attributes('title')).toContain('Telegram');
     expect(view.find('[data-console-tab-chat="ws:c1"] [data-console-tab-mark]').exists(), 'a chat of the app needs no mark').toBe(false);
-    await view.get('[data-console-bound="telegram:-1001"]').trigger('click');
+    await open(view, 'telegram:-1001');
     await flushPromises();
     const tab = view.get('[role="tab"][aria-selected="true"]');
     expect(tab.attributes('data-console-tab-chat')).toBe('telegram:-1001');
     expect(tab.find('[data-console-tab-mark="telegram"]').exists()).toBe(true);
+    view.unmount();
+  });
+
+  it('deletes the chat of the console on screen after a question, and its tab goes', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' }), chat('ws:c2', { title: 'Plans' })], pages: {} });
+    session.calls.layout.mockResolvedValue({ layout: preset('columns', ['ws:c1', 'ws:c2']) as unknown as Record<string, unknown>, version: 1, dropped: [] });
+    const view = screen(session);
+    await flushPromises();
+    await view.get('[data-console-palette]').trigger('click');
+    await flushPromises();
+    [...document.body.querySelectorAll<HTMLElement>('[data-console-palette-list] button')].find(b => b.textContent?.includes('Delete — Notes'))!.click();
+    await flushPromises();
+    expect(session.calls.deleteChat).not.toHaveBeenCalled();
+    document.body.querySelector<HTMLElement>('[data-confirm-ok]')!.click();
+    await flushPromises();
+    expect(session.calls.deleteChat).toHaveBeenCalledWith('ws:c1');
+    session.set(s => chatsLoaded(s, 'main', [chat('ws:c2', { title: 'Plans' })]));
+    await flushPromises();
+    expect(view.get('[data-console-tabs]').text()).toBe('Plans');
     view.unmount();
   });
 

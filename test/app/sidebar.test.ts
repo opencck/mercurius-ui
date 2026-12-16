@@ -43,6 +43,7 @@ describe('the sidebar of the chat view', () => {
     expect(sidebarOf(agent, 'rel').groups.map(g => g.chats.map(c => c.chat.id))).toEqual([['ws:c4']]);
     expect(sidebarOf(agent, 'SITE').groups.flatMap(g => g.chats.map(c => c.chat.id))).toEqual(['ws:c4', 'telegram:-100']);
     expect(sidebarOf(agent, 'nothing').groups).toEqual([]);
+    expect(sidebarOf(agent, 'si rel').groups.map(g => g.chats.map(c => c.chat.id)), 'parts over the chat and its project').toEqual([['ws:c4']]);
   });
 
   it('folds projects and their archives by default, and keeps chats without a project open', () => {
