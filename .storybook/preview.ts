@@ -19,7 +19,7 @@ const preview: Preview = {
   globalTypes: {
     theme: {
       description: 'Theme',
-      toolbar: { title: 'Theme', items: ['dark', 'light'], dynamicTitle: true },
+      toolbar: { title: 'Theme', items: ['dark', 'black', 'light'], dynamicTitle: true },
     },
     palette: {
       description: 'Console palette',
@@ -34,7 +34,7 @@ const preview: Preview = {
   decorators: [
     (story, context) => {
       const globals = context.globals as { theme?: string; lang?: string; palette?: string };
-      const theme = globals.theme === 'light' ? 'light' : 'dark';
+      const theme = globals.theme === 'light' || globals.theme === 'black' ? globals.theme : 'dark';
       const lang = globals.lang === 'ru' || globals.lang === 'zh' ? globals.lang : 'en';
       return {
         components: { UApp, story },

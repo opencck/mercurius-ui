@@ -433,8 +433,9 @@ console:
 
 The console view of the client app: the chats of a project as terminal sessions in the manner of Claude Code. The
 palette is the member's choice in the settings: **black** — the one the agent owner gave (the values above), **dark** —
-on the colours of the dark theme of the app, **light** — on white; until one is chosen it goes by the theme (black in
-the dark one, light in the light one). `console.css` holds the three sets. Every block of code, every diff and the
+on the colours of the dark theme of the app, **light** — on white; until one is chosen it is the one of the same name as the theme.
+The app itself has three themes as well: dark (the night blue of the brand, the default), black (the same on pure
+black with neutral greys; `.dark[data-theme='black']` in `theme.css`) and light. `console.css` holds the three sets. Every block of code, every diff and the
 viewer panel take the same palette in both views. JetBrains Mono ships with the app, SF Mono is taken from the device where it is (its
 licence does not allow shipping it). Ligatures are off: `--` is two signs.
 

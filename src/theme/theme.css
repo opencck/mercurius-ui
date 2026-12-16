@@ -86,6 +86,22 @@
   color-scheme: dark;
 }
 
+/* DESIGN.md Colors — black: the dark theme on pure black, neutral greys instead of the night blue */
+.dark[data-theme='black'] {
+  --ui-text: #c8c8c8;
+  --ui-text-highlighted: #ffffff;
+  --ui-text-muted: #9a9a9a;
+  --ui-text-dimmed: #707070;
+  --ui-border: #2a2a2a;
+  --ui-border-accented: #444444;
+  --ui-bg: #000000;
+  --ui-bg-muted: #0c0c0c;
+  --ui-bg-elevated: #1a1a1a;
+  --ui-bg-accented: #2a2a2a;
+  --m-approval-surface: #1c1a12;
+  --m-bubble-in: #1f1f1f;
+}
+
 body {
   min-width: 320px;
 }

@@ -41,7 +41,11 @@ describe('settings', () => {
   it('names the palette of the console on the root: by the theme until one is chosen', () => {
     const store = createSettings(memoryStorage());
     const palette = () => document.documentElement.dataset.palette;
+    expect(palette(), 'the palette of the same name').toBe('dark');
+    store.set('theme', 'black');
     expect(palette()).toBe('black');
+    expect(document.documentElement.classList.contains('dark'), 'black is a dark theme').toBe(true);
+    expect(document.documentElement.dataset.theme).toBe('black');
     store.set('theme', 'light');
     expect(palette()).toBe('light');
     store.set('palette', 'dark');
@@ -49,7 +53,7 @@ describe('settings', () => {
     store.set('theme', 'dark');
     expect(palette(), 'a chosen one does not go by the theme').toBe('dark');
     store.set('palette', 'theme');
-    expect(palette()).toBe('black');
+    expect(palette()).toBe('dark');
   });
 
   it('switches the theme by a class and an attribute of the root, never an inline style', () => {

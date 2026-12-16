@@ -47,6 +47,19 @@ describe('the palette of the console', () => {
     expect(contrast(value('light', 'c-quiet'), value('light', 'c-raised-bg'))).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('has a black theme of the app: pure black, text readable on its surfaces', () => {
+    const app = readFileSync(new URL('../../src/theme/theme.css', import.meta.url), 'utf8');
+    const at = app.indexOf(".dark[data-theme='black'] {");
+    const black = app.slice(at, app.indexOf('}', at));
+    const of = (name: string): string => new RegExp(`--ui-${name}: (#[0-9a-f]{6});`).exec(black)![1]!;
+    expect(of('bg')).toBe('#000000');
+    expect(contrast(of('bg-elevated'), of('bg'))).toBeGreaterThanOrEqual(1.15);
+    for (const text of ['text', 'text-highlighted', 'text-muted']) {
+      expect(contrast(of(text), of('bg-accented')), text).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(of('text-dimmed'), of('bg-elevated'))).toBeGreaterThanOrEqual(3);
+  });
+
   it('gives code the colours of the theme by the role of a piece', () => {
     for (const theme of ['light', 'dark', 'black'] as const) {
       for (const [role, hex] of Object.entries(CODE_COLORS[theme])) {

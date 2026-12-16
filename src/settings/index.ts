@@ -7,10 +7,11 @@ import type { DeepReadonly, InjectionKey } from 'vue';
 import { LANGS, useLang } from '../i18n.js';
 import type { Lang } from '../i18n.js';
 
-export type Theme = 'dark' | 'light';
+/** dark — the night blue of the brand, black — the same on pure black, light — paper */
+export type Theme = 'dark' | 'black' | 'light';
 /** The colours of the console, of code and of changes: black as Claude Code, the dark ones of the app, light. */
 export type Palette = 'black' | 'dark' | 'light';
-/** `theme` — by the theme of the app: black in the dark one, light in the light one */
+/** `theme` — the palette of the same name as the theme of the app */
 export type PaletteChoice = 'theme' | Palette;
 /** The two views of the same chats: chat view and console view. */
 export type ViewKind = 'chat' | 'console';
@@ -33,7 +34,7 @@ export interface SettingsStorage {
   set(key: string, value: string): void;
 }
 
-export const THEMES: readonly Theme[] = ['dark', 'light'];
+export const THEMES: readonly Theme[] = ['black', 'dark', 'light'];
 export const PALETTES: readonly PaletteChoice[] = ['theme', 'black', 'dark', 'light'];
 export const VIEW_KINDS: readonly ViewKind[] = ['chat', 'console'];
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off' });
@@ -98,19 +99,20 @@ export function loadSettings(storage: SettingsStorage): Settings {
 }
 
 /**
- * Puts the theme on the root element: the class `dark` (what Nuxt UI and theme.css follow) and `data-theme`. No
+ * Puts the theme on the root element: the class `dark` for both dark themes (what Nuxt UI follows) and `data-theme`
+ * (what tells the black one from the dark one in theme.css). No
  * inline style, so a strict CSP without 'unsafe-inline' allows it.
  */
 export function applyTheme(theme: Theme, root: HTMLElement | null = typeof document === 'undefined' ? null : document.documentElement): void {
   if (root === null) {
     return;
   }
-  root.classList.toggle('dark', theme === 'dark');
+  root.classList.toggle('dark', theme !== 'light');
   root.dataset.theme = theme;
 }
 
 /** The palette a choice means under a theme. */
-export const paletteOf = (choice: PaletteChoice, theme: Theme): Palette => (choice !== 'theme' ? choice : theme === 'dark' ? 'black' : 'light');
+export const paletteOf = (choice: PaletteChoice, theme: Theme): Palette => (choice === 'theme' ? theme : choice);
 
 /** Names the palette on the root element: console.css follows `data-palette`. */
 export function applyPalette(palette: Palette, root: HTMLElement | null = typeof document === 'undefined' ? null : document.documentElement): void {
