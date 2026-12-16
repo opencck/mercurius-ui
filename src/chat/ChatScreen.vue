@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue';
 import { createDrafts, type Drafts } from '../app/drafts.js';
 import { useBack } from '../app/guards.js';
 import type { Images } from '../app/images.js';
+import { createPlace, type PlaceStore, type Shown } from '../app/place.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { FileRef } from '../protocol/index.js';
@@ -24,17 +25,30 @@ const props = defineProps<{
   openLink: (url: string) => void;
   download: ((chat: string, file: FileRef) => void) | null;
   drafts?: Drafts;
+  /** where the place shown is kept for both views; without it — on the device */
+  place?: PlaceStore;
   /** a chat to open once it is in the list (a link that opened the app named it); `started` says it was used */
   start?: string | null;
 }>();
 const emit = defineEmits<{ started: [] }>();
 
-type Shown = { kind: 'chat'; id: string } | { kind: 'project'; id: number } | null;
 
 const agent = computed(() => props.session.agent.value);
 const personal = computed(() => (agent.value.member === null ? null : personalChat(agent.value.member.id)));
 const drafts = props.drafts ?? createDrafts();
-const picked = ref<Shown>(null);
+// the chat view opens where it (or the console view) was left: the place is one for both and kept on the device
+// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — одно место на оба вида
+const place = props.place ?? createPlace();
+const kept = place.get().shown;
+const keptGone = kept?.kind === 'chat' && agent.value.connection === 'online' && Object.keys(agent.value.chats).length > 0
+  && kept.id !== personal.value && !Object.hasOwn(agent.value.chats, kept.id);
+const picked = ref<Shown>(keptGone ? null : kept);
+/** Tells the place picked here, with its project, so the console view opens there. */
+function pick(next: Shown): void {
+  picked.value = next;
+  const project = next === null ? null : next.kind === 'project' ? next.id : own(agent.value.chats, next.id)?.project ?? null;
+  place.set({ shown: next, project });
+}
 const narrowOpen = ref(false);
 const membersOf = ref<string | null>(null);
 
@@ -44,18 +58,18 @@ const activeProject = computed(() => (shown.value?.kind === 'project' ? shown.va
 const membersItem = computed(() => (membersOf.value === null ? null : own(agent.value.chats, membersOf.value) ?? null));
 
 function openChat(id: string): void {
-  picked.value = { kind: 'chat', id };
+  pick({ kind: 'chat', id });
   narrowOpen.value = false;
 }
 
 function openProject(id: number): void {
-  picked.value = { kind: 'project', id };
+  pick({ kind: 'project', id });
   narrowOpen.value = false;
 }
 
 // a step back: from a chat or a project to the private chat, and first of all the slid-over list closes
 useBack(() => picked.value !== null && !(picked.value.kind === 'chat' && picked.value.id === personal.value), () => {
-  picked.value = null;
+  pick(null);
 });
 useBack(() => narrowOpen.value, () => {
   narrowOpen.value = false;
@@ -77,7 +91,7 @@ watch(() => [agent.value.chats, personal.value, props.start ?? null] as const, (
     // the carrier forgets it: the view made again (after the console or the management) does not jump back to it
     emit('started');
     if (start === mine) {
-      picked.value = null;
+      pick(null);
       narrowOpen.value = false;
     } else {
       openChat(start);
@@ -89,7 +103,7 @@ watch(() => [agent.value.chats, personal.value, props.start ?? null] as const, (
 watch(() => agent.value.chats, (chats) => {
   const s = picked.value;
   if (s?.kind === 'chat' && s.id !== personal.value && !Object.hasOwn(chats, s.id) && agent.value.connection === 'online') {
-    picked.value = null;
+    pick(null);
   }
 });
 

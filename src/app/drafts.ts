@@ -4,6 +4,7 @@
 import { mayCarrySecret } from '../protocol/manage.js';
 import { defaultStorage, type SettingsStorage } from '../settings/index.js';
 import { HISTORY_KEY } from './history.js';
+import { PLACE_KEY } from './place.js';
 
 export const DRAFTS_KEY = 'mercurius.drafts';
 const MAX_DRAFTS = 100;
@@ -29,12 +30,13 @@ function read(storage: SettingsStorage): Map<string, string> {
 }
 
 /**
- * Forgets every draft and the input history of the consoles on the device: on signing out, so the next person on it
+ * Forgets every draft, the input history of the consoles and the place shown on the device: on signing out, so the next person on it
  * does not read them.
  */
 export function clearDrafts(storage: SettingsStorage = defaultStorage()): void {
   storage.set(DRAFTS_KEY, '[]');
   storage.set(HISTORY_KEY, '[]');
+  storage.set(PLACE_KEY, 'null');
 }
 
 export function createDrafts(storage: SettingsStorage = defaultStorage()): Drafts {

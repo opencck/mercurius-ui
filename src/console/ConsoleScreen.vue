@@ -10,6 +10,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { createDrafts, type Drafts } from '../app/drafts.js';
 import { createInputHistory, type InputHistory } from '../app/history.js';
 import type { Images } from '../app/images.js';
+import { createPlace, type PlaceStore } from '../app/place.js';
 import type { Session } from '../app/session.js';
 import { markOf, sidebarOf } from '../app/sidebar.js';
 import { t } from '../i18n.js';
@@ -35,6 +36,8 @@ const props = defineProps<{
   openLink: (url: string) => void;
   drafts?: Drafts;
   history?: InputHistory;
+  /** where the place shown is kept for both views; without it — on the device */
+  place?: PlaceStore;
 }>();
 
 /** a change of the layout is written this long after the last one */
@@ -44,7 +47,13 @@ const NARROW = '(max-width: 639px)';
 const agent = computed(() => props.session.agent.value);
 const drafts = props.drafts ?? createDrafts();
 const history = props.history ?? createInputHistory();
-const project = ref<number | 'none'>('none');
+// the console view opens on the project the chat view (or itself) was left in, and tells the project and the console
+// on screen back: the place is one for both views and kept on the device
+// spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — одно место на оба вида
+const place = props.place ?? createPlace();
+const project = ref<number | 'none'>(place.get().project ?? 'none');
+/** the chat of the active pane of the tiling */
+const activeWide = ref<string | null>(null);
 const projectId = computed(() => (project.value === 'none' ? null : project.value));
 const api = shallowRef<DockviewApi | null>(null);
 const env = ref<Envelope | null>(null);
@@ -111,7 +120,10 @@ const current = (dock: DockviewApi): Envelope => fromDockview(dock.toJSON());
 
 function apply(next: Envelope): void {
   env.value = next;
-  tab.value = next.panes.find(p => p.id === tab.value)?.id ?? next.panes[0]?.id ?? null;
+  // the chat the chat view was left on is the console on screen, if the layout has it
+  const kept = place.get().shown;
+  const wanted = kept?.kind === 'chat' ? kept.id : null;
+  tab.value = next.panes.find(p => p.chat === wanted)?.id ?? next.panes.find(p => p.id === tab.value)?.id ?? next.panes[0]?.id ?? null;
   const dock = api.value;
   if (dock === null) {
     lastJson = JSON.stringify(next);
@@ -127,7 +139,22 @@ function apply(next: Envelope): void {
     dock.clear();
   }
   lastJson = JSON.stringify(current(dock));
+  dock.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === wanted)?.api.setActive();
+  activeWide.value = (dock.activePanel?.params as { chat?: string } | undefined)?.chat ?? null;
 }
+
+/** the chat of the console on screen: the tab of a narrow screen, the active pane of the tiling */
+const activeChat = computed(() => (narrow.value ? env.value?.panes.find(p => p.id === tab.value)?.chat ?? null : activeWide.value));
+/** Tells the place of this view: the console on screen, or the page of the project when it has none. */
+function tell(): void {
+  const chat = activeChat.value;
+  place.set({ shown: chat !== null ? { kind: 'chat', id: chat } : projectId.value === null ? null : { kind: 'project', id: projectId.value }, project: projectId.value });
+}
+watch(activeChat, () => {
+  if (ready) {
+    tell();
+  }
+});
 
 /** Reads the layout of the project; a failed read shows a default and writes nothing until a read succeeds. */
 async function load(): Promise<void> {
@@ -150,6 +177,7 @@ async function load(): Promise<void> {
   dropped.value = got.dropped.length > 0;
   apply(readEnvelope(got.layout) ?? preset('one', chats.value.slice(0, 1)));
   ready = true;
+  tell();
 }
 
 /** Writes the layout of the project, if it changed since it was last read or written. */
@@ -191,6 +219,7 @@ function onReady(e: DockviewReadyEvent): void {
   // spec: brief/client-app.md#вид-консоль (main repository) — щелчок по консоли и сразу ввод
   e.api.onDidActivePanelChange((change) => {
     const chat = (change.panel?.params as { chat?: string } | undefined)?.chat;
+    activeWide.value = chat ?? null;
     const now = document.activeElement;
     if (chat === undefined || (now !== null && now !== document.body && now.closest('.m-dockview') === null)) {
       return;
@@ -206,7 +235,11 @@ function onReady(e: DockviewReadyEvent): void {
   }
 }
 
-watch(projectId, () => {
+watch(projectId, (now, before) => {
+  if (before !== undefined) {
+    // the project chosen is kept at once, also when its layout cannot be read now; its console follows when it is read
+    place.set({ shown: now === null ? null : { kind: 'project', id: now }, project: now });
+  }
   // the tiles of the old project are not the layout of the new one
   ready = false;
   if (saveTimer !== null) {

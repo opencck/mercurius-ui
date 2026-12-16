@@ -2,6 +2,7 @@
 export * from './attachments.js';
 export * from './context-menu.js';
 export * from './drafts.js';
+export * from './place.js';
 export * from './drop.js';
 export * from './feed.js';
 export * from './guards.js';
