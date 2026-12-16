@@ -7,6 +7,8 @@ addWords({
   en: {
     'console.renameHint': 'Double click to rename',
     'console.new': 'New console',
+    'console.personal': 'Private chat',
+    'console.personalHint': 'Open the private chat with the agent: its notices come there',
     'console.title': 'Console',
     'console.project': 'Project',
     'console.noProject': 'Without a project',
@@ -35,6 +37,8 @@ addWords({
   ru: {
     'console.renameHint': 'Двойной щелчок — переименовать',
     'console.new': 'Новая консоль',
+    'console.personal': 'Личный чат',
+    'console.personalHint': 'Открыть личный чат с агентом: туда приходят его уведомления',
     'console.title': 'Консоль',
     'console.project': 'Проект',
     'console.noProject': 'Без проекта',
@@ -63,6 +67,8 @@ addWords({
   zh: {
     'console.renameHint': '双击可重命名',
     'console.new': '新控制台',
+    'console.personal': '私聊',
+    'console.personalHint': '打开与代理的私聊：它的通知会发到那里',
     'console.title': '控制台',
     'console.project': '项目',
     'console.noProject': '无项目',

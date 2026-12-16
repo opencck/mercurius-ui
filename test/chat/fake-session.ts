@@ -3,7 +3,7 @@ import { sampleManage, sampleSettings } from '../../stories/manage-sample.js';
 import { vi } from 'vitest';
 import { computed, ref, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import type { Session } from '../../src/app/session.js';
-import type { ChatInfo, ChatItem, ChatMessage, ChatModels, Project } from '../../src/protocol/index.js';
+import type { ChatContexts, ChatInfo, ChatItem, ChatMessage, ChatModels, Project } from '../../src/protocol/index.js';
 import {
   agentAdded, chatsLoaded, emptyState, eventReceived, helloReceived, newAgent, own, pageReceived, projectsLoaded, type AgentState, type ClientState,
 } from '../../src/state/index.js';
@@ -61,6 +61,8 @@ function makeCalls() {
     chatModels: vi.fn((_chat: string) => Promise.resolve<ChatModels | null>({ items: [{ model: 'a:main', roles: ['main'] }, { model: 'a:strong', roles: ['main', 'strong'] }], choice: null, efforts: ['low', 'high'], effort: null })),
     setChatModel: vi.fn((_chat: string, _model: string | null) => Promise.resolve(true)),
     setChatEffort: vi.fn((_chat: string, _effort: string | null) => Promise.resolve(true)),
+    chatContexts: vi.fn((_chat: string) => Promise.resolve<ChatContexts | null>({ items: [{ id: 'personal', kind: 'personal', project: null, title: 'personal context' }], current: 'personal' })),
+    setChatContext: vi.fn((_chat: string, _context: string) => Promise.resolve(true)),
     commands: vi.fn(() => Promise.resolve([{ name: '/new', args: '', about: 'A new conversation' }, { name: '/model', args: '[name]', about: 'The model' }])),
     refreshChats: vi.fn(() => Promise.resolve()),
     refreshProjects: vi.fn(() => Promise.resolve()),

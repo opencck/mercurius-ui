@@ -74,7 +74,14 @@ export type ChatInfo = {
   context: { used: number; limit: number } | null;
   /** the model and the effort chosen for the chat (null — by the roles, "auto"); null — not this member's to choose */
   choice: { model: string | null; effort: string | null } | null;
+  /** where the conversation of a private chat works; null or absent — the chat has no context of its own, or the server tells none */
+  conversationContext?: ChatContextItem | null;
 };
+
+/** A context a conversation of a private chat can work in: the member's own, the shared one of the owners, a project. */
+export type ChatContextItem = { id: string; kind: 'personal' | 'global' | 'project'; project: number | null; title: string };
+/** The contexts the member may take in a chat (`chat.contexts`) and the one it works in now. */
+export type ChatContexts = { items: ChatContextItem[]; current: string };
 
 /**
  * What the model and the effort of a chat can be (`chat.models`): the models of the lists with their roles, the levels
@@ -433,7 +440,41 @@ export function decodeChatInfo(v: unknown): ChatInfo | null {
   const chosen = isObj(v.choice) ? optStr(v.choice.model, 200) : undefined;
   // a server without the effort of a chat tells none: "auto"
   const chosenEffort = isObj(v.choice) ? optStr(v.choice.effort, 20) ?? '' : '';
-  return { project, model, effort, usage, context, choice: chosen === undefined ? null : { model: chosen === '' ? null : chosen, effort: chosenEffort === '' ? null : chosenEffort } };
+  return {
+    project, model, effort, usage, context,
+    choice: chosen === undefined ? null : { model: chosen === '' ? null : chosen, effort: chosenEffort === '' ? null : chosenEffort },
+    // an older server tells no context of the conversation: the field is not there
+    ...('conversationContext' in v ? { conversationContext: contextItem(v.conversationContext) } : {}),
+  };
+}
+
+function contextItem(v: unknown): ChatContextItem | null {
+  if (!isObj(v)) {
+    return null;
+  }
+  const id = str(v.id, 40);
+  const title = str(v.title, 200);
+  const kind = v.kind === 'personal' || v.kind === 'global' || v.kind === 'project' ? v.kind : null;
+  const project = v.project === null || v.project === undefined ? null : int(v.project, 1);
+  if (id === null || id === '' || title === null || kind === null || ((kind === 'project') !== (project !== null))) {
+    return null;
+  }
+  return { id, kind, project, title };
+}
+
+/** spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении (main repository) */
+export function decodeChatContexts(v: unknown): ChatContexts | null {
+  const current = isObj(v) ? str(v.current, 40) : null;
+  if (!isObj(v) || !Array.isArray(v.items) || current === null || current === '') {
+    return null;
+  }
+  return { items: v.items.slice(0, 200).map(contextItem).filter((i): i is ChatContextItem => i !== null), current };
+}
+
+/** The answer of `chat.context`: the context now. */
+export function decodeChatContext(v: unknown): { context: string } | null {
+  const context = isObj(v) ? str(v.context, 40) : null;
+  return context === null || context === '' ? null : { context };
 }
 
 /** spec: brief/models.md#модель-чата (main repository) */

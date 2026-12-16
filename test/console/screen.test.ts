@@ -65,6 +65,20 @@ describe('the console view on a narrow screen', () => {
     expect(view.get('[data-console-tab-chat="ws:c1"]').text()).toBe('Logs');
   });
 
+  // spec: brief/client-app.md#вид-консоль (main repository) — личный чат не теряется
+  it('keeps the private chat one press away: without a project its console opens again after it was closed', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {} });
+    session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 1, dropped: [] });
+    const view = screen(session);
+    await flushPromises();
+    expect(view.find('[data-console-tab-chat="ws:p5"]').exists(), 'its console is not in the layout').toBe(false);
+    await view.get('[data-console-personal]').trigger('click');
+    await flushPromises();
+    expect(view.get('[role="tab"][aria-selected="true"]').attributes('data-console-tab-chat')).toBe('ws:p5');
+    expect(session.calls.createChat, 'the private chat is opened, not made').not.toHaveBeenCalled();
+    view.unmount();
+  });
+
   it('shows the layout of the server as tabs and writes nothing just for showing it', async () => {
     const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {} });
     session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 3, dropped: [] });

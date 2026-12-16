@@ -67,6 +67,8 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     chatModels: () => Promise.resolve({ items: [{ model: 'anthropic/claude-sonnet', roles: ['main'] }, { model: 'anthropic/claude-opus', roles: ['strong'] }], choice: null, efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], effort: null }),
     setChatModel: () => Promise.resolve(true),
     setChatEffort: () => Promise.resolve(true),
+    chatContexts: () => Promise.resolve({ items: [{ id: 'personal', kind: 'personal', project: null, title: 'personal context' }, { id: 'project:1', kind: 'project', project: 1, title: 'Site' }], current: 'personal' }),
+    setChatContext: () => Promise.resolve(true),
     layout: () => Promise.resolve({ layout: {}, version: 0, dropped: [] }),
     putLayout: () => Promise.resolve(1),
     dictate: () => Promise.resolve('dictated words'),

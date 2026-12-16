@@ -11,7 +11,7 @@ import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
   decodeVersion, decodeDeletion, type Deletion, decodeSidebarNodes, type SidebarNodes, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
-  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatEffort, decodeChatInfo, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
+  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatContext, decodeChatContexts, decodeChatEffort, decodeChatInfo, type ChatContexts, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
   decodeProjectInfo, type ChatInfo, type ChatMember, type ChatModels, type ProjectFiles, type ProjectInfo,
 } from './api.js';
 import { Connection, systemClock, type Clock, type Dial, type State } from './connection.js';
@@ -289,6 +289,16 @@ export class AppClient {
   /** Gives the chat a thinking effort; null — back to the roles. */
   async setChatEffort(chat: string, effort: string | null): Promise<string | null> {
     return (await this.typed('chat.effort', { chat, effort }, decodeChatEffort)).effort;
+  }
+
+  /** The contexts the member may take in a private chat, and the one it works in now. */
+  async chatContexts(chat: string): Promise<ChatContexts> {
+    return this.typed('chat.contexts', { chat }, decodeChatContexts);
+  }
+
+  /** Moves the conversation of a private chat to another context, as /context does. */
+  async setChatContext(chat: string, context: string): Promise<string> {
+    return (await this.typed('chat.context', { chat, context }, decodeChatContext)).context;
   }
 
   async project(project: number): Promise<ProjectInfo> {

@@ -5,7 +5,7 @@
 // spec: brief/client-app.md#досылка-и-квитанции — sends keep their clientId; a retry reuses it
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
+  AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
@@ -110,6 +110,10 @@ export interface Session {
   setChatModel(chat: string, model: string | null): Promise<boolean>;
   /** Gives the chat a thinking effort, null — back to the roles; false — not done (the error is told). */
   setChatEffort(chat: string, effort: string | null): Promise<boolean>;
+  /** The contexts a private chat can work in (`chat.contexts`); null — not served or refused. */
+  chatContexts(chat: string): Promise<ChatContexts | null>;
+  /** Moves the conversation of the chat to a context; false — not done (the error is told). */
+  setChatContext(chat: string, context: string): Promise<boolean>;
   /** A management section; a refusal or a broken answer — its text, for the place of the section. */
   manage(what: ManageRead): Promise<ManageView | { error: string }>;
   /** The settings of the agent for a form (owner of the agent only); a refusal — its text. */
@@ -574,6 +578,11 @@ export function createSession(options: SessionOptions): Session {
     }).then(done => done === true) : Promise.resolve(false)),
     setChatEffort: (chat, effort) => (has('model') ? ask(async () => {
       await client.setChatEffort(chat, effort);
+      return true;
+    }).then(done => done === true) : Promise.resolve(false)),
+    chatContexts: (chat) => (has('context') ? ask(() => client.chatContexts(chat)) : Promise.resolve(null)),
+    setChatContext: (chat, context) => (has('context') ? ask(async () => {
+      await client.setChatContext(chat, context);
       return true;
     }).then(done => done === true) : Promise.resolve(false)),
     manage: (what) => client.manage(what, t).catch((e: unknown) => ({ error: messageOf(e) })),

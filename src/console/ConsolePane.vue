@@ -12,6 +12,7 @@ import { useUnsaved } from '../app/guards.js';
 import { historyWalker, type InputHistory } from '../app/history.js';
 import { mayCarrySecret } from '../protocol/manage.js';
 import { isAudio, type Images } from '../app/images.js';
+import ContextSelect from '../chat/ContextSelect.vue';
 import ModelMenu from '../chat/ModelMenu.vue';
 import VoiceMessage from '../chat/VoiceMessage.vue';
 import { AGENT_NAME, type Session } from '../app/session.js';
@@ -319,6 +320,7 @@ function onKey(e: KeyboardEvent): void {
     </div>
     <div class="flex shrink-0 flex-wrap items-center gap-x-3 border-t border-default px-3 py-0.5 text-xs text-muted" data-console-status>
       <span v-if="project !== null" class="truncate">{{ projectName(agent, project) }}</span>
+      <ContextSelect :session="session" :chat="chat" :info="info" :expected="item?.project == null ? 'personal' : 'project:' + item.project" @changed="reloadInfo" />
       <span v-if="info?.model" class="inline-flex min-w-0 truncate" data-console-model>
         <ModelMenu :session="session" :chat="chat" :info="info" @changed="reloadInfo">
           <UIcon v-if="info.choice !== null && info.choice.model === null" name="i-lucide-sparkles" class="shrink-0" :aria-label="t('model.auto')" :title="t('model.auto')" data-auto /><span class="truncate">{{ info.model }}<template v-if="info.effort"> ({{ info.effort }})</template></span>

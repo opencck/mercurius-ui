@@ -72,11 +72,14 @@ let ready = false;
 const projects = computed(() => Object.values(agent.value.projects).sort((a, b) => a.name.localeCompare(b.name)));
 const projectItems = computed(() => [{ label: t('console.noProject'), value: 'none' as const }, ...projects.value.map(p => ({ label: p.name, value: p.id }))]);
 const group = computed(() => sidebarOf(agent.value).groups.find(g => g.project === projectId.value) ?? null);
+// The private chat with the agent is the main one — notices and the agent's own messages come there — and it is not a
+// chat of the list: closing its console only takes it off the layout. Without a project it is always one press away.
+// spec: brief/client-app.md#вид-консоль (main repository) — личный чат не теряется
+const personal = computed(() => (projectId.value !== null || agent.value.member === null ? null : personalChat(agent.value.member.id)));
 /** the chats a console of this project may show: its chats, and the private chat without a project */
 const chats = computed(() => {
   const list = (group.value?.chats ?? []).map(c => c.chat.id);
-  const personal = agent.value.member === null ? null : personalChat(agent.value.member.id);
-  return projectId.value === null && personal !== null ? [personal, ...list] : list;
+  return personal.value !== null ? [personal.value, ...list] : list;
 });
 const titleOf = (chat: string): string => {
   const personal = agent.value.member !== null && chat === personalChat(agent.value.member.id);
@@ -453,6 +456,12 @@ const presetItems = computed(() => [[
     <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default px-3 py-1.5">
       <USelect v-model="project" :items="projectItems" size="sm" class="w-48" :aria-label="t('console.project')" data-console-project />
       <UButton size="sm" icon="i-lucide-square-terminal" data-console-new @click="newConsole('right')">{{ t('console.new') }}</UButton>
+      <UButton
+        v-if="personal !== null" size="sm" color="neutral" variant="ghost" icon="i-lucide-user" :title="t('console.personalHint')" data-console-personal
+        @click="openChat(personal)"
+      >
+        {{ t('console.personal') }}
+      </UButton>
       <UDropdownMenu :items="presetItems">
         <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-layout-dashboard" data-console-layouts>{{ t('console.layouts') }}</UButton>
       </UDropdownMenu>
