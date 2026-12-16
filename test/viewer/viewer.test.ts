@@ -91,6 +91,33 @@ describe('what the panel shows', () => {
     view.unmount();
   });
 
+  it('is put away by a press past it over the consoles, and by what opened it pressed again', async () => {
+    const { viewer, view } = panel({ mode: 'over' });
+    const past = document.body.appendChild(document.createElement('div'));
+    const opener = document.body.appendChild(document.createElement('button'));
+    opener.dataset.consoleWhole = '';
+    const press = (el: Element) => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    viewer.open(ofSteps('b'));
+    await flushPromises();
+    press(view.get('[data-viewer]').element);
+    press(opener);
+    expect(viewer.target.value, 'a press inside, and of what opens it, is not one past it').not.toBeNull();
+    press(past);
+    expect(viewer.target.value).toBeNull();
+    viewer.open(ofSteps('b'));
+    viewer.open(ofSteps('a'));
+    expect(viewer.target.value, 'another step is another thing').toMatchObject({ focus: 'a' });
+    viewer.open(ofSteps('a'));
+    expect(viewer.target.value).toBeNull();
+    await view.setProps({ mode: 'side' });
+    viewer.open(ofSteps());
+    await flushPromises();
+    press(past);
+    expect(viewer.target.value, 'beside a chat it stays while the person works there').not.toBeNull();
+    expect(view.get('[data-viewer-close]').text()).toContain('Close');
+    view.unmount();
+  });
+
   it('draws all the lines of code and names the language', async () => {
     const { viewer, view } = panel({ mode: 'over' });
     viewer.open({ kind: 'code', chat: 'ws:c1', text: 'a\n'.repeat(300), lang: 'ts' });

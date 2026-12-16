@@ -89,9 +89,22 @@ function onEsc(e: KeyboardEvent): void {
     props.viewer.close();
   }
 }
-onMounted(() => window.addEventListener('keydown', onEsc, true));
+/** What opens the panel closes it by itself when pressed again: a press there is not one past the panel. */
+const OPENERS = '[data-console-whole], [data-code-whole], [data-console-file]';
+/** The panel lies over the consoles: a press past it puts it away, as anything that lies over a page. */
+function onPress(e: PointerEvent): void {
+  if (target.value !== null && at.value === 'over' && e.target instanceof Element && root.value?.contains(e.target) === false
+    && e.target.closest(`${OPENERS}, [role="menu"], [role="dialog"]`) === null) {
+    props.viewer.close();
+  }
+}
+onMounted(() => {
+  window.addEventListener('keydown', onEsc, true);
+  window.addEventListener('pointerdown', onPress, true);
+});
 onUnmounted(() => {
   window.removeEventListener('keydown', onEsc, true);
+  window.removeEventListener('pointerdown', onPress, true);
   props.viewer.keep(null);
 });
 
@@ -113,7 +126,7 @@ function onKey(e: KeyboardEvent): void {
   <aside
     v-if="target !== null" ref="root" tabindex="-1" :role="covers ? 'dialog' : 'complementary'" :aria-modal="covers ? true : undefined" :aria-label="title" data-viewer :data-viewer-mode="at"
     class="flex min-h-0 min-w-0 flex-col border-default bg-default outline-none"
-    :class="at === 'full' ? 'fixed inset-0 z-50' : at === 'over' ? 'absolute inset-y-0 end-0 z-40 w-[min(720px,90%)] border-s shadow-xl' : 'w-[clamp(360px,40%,640px)] shrink-0 border-s'"
+    :class="at === 'full' ? 'fixed inset-0 z-50' : at === 'over' ? 'absolute inset-y-0 end-0 z-[100] w-[min(720px,90%)] border-s shadow-xl' : 'w-[clamp(360px,40%,640px)] shrink-0 border-s'"
     @keydown="onKey"
   >
     <header class="flex shrink-0 items-center gap-1 border-b border-default px-3 py-1.5">
@@ -126,7 +139,7 @@ function onKey(e: KeyboardEvent): void {
         v-if="mode !== 'full'" size="xs" color="neutral" variant="ghost" :icon="large ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'" :aria-label="t(large ? 'viewer.restore' : 'viewer.expand')"
         :title="t(large ? 'viewer.restore' : 'viewer.expand')" data-viewer-large @click="large = !large"
       />
-      <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('viewer.close')" :title="t('viewer.close')" data-viewer-close @click="viewer.close()" />
+      <UButton size="sm" color="neutral" variant="soft" icon="i-lucide-x" :title="t('viewer.close')" class="shrink-0" data-viewer-close @click="viewer.close()">{{ t('viewer.close') }}</UButton>
     </header>
     <div class="m-console min-h-0 flex-1 overflow-auto overscroll-contain">
       <ViewerSteps v-if="target.kind === 'steps'" :key="target.chat + (target.message ?? target.stream ?? '')" ref="stepsView" :steps="steps" :focus="target.focus" :detail-of="detailOf" />

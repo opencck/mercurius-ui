@@ -26,7 +26,11 @@ export const shownOf = (count: number, opened: boolean, limit = LINES_SHOWN): nu
 
 export function moreButton(count: number, shown: number, opened: { value: boolean }, limit = LINES_SHOWN, whole: { word: string; all: boolean; open: () => void } | null = null): VNodeChild {
   if (count > limit + SLACK && whole !== null) {
-    return h('button', { type: 'button', class: 'm-code-more', 'data-code-whole': '', onClick: whole.open }, t(whole.word).replace('{n}', String(whole.all ? count : count - shown)));
+    return h('button', { type: 'button', class: 'm-code-more', 'data-code-whole': '', onClick: (e: MouseEvent) => {
+      // a press of the button is not one of the feed, which takes the keyboard to the input
+      e.stopPropagation();
+      whole.open();
+    } }, t(whole.word).replace('{n}', String(whole.all ? count : count - shown)));
   }
   return count <= limit + SLACK ? null : h('button', {
     type: 'button', class: 'm-code-more', 'data-code-more': '', onClick: () => { opened.value = !opened.value; },

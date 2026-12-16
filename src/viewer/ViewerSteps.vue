@@ -32,6 +32,12 @@ async function show(id: string | null): Promise<void> {
   line?.focus({ preventScroll: true });
   line?.scrollIntoView?.({ block: 'start' });
 }
+/** The step the panel was opened for stands at the top once there is something under it to scroll. */
+function settle(id: string): void {
+  if (id === props.focus) {
+    lines().find(l => l.dataset.viewerStep === id)?.scrollIntoView?.({ block: 'start' });
+  }
+}
 onMounted(() => void show(props.focus));
 watch(() => props.focus, id => void show(id));
 
@@ -69,7 +75,7 @@ defineExpose({ onKey });
       </component>
       <p v-if="outcomeOf(s) !== ''" class="m-line" :class="s.state === 'failed' ? 'm-failed' : 'm-quiet'"><span class="m-dim">⎿</span><span class="break-words">{{ outcomeOf(s) }}</span></p>
       <template v-if="isOpen(s)">
-        <ConsoleStepDetail :key="s.info!.detail!" :number="s.info!.detail!" :detail-of="detailOf" all @none="none = { ...none, [s.id]: true }" />
+        <ConsoleStepDetail :key="s.info!.detail!" :number="s.info!.detail!" :detail-of="detailOf" all @none="none = { ...none, [s.id]: true }" @shown="settle(s.id)" />
         <p v-if="none[s.id] === true" class="m-line m-dim" data-viewer-none><span /><span>{{ t('viewer.noDetails') }}</span></p>
       </template>
     </div>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue';
 import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
 import type { StepDetail, StepFile } from '../protocol/index.js';
@@ -21,7 +21,8 @@ const props = defineProps<{
   all?: boolean;
 }>();
 /** the rest is asked for: it opens in the viewer panel; `none` — there was nothing to show */
-const emit = defineEmits<{ whole: []; none: [] }>();
+/** `shown` — what was read is drawn: the step has its height */
+const emit = defineEmits<{ whole: []; none: []; shown: [] }>();
 
 /** lines of a file shown before "… +N lines" */
 const SHOWN = props.all === true ? Infinity : 10;
@@ -38,6 +39,8 @@ async function read(): Promise<void> {
     detail.value = got;
     if (got === null) {
       emit('none');
+    } else {
+      void nextTick(() => emit('shown'));
     }
   }
 }

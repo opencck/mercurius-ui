@@ -17,11 +17,17 @@ export type ViewTarget =
 
 export interface Viewer {
   readonly target: Readonly<ShallowRef<ViewTarget | null>>;
+  /** opens a thing; the same thing asked for again closes it */
   open(target: ViewTarget): void;
   close(): void;
   /** closes what is open unless it belongs to this chat (null — to none) */
   keep(chat: string | null): void;
 }
+
+const same = (a: ViewTarget, b: ViewTarget): boolean => a.kind === b.kind && a.chat === b.chat && (
+  a.kind === 'steps' ? b.kind === 'steps' && a.message === b.message && a.stream === b.stream && a.focus === b.focus
+    : a.kind === 'code' ? b.kind === 'code' && a.text === b.text
+      : b.kind === a.kind && a.file === b.file);
 
 export function createViewer(): Viewer {
   const target = shallowRef<ViewTarget | null>(null);
@@ -40,6 +46,10 @@ export function createViewer(): Viewer {
   return {
     target,
     open(next) {
+      if (target.value !== null && same(target.value, next)) {
+        close();
+        return;
+      }
       const active = typeof document === 'undefined' ? null : document.activeElement;
       // opened from inside the panel: the way back stays the first one
       if (active instanceof HTMLElement && active !== document.body && active.closest('[data-viewer]') === null) {
