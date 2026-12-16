@@ -21,6 +21,8 @@ addWords({
     'chat.failed': 'failed: {n}',
     'chat.moreSteps': '{n} more',
     'chat.attachment': 'attachment',
+    'chat.playVideo': 'Play the video',
+    'chat.noVideo': 'This video cannot be played here: download it.',
   },
   ru: {
     'viewer.steps': 'Шаги хода',
@@ -40,6 +42,8 @@ addWords({
     'chat.failed': 'неудач: {n}',
     'chat.moreSteps': 'ещё {n}',
     'chat.attachment': 'вложение',
+    'chat.playVideo': 'Смотреть видео',
+    'chat.noVideo': 'Это видео здесь не проиграть: скачайте его.',
   },
   zh: {
     'viewer.steps': '本轮步骤',
@@ -59,5 +63,7 @@ addWords({
     'chat.failed': '失败 {n}',
     'chat.moreSteps': '还有 {n} 个',
     'chat.attachment': '附件',
+    'chat.playVideo': '播放视频',
+    'chat.noVideo': '此视频无法在此播放，请下载。',
   },
 });

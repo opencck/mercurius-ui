@@ -8,6 +8,7 @@ import { isAudio, isImage, isTextFile, type Images } from '../app/images.js';
 import type { Viewer } from '../app/viewer.js';
 import { OPEN_WHOLE } from '../render/whole.js';
 import ChatSteps from './ChatSteps.vue';
+import VideoMessage from './VideoMessage.vue';
 import VoiceMessage from './VoiceMessage.vue';
 import { AGENT_NAME, type Session } from '../app/session.js';
 import { factsOf, mediaOf } from '../app/parts.js';
@@ -52,8 +53,8 @@ const online = computed(() => agent.value.connection === 'online');
 const resolve = computed(() => props.images.resolver(props.chat));
 const copied = ref<string | null>(null);
 const view = (file: FileRef): void => props.viewer.open({ kind: 'file', chat: props.chat, file });
-/** a file the panel shows: a video, a text */
-const opens = (f: FileRef): boolean => f.file !== null && (mediaOf(f) === 'video' || isTextFile(f.name, f.mime));
+/** a file of the plain line the panel shows: a text */
+const opens = (f: FileRef): boolean => f.file !== null && isTextFile(f.name, f.mime);
 const openSteps = (message: string | null, stream: string | null, focus: string | null): void => props.viewer.open({ kind: 'steps', chat: props.chat, message, stream, focus });
 // a long block shows its beginning here and opens whole in the panel: the feed keeps its height
 provide(OPEN_WHOLE, { open: whole => props.viewer.open({ ...whole, chat: props.chat }), word: 'code.whole', all: true });
@@ -129,6 +130,7 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
             <p v-else class="whitespace-pre-wrap break-words text-sm">{{ m.text }}</p>
             <div v-for="(f, i) in m.files" :key="i" class="mt-2 text-sm">
               <VoiceMessage v-if="isAudio(f)" :chat="chat" :file="f" :images="images" />
+              <VideoMessage v-else-if="mediaOf(f) === 'video'" :chat="chat" :file="f" :images="images" :download="download" @view="view" />
               <div v-else-if="imageOf(f) !== null">
                 <img
                   :src="imageOf(f)!" :alt="f.name" class="max-h-80 max-w-full cursor-zoom-in rounded" role="button" tabindex="0" :title="t('console.openImage')" data-chat-image

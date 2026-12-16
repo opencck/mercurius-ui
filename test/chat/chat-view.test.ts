@@ -278,6 +278,28 @@ describe('the feed', () => {
     expect(view.findAll('.m-code-line'), 'the feed stays as it was').toHaveLength(30);
   });
 
+  it('plays a video in the message: nothing is loaded until asked, and one it cannot play is still saved', async () => {
+    const clip = { name: 'a.mp4', mime: 'video/mp4', size: 10, file: 'f1', kind: 'video', duration: 15 };
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { files: [clip] } as never)] } });
+    const fetched = vi.fn(() => Promise.resolve(new Blob(['x'], { type: 'video/mp4' })));
+    const download = vi.fn();
+    const given = props({ group: false, download, images: createImages(() => Promise.resolve('/t'), fetched, { make: () => 'blob:v', revoke: () => undefined }) });
+    const view = mount(ChatFeed, { props: { session, ...given }, global });
+    expect(view.find('video').exists()).toBe(false);
+    expect(view.get('[data-video]').text()).toContain('0:15');
+    expect(fetched).not.toHaveBeenCalled();
+    await view.get('[data-video-play]').trigger('click');
+    await flushPromises();
+    expect(view.get('video').attributes()).toMatchObject({ src: 'blob:v', controls: '' });
+    await view.get('[data-chat-file]').trigger('click');
+    expect(given.viewer.target.value).toMatchObject({ kind: 'file', file: { name: 'a.mp4' } });
+    await view.get('video').trigger('error');
+    expect(view.find('video').exists()).toBe(false);
+    expect(view.get('[data-video]').text()).toContain('cannot be played');
+    await view.get('[data-chat-download]').trigger('click');
+    expect(download).toHaveBeenCalledTimes(1);
+  });
+
   it('opens a text file in the panel and only names one it cannot show', async () => {
     const f = (name: string, over: object = {}) => ({ name, mime: null, size: 10, file: 'f-' + name, kind: 'document', ...over });
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { files: [f('a.ts'), f('a.bin'), f('x', { kind: 'sticker' })] })] } });

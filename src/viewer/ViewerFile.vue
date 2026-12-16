@@ -29,8 +29,11 @@ const failed = computed(() => {
 /** undefined — being read, null — cannot be shown */
 const text = ref<string | null | undefined>(undefined);
 const full = ref(false);
+/** the browser has no decoder for it */
+const broken = ref(false);
 watch(() => [props.chat, props.file.file, kind.value] as const, async ([chat, file, what]) => {
   full.value = false;
+  broken.value = false;
   text.value = undefined;
   if (what === 'text') {
     const got = await props.images.text(chat, file!);
@@ -39,7 +42,7 @@ watch(() => [props.chat, props.file.file, kind.value] as const, async ([chat, fi
     }
   }
 }, { immediate: true });
-const cannot = computed(() => kind.value === 'none' || failed.value || (kind.value === 'text' && text.value === null));
+const cannot = computed(() => kind.value === 'none' || failed.value || broken.value || (kind.value === 'text' && text.value === null));
 const facts = computed(() => [props.file.mime, ...factsOf(props.file, t('console.units'))].filter(Boolean).join(' · '));
 </script>
 
@@ -58,7 +61,7 @@ const facts = computed(() => [props.file.mime, ...factsOf(props.file, t('console
       <img :src="url" :alt="file.name" :class="full ? 'max-w-none' : 'max-h-[calc(100vh-6rem)] max-w-full object-contain'" draggable="false">
     </button>
     <audio v-else-if="kind === 'audio' && url !== null" :src="url" controls class="m-auto w-full max-w-md p-3" />
-    <video v-else-if="kind === 'video' && url !== null" :src="url" controls playsinline class="m-auto max-h-[calc(100vh-6rem)] max-w-full" data-viewer-video />
+    <video v-else-if="kind === 'video' && url !== null" :src="url" controls playsinline class="m-auto max-h-[calc(100vh-6rem)] max-w-full" data-viewer-video @error="broken = true" />
     <p v-else class="m-quiet m-auto">{{ t('loading') }}</p>
   </div>
 </template>
