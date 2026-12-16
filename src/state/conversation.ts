@@ -85,7 +85,9 @@ export function pageLoaded(c: Conversation, page: HistoryPage, older: boolean): 
     // not end are lost with the snapshot
     const ids = new Set(page.items.map(m => m.id));
     const after = c.messages.filter(m => !ids.has(m.id) && m.at === null);
-    return withMessages({ ...c, streams: c.streams.filter(s => s.done) }, [...page.items, ...after], page.next);
+    // an end of the work missed while away is told by the page; an agent that does not say leaves what is known
+    const work = page.working === undefined ? {} : page.working === null ? { status: 'idle' as const, since: null } : { status: 'working' as const, since: sinceOf(page.working) };
+    return withMessages({ ...c, ...work, streams: c.streams.filter(s => s.done) }, [...page.items, ...after], page.next);
   }
   const known = new Set(c.messages.map(m => m.id));
   const fresh = page.items.filter(m => !known.has(m.id));

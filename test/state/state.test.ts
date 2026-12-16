@@ -1,3 +1,4 @@
+import { decodePage } from '../../src/protocol/api.js';
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { ChatEvent, ChatMessage } from '../../src/protocol/events.js';
@@ -37,6 +38,16 @@ describe('a conversation', () => {
     expect(c.streams[0]).toMatchObject({ text: '', done: true });
     const long = apply(emptyConversation('ws:c1'), e(1, { type: 'stream.start', stream: 's', text: '' }), e(2, { type: 'stream.delta', stream: 's', text: 'a'.repeat(MAX_STREAM_TEXT) }), e(3, { type: 'stream.delta', stream: 's', text: 'b' }));
     expect(liveStream(long)!.text.length).toBe(MAX_STREAM_TEXT);
+  });
+
+  it('learns with the newest page whether the agent works; a page that does not say changes nothing', () => {
+    const at = '2026-12-16T10:00:00+00:00';
+    const work = { ...emptyConversation('c'), status: 'working' as const, since: 5 };
+    expect(pageLoaded(work, { items: [], next: null, working: null }, false)).toMatchObject({ status: 'idle', since: null });
+    expect(pageLoaded(emptyConversation('c'), { items: [], next: null, working: at }, false)).toMatchObject({ status: 'working', since: Date.parse(at) });
+    expect(pageLoaded(work, { items: [], next: null }, false)).toMatchObject({ status: 'working', since: 5 });
+    expect(decodePage({ items: [], next: null })).not.toHaveProperty('working');
+    expect(decodePage({ items: [], next: null, working: at })).toMatchObject({ working: at });
   });
 
   it('keeps one message per id across the history, a replay and live events; edits and deletes', () => {

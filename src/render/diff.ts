@@ -7,7 +7,7 @@ export type DiffKind = 'add' | 'remove' | 'context' | 'gap';
 export type DiffLine = { kind: DiffKind; text: string; oldNo?: number; newNo?: number };
 export type DiffFile = { path: string | null; lines: DiffLine[]; added: number; removed: number };
 
-/** lines of a diff that are read; the rest is named by `cut` of the drawing */
+/** lines of a diff that are drawn as one; a longer text is ordinary code: a piece of a patch must not look whole */
 export const MAX_DIFF_LINES = 2000;
 
 const HUNK = /^@@ -(\d{1,9})(?:,\d{1,9})? \+(\d{1,9})(?:,\d{1,9})? @@/;
@@ -31,7 +31,10 @@ export function parseDiff(text: string): DiffFile[] {
     inHunk = false;
     return f;
   };
-  const lines = text.replace(/\n$/, '').split('\n').slice(0, MAX_DIFF_LINES);
+  const lines = text.replace(/\n$/, '').split('\n');
+  if (lines.length > MAX_DIFF_LINES) {
+    return [];
+  }
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!.replace(/\r$/, '');
     if (line.startsWith('diff --git ')) {

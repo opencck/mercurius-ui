@@ -51,7 +51,8 @@ export type ChatItem = {
   canShare?: boolean;
 };
 
-export type HistoryPage = { items: ChatMessage[]; next: number | null };
+/** `working` — since when the agent works in the chat, null — it does not; absent — the agent does not say */
+export type HistoryPage = { items: ChatMessage[]; next: number | null; working?: string | null };
 export type Receipt = { ack: string; duplicate: boolean };
 export type Since = { snapshot: true } | { snapshot: false; events: ChatEvent[] };
 export type Layout = { layout: Obj; version: number; dropped: string[] };
@@ -216,7 +217,8 @@ export function decodePage(v: unknown, agentName = ''): HistoryPage | null {
     return null;
   }
   const next = v.next === null || v.next === undefined ? null : int(v.next, 1);
-  return v.next !== null && v.next !== undefined && next === null ? null : { items: list, next };
+  const working = v.working === undefined ? undefined : optStr(v.working, 40);
+  return v.next !== null && v.next !== undefined && next === null ? null : { items: list, next, ...(working === undefined ? {} : { working }) };
 }
 
 export function decodeReceipt(v: unknown): Receipt | null {

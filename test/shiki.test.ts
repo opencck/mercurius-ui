@@ -72,6 +72,12 @@ describe('coloured code', () => {
 });
 
 describe('a diff', () => {
+  it('leaves a diff over the bound as ordinary code: a piece of a patch must not look whole', () => {
+    const diff = (n: number) => '@@ -1 +1 @@\n' + Array.from({ length: n }, () => '+x').join('\n');
+    expect(parseDiff(diff(1999))[0]?.added).toBe(1999);
+    expect(parseDiff(diff(2500))).toEqual([]);
+  });
+
   it('is read into files with the numbers of their lines', () => {
     const files = parseDiff('diff --git a/a.ts b/a.ts\nindex 1..2 100644\n--- a/a.ts\n+++ b/a.ts\n@@ -1,3 +1,3 @@ fn\n one\n-two\n+TWO\n three\n@@ -10 +10,2 @@\n ten\n+eleven\n'
       + 'diff --git a/new.md b/new.md\nnew file mode 100644\n--- /dev/null\n+++ b/new.md\n@@ -0,0 +1 @@\n+hello\n\\ No newline at end of file\n');

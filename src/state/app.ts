@@ -27,6 +27,8 @@ export type AgentState = {
   server: string;
   connection: State;
   detail: string | null;
+  /** the agent has answered this connection: what it offers is known, not remembered from the last time */
+  greeted: boolean;
   member: { id: number; name: string } | null;
   rights: { agentOwner: boolean };
   limits: Limits | null;
@@ -71,7 +73,7 @@ const without = <T>(r: Record<string, T>, key: string): Record<string, T> => rec
 export const emptyState = (): ClientState => ({ agents: record(), current: null });
 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
-  id, title, server, connection: 'idle', detail: null, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], manage: [],
+  id, title, server, connection: 'idle', detail: null, greeted: false, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], manage: [],
   projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false, sidebar: { version: 0, stale: false },
 });
 
@@ -119,10 +121,10 @@ export function agentRemoved(s: ClientState, id: string): ClientState {
 export const agentSelected = (s: ClientState, id: string): ClientState => (own(s.agents, id) === undefined ? s : { ...s, current: id });
 
 export const connectionChanged = (s: ClientState, id: string, connection: State, detail?: string): ClientState =>
-  withAgent(s, id, a => ({ ...a, connection, detail: detail ?? null }));
+  withAgent(s, id, a => ({ ...a, connection, detail: detail ?? null, greeted: connection === 'online' && a.greeted }));
 
 export const helloReceived = (s: ClientState, id: string, hello: Hello): ClientState =>
-  withAgent(s, id, a => ({ ...a, member: hello.member, rights: hello.rights, limits: hello.limits, messengers: hello.messengers, features: hello.features, manage: hello.manage }));
+  withAgent(s, id, a => ({ ...a, greeted: true, member: hello.member, rights: hello.rights, limits: hello.limits, messengers: hello.messengers, features: hello.features, manage: hello.manage }));
 
 /**
  * What the device kept from the last time, shown before the link is up: the member, the projects, the chats and the

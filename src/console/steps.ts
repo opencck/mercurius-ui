@@ -40,7 +40,7 @@ export function stepRows(steps: Step[], live: boolean): StepRow[] {
   return out;
 }
 
-const WORDS: Readonly<Record<string, string>> = { read: 'console.did.read', search: 'console.did.search', command: 'console.did.command' };
+const WORDS: Readonly<Record<string, string>> = { read: 'console.did.read', search: 'console.did.search', command: 'console.did.command', edit: 'console.did.edit', send: 'console.did.send', delegate: 'console.did.delegate' };
 
 /** What the steps of one line did, counted: `read 3 · searched 2 · ssh 5`. */
 export function summaryOf(steps: Step[]): string {

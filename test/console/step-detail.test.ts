@@ -54,6 +54,8 @@ describe('what folds', () => {
     expect(summaryOf(steps.slice(0, 3))).toBe('Read 2 · searched 1');
     expect(summaryOf(steps.slice(4))).toBe('Commands 1 · ssh 1');
     expect(summaryOf([{ id: '1', title: 'x', state: 'done' }, step('2')])).toBe('2 steps done');
+    // the chat view counts every step of a turn, the ones the console never folds too
+    expect(summaryOf(['edit', 'edit', 'send', 'delegate', 'newer'].map((group, i) => step(String(i), { group })))).toBe('Edited 2 · sent 1 · delegated 1 · calls 1');
   });
 });
 

@@ -92,7 +92,7 @@ onUnmounted(() => drop.stop());
 const opened = ref<Record<string, ReadonlySet<string>>>({});
 const NONE: ReadonlySet<string> = new Set();
 /** the place of the steps of the turn that goes on */
-const LIVE = '';
+const live = computed(() => 'live:' + (draft.value?.id ?? ''));
 const detailOf = (step: number) => props.session.stepDetail(props.chat, step);
 // the turn that goes on: its time, and its tokens for who sees the spend
 const now = ref(Date.now());
@@ -147,7 +147,7 @@ function toggleLast(): void {
     }
     return false;
   };
-  if (draft.value !== null && fold(LIVE, draft.value.steps, true)) {
+  if (draft.value !== null && fold(live.value, draft.value.steps, true)) {
     return;
   }
   for (const m of [...messages.value].reverse()) {
@@ -411,7 +411,7 @@ function onKey(e: KeyboardEvent): void {
       </div>
       <div :style="{ height: after + 'px' }" aria-hidden="true" />
       <div v-if="draft !== null" class="space-y-1 pb-[1lh]" data-console-draft>
-        <ConsoleSteps v-if="draft.steps.length > 0" :steps="draft.steps" live :detail-of="detailOf" :opened="openedOf(LIVE)" @toggle="toggle(LIVE, $event)" @whole="openSteps(null, draft.id, $event)" />
+        <ConsoleSteps v-if="draft.steps.length > 0" :steps="draft.steps" live :detail-of="detailOf" :opened="openedOf(live)" @toggle="toggle(live, $event)" @whole="openSteps(null, draft.id, $event)" />
         <div v-if="draft.text !== ''" class="m-line">
           <span class="m-dot">●</span><MessageText :text="draft.text" streaming :open-link="openLink" :resolve-image="resolveImage" class="min-w-0" />
         </div>
