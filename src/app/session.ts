@@ -108,6 +108,8 @@ export interface Session {
   chatModels(chat: string): Promise<ChatModels | null>;
   /** Gives the chat a model, null — back to the roles; false — not done (the error is told). */
   setChatModel(chat: string, model: string | null): Promise<boolean>;
+  /** Gives the chat a thinking effort, null — back to the roles; false — not done (the error is told). */
+  setChatEffort(chat: string, effort: string | null): Promise<boolean>;
   /** A management section; a refusal or a broken answer — its text, for the place of the section. */
   manage(what: ManageRead): Promise<ManageView | { error: string }>;
   /** The settings of the agent for a form (owner of the agent only); a refusal — its text. */
@@ -568,6 +570,10 @@ export function createSession(options: SessionOptions): Session {
     chatModels: (chat) => (has('model') ? ask(() => client.chatModels(chat)) : Promise.resolve(null)),
     setChatModel: (chat, model) => (has('model') ? ask(async () => {
       await client.setChatModel(chat, model);
+      return true;
+    }).then(done => done === true) : Promise.resolve(false)),
+    setChatEffort: (chat, effort) => (has('model') ? ask(async () => {
+      await client.setChatEffort(chat, effort);
       return true;
     }).then(done => done === true) : Promise.resolve(false)),
     manage: (what) => client.manage(what, t).catch((e: unknown) => ({ error: messageOf(e) })),

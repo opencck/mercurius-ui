@@ -11,7 +11,7 @@ import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
   decodeVersion, decodeDeletion, type Deletion, decodeSidebarNodes, type SidebarNodes, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
-  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatInfo, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
+  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatEffort, decodeChatInfo, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
   decodeProjectInfo, type ChatInfo, type ChatMember, type ChatModels, type ProjectFiles, type ProjectInfo,
 } from './api.js';
 import { Connection, systemClock, type Clock, type Dial, type State } from './connection.js';
@@ -284,6 +284,11 @@ export class AppClient {
   /** Gives the chat a model; null — back to the roles. */
   async setChatModel(chat: string, model: string | null): Promise<string | null> {
     return (await this.typed('chat.model', { chat, model }, decodeChatModel)).model;
+  }
+
+  /** Gives the chat a thinking effort; null — back to the roles. */
+  async setChatEffort(chat: string, effort: string | null): Promise<string | null> {
+    return (await this.typed('chat.effort', { chat, effort }, decodeChatEffort)).effort;
   }
 
   async project(project: number): Promise<ProjectInfo> {

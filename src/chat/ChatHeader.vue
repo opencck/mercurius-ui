@@ -31,7 +31,8 @@ const model = computed(() => {
   return i === null || i.model === null ? null : i.choice !== null && i.choice.model === null ? `${t('model')}: ${t('model.autoShort')} (${i.model})` : `${t('model')}: ${i.model}`;
 });
 const details = computed(() => [
-  info.value?.effort === null || info.value?.effort === undefined ? null : `${t('effort')}: ${info.value.effort}`,
+  info.value?.effort === null || info.value?.effort === undefined ? null
+    : info.value.choice !== null && info.value.choice.effort === null ? `${t('effort')}: ${t('model.autoShort')} (${info.value.effort})` : `${t('effort')}: ${info.value.effort}`,
   info.value?.usage === null || info.value?.usage === undefined ? null : `${t('usage')}: ${info.value.usage}`,
 ].filter((x): x is string => x !== null));
 

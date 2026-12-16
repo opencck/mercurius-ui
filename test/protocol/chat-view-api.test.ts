@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { decodeChat, decodeChatInfo, decodeChatMembers, decodeChatModel, decodeChatModels, decodeHello, decodeProjectFiles, decodeProjectInfo } from '../../src/protocol/api.js';
+import { decodeChat, decodeChatEffort, decodeChatInfo, decodeChatMembers, decodeChatModel, decodeChatModels, decodeHello, decodeProjectFiles, decodeProjectInfo } from '../../src/protocol/api.js';
 
 const chat = { id: 'ws:c1', kind: 'shared', project: 2, title: 'T', archived: false, lastMessageAt: null, canWrite: true, messenger: null };
 const hello = { protocol: 1, epoch: 'e', member: { id: 3, name: 'Ann' }, messengers: [], limits: { text: 1, files: 1, page: 1, chats: 1 }, rights: { agentOwner: false } };
@@ -52,15 +52,18 @@ describe('the answers the chat view reads', () => {
   // spec: brief/models.md#модель-чата (main repository)
   it('reads the model chosen for a chat and what can be chosen', () => {
     const info = { project: null, model: 'a:m', effort: null, usage: null };
-    expect(decodeChatInfo({ ...info, choice: { model: null } })?.choice).toEqual({ model: null });
-    expect(decodeChatInfo({ ...info, choice: { model: 'a:m' } })?.choice).toEqual({ model: 'a:m' });
+    expect(decodeChatInfo({ ...info, choice: { model: null } })?.choice, 'a server without the effort of a chat').toEqual({ model: null, effort: null });
+    expect(decodeChatInfo({ ...info, choice: { model: 'a:m', effort: 'high' } })?.choice).toEqual({ model: 'a:m', effort: 'high' });
     expect(decodeChatInfo({ ...info, choice: null })?.choice).toBeNull();
     expect(decodeChatInfo(info)?.choice, 'an older server tells no choice').toBeNull();
     expect(decodeChatInfo({ ...info, choice: { model: 5 } })?.choice, 'a choice that is not a name is not shown').toBeNull();
 
     expect(decodeChatModels({ items: [{ model: 'a:m', roles: ['main', 'strong'] }, { model: 'b:n' }, { model: '' }, 5], choice: 'a:m' }))
-      .toEqual({ items: [{ model: 'a:m', roles: ['main', 'strong'] }, { model: 'b:n', roles: [] }], choice: 'a:m' });
-    expect(decodeChatModels({ items: [], choice: null })).toEqual({ items: [], choice: null });
+      .toEqual({ items: [{ model: 'a:m', roles: ['main', 'strong'] }, { model: 'b:n', roles: [] }], choice: 'a:m', efforts: [], effort: null });
+    expect(decodeChatModels({ items: [], choice: null, efforts: ['low', 7, 'high'], effort: 'high' })).toEqual({ items: [], choice: null, efforts: ['low', 'high'], effort: 'high' });
+    expect(decodeChatEffort({ effort: 'max' })).toEqual({ effort: 'max' });
+    expect(decodeChatEffort({ effort: null })).toEqual({ effort: null });
+    expect(decodeChatEffort({})).toBeNull();
     expect(decodeChatModels({ items: 'x' })).toBeNull();
     expect(decodeChatModels({ items: [], choice: 7 })).toBeNull();
 

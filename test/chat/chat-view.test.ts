@@ -393,7 +393,7 @@ describe('the head of a chat and the page of a project', () => {
   it('lets the agent owner pick the model of the chat in its head', async () => {
     const session = fakeSession({ chats: [chat('ws:c1')], features: ['info', 'model'] });
     const info = { project: null, model: 'a:main', effort: 'high', usage: null, context: null };
-    session.calls.chatInfo.mockResolvedValue({ ...info, choice: { model: null } });
+    session.calls.chatInfo.mockResolvedValue({ ...info, choice: { model: null, effort: null } });
     const view = mount(ChatHeader, { props: { session, chat: 'ws:c1', item: session.agent.value.chats['ws:c1']!, title: 'Release' }, global });
     await flushPromises();
     expect(view.get('[data-model-menu]').text()).toBe('Model: auto (a:main)');
@@ -405,19 +405,58 @@ describe('the head of a chat and the page of a project', () => {
     menu.getComponent(UDropdownMenu).vm.$emit('update:open', true);
     await flushPromises();
     expect(session.calls.chatModels).toHaveBeenCalledWith('ws:c1');
-    expect(items().map(i => [i.label, i.checked, i.description])).toEqual([['Auto', true, 'a:main'], ['a:main', false, 'main'], ['a:strong', false, 'main, strong']]);
+    expect(items().map(i => [i.label, i.checked, i.description])).toEqual([
+      ['Auto', true, 'a:main'], ['a:main', false, 'main'], ['a:strong', false, 'main, strong'],
+      ['Effort', undefined, undefined], ['Auto', true, 'high'], ['low', false, undefined], ['high', false, undefined],
+    ]);
 
-    session.calls.chatInfo.mockResolvedValue({ ...info, model: 'a:strong', choice: { model: 'a:strong' } });
+    session.calls.chatInfo.mockResolvedValue({ ...info, model: 'a:strong', choice: { model: 'a:strong', effort: null } });
     items()[2]!.onSelect!();
     await flushPromises();
     expect(session.calls.setChatModel).toHaveBeenCalledWith('ws:c1', 'a:strong');
     expect(view.get('[data-model-menu]').text(), 'the head is read again').toBe('Model: a:strong');
 
-    session.calls.chatInfo.mockResolvedValue({ ...info, choice: { model: null } });
+    session.calls.chatInfo.mockResolvedValue({ ...info, choice: { model: null, effort: null } });
     items()[0]!.onSelect!();
     await flushPromises();
     expect(session.calls.setChatModel).toHaveBeenLastCalledWith('ws:c1', null);
     expect(view.get('[data-model-menu]').text()).toBe('Model: auto (a:main)');
+    view.unmount();
+  });
+
+  // spec: brief/models.md#усилие-чата (main repository)
+  it('lets the effort of the chat be picked in the same menu', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], features: ['info', 'model'] });
+    const info = { project: null, model: 'a:main', effort: 'high', usage: null, context: null };
+    session.calls.chatInfo.mockResolvedValue({ ...info, choice: { model: null, effort: null } });
+    const view = mount(ChatHeader, { props: { session, chat: 'ws:c1', item: session.agent.value.chats['ws:c1']!, title: 'Release' }, global });
+    await flushPromises();
+    expect(view.findAll('[data-chat-detail]').map(d => d.text())).toEqual(['Model: auto (a:main)', 'Effort: auto (high)']);
+
+    const menu = view.getComponent(ModelMenu);
+    type Item = { label: string; checked?: boolean; onSelect?: () => void };
+    const items = (): Item[] => (menu.getComponent(UDropdownMenu).props() as { items: Item[][] }).items.flat();
+    menu.getComponent(UDropdownMenu).vm.$emit('update:open', true);
+    await flushPromises();
+
+    session.calls.chatInfo.mockResolvedValue({ ...info, effort: 'low', choice: { model: null, effort: 'low' } });
+    items().find(i => i.label === 'low')!.onSelect!();
+    await flushPromises();
+    expect(session.calls.setChatEffort).toHaveBeenCalledWith('ws:c1', 'low');
+    expect(view.findAll('[data-chat-detail]').map(d => d.text()), 'the head is read again').toEqual(['Model: auto (a:main)', 'Effort: low']);
+    expect(items().filter(i => i.checked).map(i => i.label)).toEqual(['Auto', 'low']);
+
+    items().filter(i => i.label === 'Auto')[1]!.onSelect!();
+    await flushPromises();
+    expect(session.calls.setChatEffort).toHaveBeenLastCalledWith('ws:c1', null);
+
+    // a server that offers no effort shows the models alone
+    session.calls.chatModels.mockResolvedValue({ items: [{ model: 'a:main', roles: ['main'] }], choice: null, efforts: [], effort: null });
+    menu.getComponent(UDropdownMenu).vm.$emit('update:open', false);
+    await flushPromises();
+    menu.getComponent(UDropdownMenu).vm.$emit('update:open', true);
+    await flushPromises();
+    expect(items().map(i => i.label)).toEqual(['Auto', 'a:main']);
     view.unmount();
   });
 

@@ -72,12 +72,15 @@ export type ChatInfo = {
   usage: string | null;
   /** the tokens of the last request of the conversation and the threshold of its compression; null — not shown */
   context: { used: number; limit: number } | null;
-  /** the model chosen for the chat (`model: null` — by the roles, "auto"); null — not this member's to choose */
-  choice: { model: string | null } | null;
+  /** the model and the effort chosen for the chat (null — by the roles, "auto"); null — not this member's to choose */
+  choice: { model: string | null; effort: string | null } | null;
 };
 
-/** What the model of a chat can be (`chat.models`): the models of the lists with their roles, and the choice now. */
-export type ChatModels = { items: { model: string; roles: string[] }[]; choice: string | null };
+/**
+ * What the model and the effort of a chat can be (`chat.models`): the models of the lists with their roles, the levels
+ * of effort (none — the server does not offer the effort), and the choices now.
+ */
+export type ChatModels = { items: { model: string; roles: string[] }[]; choice: string | null; efforts: string[]; effort: string | null };
 
 const TICKET_PATH = /^\/api\/app\/files\/[A-Za-z0-9_-]{16,128}$/;
 
@@ -428,7 +431,9 @@ export function decodeChatInfo(v: unknown): ChatInfo | null {
   }
   // an older server tells no choice; one that is not a name is not shown
   const chosen = isObj(v.choice) ? optStr(v.choice.model, 200) : undefined;
-  return { project, model, effort, usage, context, choice: chosen === undefined ? null : { model: chosen === '' ? null : chosen } };
+  // a server without the effort of a chat tells none: "auto"
+  const chosenEffort = isObj(v.choice) ? optStr(v.choice.effort, 20) ?? '' : '';
+  return { project, model, effort, usage, context, choice: chosen === undefined ? null : { model: chosen === '' ? null : chosen, effort: chosenEffort === '' ? null : chosenEffort } };
 }
 
 /** spec: brief/models.md#модель-чата (main repository) */
@@ -449,7 +454,18 @@ export function decodeChatModels(v: unknown): ChatModels | null {
     const roles = Array.isArray(item.roles) ? item.roles.filter((r): r is string => typeof r === 'string' && r !== '' && r.length <= 40).slice(0, 8) : [];
     out.push({ model, roles });
   }
-  return { items: out, choice: choice === '' ? null : choice };
+  const efforts = Array.isArray(v.efforts) ? v.efforts.filter((e): e is string => typeof e === 'string' && e !== '' && e.length <= 20).slice(0, 12) : [];
+  const effort = optStr(v.effort, 20) ?? '';
+  return { items: out, choice: choice === '' ? null : choice, efforts, effort: effort === '' ? null : effort };
+}
+
+/** The answer of `chat.effort`: the choice now. */
+export function decodeChatEffort(v: unknown): { effort: string | null } | null {
+  if (!isObj(v) || !('effort' in v)) {
+    return null;
+  }
+  const effort = optStr(v.effort, 20);
+  return effort === undefined ? null : { effort: effort === '' ? null : effort };
 }
 
 /** The answer of `chat.model`: the choice now. */

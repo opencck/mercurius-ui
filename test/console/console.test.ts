@@ -64,12 +64,12 @@ describe('a console pane', () => {
   // spec: brief/models.md#модель-чата (main repository)
   it('offers the model of the chat on its status line to who may choose it', async () => {
     const session = fakeSession({ chats: [chat('ws:c1')], features: ['info', 'model'] });
-    session.calls.chatInfo.mockResolvedValue({ project: null, model: 'a:main', effort: 'high', usage: null, context: null, choice: { model: null } });
+    session.calls.chatInfo.mockResolvedValue({ project: null, model: 'a:main', effort: 'high', usage: null, context: null, choice: { model: null, effort: null } });
     const view = pane(session);
     await flushPromises();
     expect(view.get('[data-console-model] [data-model-menu]').text()).toBe('auto: a:main (high)');
 
-    session.calls.chatInfo.mockResolvedValue({ project: null, model: 'a:strong', effort: 'high', usage: null, context: null, choice: { model: 'a:strong' } });
+    session.calls.chatInfo.mockResolvedValue({ project: null, model: 'a:strong', effort: 'high', usage: null, context: null, choice: { model: 'a:strong', effort: null } });
     const dropdown = view.getComponent(ModelMenu).getComponent(UDropdownMenu);
     dropdown.vm.$emit('update:open', true);
     await flushPromises();
