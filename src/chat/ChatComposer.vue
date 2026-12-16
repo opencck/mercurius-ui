@@ -177,7 +177,7 @@ function onKey(e: KeyboardEvent): void {
   } else if (e.key === 'Escape') {
     if (props.replyTo !== null) {
       emit('clearReply');
-    } else if (working.value) {
+    } else if (working.value && place.value === null) {
       void props.session.stopRun(props.chat);
     }
   }
@@ -237,7 +237,7 @@ function onPick(e: Event): void {
           <span class="text-xs text-muted">{{ t('voice.recording') }}</span>
         </div>
         <UTextarea v-else v-model="text" :rows="1" autoresize :maxrows="10" :placeholder="t('write')" class="flex-1" data-input @keydown="onKey" @paste="onPaste" />
-        <UButton v-if="working" color="error" variant="soft" icon="i-lucide-square" :disabled="!online" :aria-label="t('stop')" data-stop @click="session.stopRun(chat)" />
+        <UButton v-if="working && place === null" color="error" variant="soft" icon="i-lucide-square" :disabled="!online" :aria-label="t('stop')" data-stop @click="session.stopRun(chat)" />
         <template v-if="recording">
           <UButton color="neutral" variant="ghost" icon="i-lucide-trash-2" :aria-label="t('voice.cancel')" data-voice-cancel @click="recorder.cancel()" />
           <UButton icon="i-lucide-send" :aria-label="t('voice.send')" data-voice-send @click="recorder.stop().then(sendVoice)" />

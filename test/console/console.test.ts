@@ -281,6 +281,18 @@ describe('a console pane', () => {
     await view.get('textarea[data-console-input]').trigger('keydown', { key: 'Escape' });
     expect(session.calls.stopRun).toHaveBeenCalledWith('ws:c1');
   });
+
+  it('shows that the agent works in a place of a messenger, and leaves stopping it to the messenger', async () => {
+    const id = 'telegram:-1#7';
+    const session = fakeSession({ chats: [chat(id, { kind: 'place', messenger: 'telegram', project: 2 })], pages: { [id]: [] } });
+    session.set(s => eventReceived(s, 'main', { chat: id, seq: 1, type: 'status', status: 'working' }));
+    const view = pane(session, { chat: id });
+    await flushPromises();
+    expect(view.get('[data-console-turn]').text()).toContain('working');
+    expect(view.get('[data-console-turn]').text()).not.toContain('Esc');
+    await view.get('textarea[data-console-input]').trigger('keydown', { key: 'Escape' });
+    expect(session.calls.stopRun).not.toHaveBeenCalled();
+  });
 });
 
 describe('a new console in the layout', () => {

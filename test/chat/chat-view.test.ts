@@ -437,13 +437,21 @@ describe('the input', () => {
     expect(session.calls.send.mock.calls[0]?.[2]).toEqual({ replyTo: 'm1', quote: 'second step' });
   });
 
-  it('tells where a message to a place of a messenger goes, and Esc stops a running turn', async () => {
+  it('tells where a message to a place of a messenger goes; its turn is stopped there, one of the app by Esc', async () => {
     const session = fakeSession({ chats: [chat('telegram:-1', { kind: 'place', messenger: 'telegram' })] });
     session.set(status('telegram:-1', 'working'));
     const view = mountComposer(session, { chat: 'telegram:-1', item: chat('telegram:-1', { kind: 'place', messenger: 'telegram' }) });
     expect(view.get('[data-to-messenger]').text()).toBe('Goes to Telegram from the bot, under your name.');
     await view.get('textarea[data-input]').trigger('keydown', { key: 'Escape' });
-    expect(session.calls.stopRun).toHaveBeenCalledWith('telegram:-1');
+    expect(session.calls.stopRun).not.toHaveBeenCalled();
+    expect(view.find('[data-stop]').exists()).toBe(false);
+
+    const own = fakeSession({ chats: [chat('ws:c1')] });
+    own.set(status('ws:c1', 'working'));
+    const mine = mountComposer(own, { chat: 'ws:c1', item: chat('ws:c1') });
+    expect(mine.find('[data-stop]').exists()).toBe(true);
+    await mine.get('textarea[data-input]').trigger('keydown', { key: 'Escape' });
+    expect(own.calls.stopRun).toHaveBeenCalledWith('ws:c1');
   });
 });
 

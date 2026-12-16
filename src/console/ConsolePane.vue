@@ -68,6 +68,8 @@ const online = computed(() => agent.value.connection === 'online');
 const status = computed(() => (draft.value !== null ? 'working' : conversation.value.status));
 const { info, reload: reloadInfo } = useChatInfo(props.session, () => props.chat, () => status.value);
 const item = computed(() => own(agent.value.chats, props.chat) ?? null);
+/** a run of a place of a messenger is stopped there, not from the app */
+const stops = computed(() => item.value?.kind !== 'place');
 const project = computed(() => item.value?.project ?? info.value?.project ?? null);
 const fillOf = computed(() => {
   const c = info.value?.context ?? null;
@@ -358,7 +360,7 @@ function onKey(e: KeyboardEvent): void {
       void send();
     }
   } else if (e.key === 'Escape') {
-    if (status.value === 'working') {
+    if (status.value === 'working' && stops.value) {
       void props.session.stopRun(props.chat);
     }
   } else if (e.code === 'KeyC' && e.ctrlKey && !e.altKey && area.selectionStart === area.selectionEnd) {
@@ -427,7 +429,7 @@ function onKey(e: KeyboardEvent): void {
     </div>
     <p v-if="status === 'working' || status === 'waiting'" class="m-line shrink-0 px-3 pb-1" :class="status === 'working' ? 'm-status' : 'm-system'" data-console-turn>
       <span :class="status === 'working' ? 'm-star' : ''">✻</span>
-      <span>{{ t(status === 'working' ? 'working' : 'status.waiting') }} <span v-if="status === 'working' && canWrite" class="m-quiet">({{ [...turn, t('console.escStops')].join(' · ') }})</span></span>
+      <span>{{ t(status === 'working' ? 'working' : 'status.waiting') }} <span v-if="status === 'working' && canWrite && (stops || turn.length > 0)" class="m-quiet">({{ [...turn, ...(stops ? [t('console.escStops')] : [])].join(' · ') }})</span></span>
     </p>
     <div v-if="canWrite && (files.length > 0 || problem !== '')" class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5" data-console-files>
       <span v-for="(f, i) in files" :key="i" class="flex max-w-full items-center gap-1 text-muted">
