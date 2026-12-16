@@ -98,7 +98,8 @@ const clock = setInterval(() => {
 onUnmounted(() => clearInterval(clock));
 const turn = computed(() => [
   ...(conversation.value.since === null ? [] : [spentOf(now.value - conversation.value.since)]),
-  ...(info.value?.turn == null ? [] : [fill('console.tokens', { n: info.value.turn.tokens.toLocaleString('en').replaceAll(',', ' ') })]),
+  // nothing is counted before the first answer of the model
+  ...(info.value?.turn == null || info.value.turn.tokens === 0 ? [] : [fill('console.tokens', { n: info.value.turn.tokens.toLocaleString('en').replaceAll(',', ' ') })]),
 ]);
 const openedOf = (id: string): ReadonlySet<string> => (Object.hasOwn(opened.value, id) ? opened.value[id]! : NONE);
 const viewed = ref<{ url: string; file: FileRef } | null>(null);

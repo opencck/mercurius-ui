@@ -257,6 +257,23 @@ describe('a console pane', () => {
     expect(view.findAll('[data-console-reply]').map(r => r.text()), 'an answer right under needs no words').toEqual(['↳The first answer']);
   });
 
+  it('tells the time of the turn, and its tokens once there are some', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
+    const told = { project: null, model: 'm', effort: null, usage: '$0.10', context: null, choice: null };
+    session.calls.chatInfo.mockResolvedValue({ ...told, turn: { tokens: 0 } });
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 5, type: 'status', status: 'working', since: new Date(Date.now() - 65_000).toISOString() }));
+    const view = pane(session, {});
+    await flushPromises();
+    expect(view.get('[data-console-turn]').text()).toMatch(/\(1m 0\ds · Esc — stop\)/);
+    view.unmount();
+
+    session.calls.chatInfo.mockResolvedValue({ ...told, turn: { tokens: 12_345 } });
+    const next = pane(session, {});
+    await flushPromises();
+    expect(next.get('[data-console-turn]').text()).toContain('12 345 tokens');
+    next.unmount();
+  });
+
   it('stops a running turn on Esc', async () => {
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
     session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 1, type: 'status', status: 'working' }));
