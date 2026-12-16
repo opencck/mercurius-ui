@@ -44,7 +44,7 @@ function reply(m: ChatMessage, piece?: string): void {
 }
 const composer = ref<InstanceType<typeof ChatComposer> | null>(null);
 // files dropped on the feed go into the input as well: the whole right side is one zone
-const drop = useFileDrop({ enabled: () => canWrite.value && props.session.canAttach && composer.value !== null, onFiles: (files) => {
+const drop = useFileDrop({ chat: () => props.chat, enabled: () => canWrite.value && props.session.canAttach && composer.value !== null, onFiles: (files) => {
   composer.value?.take(files);
 } });
 onUnmounted(() => drop.stop());
@@ -68,6 +68,11 @@ function onDrop(e: DragEvent): void {
     drop.on.drop(e);
   }
 }
+
+/** files dropped on the row of this chat in the list */
+defineExpose({ take: (files: File[]): void => {
+  composer.value?.take(files);
+} });
 
 watch(() => props.chat, (chat, before) => {
   replyTo.value = null;

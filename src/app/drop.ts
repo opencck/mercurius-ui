@@ -9,6 +9,41 @@ import { ref, type Ref } from 'vue';
 /** Whether a drag carries files (from the system), not a pane, a tab or text. */
 export const hasFiles = (dt: DataTransfer | null | undefined): boolean => Array.from(dt?.types ?? []).includes('Files');
 
+// A picture of a chat dragged with the mouse comes as a file too: it may go to another chat or console, and is nothing
+// to the chat it lies in. Which picture is dragged is remembered where the drag began in this window.
+// spec: brief/client-app.md#перенос-картинки-в-другой-чат (main repository)
+let picture: { chat: string; name: string } | null = null;
+let watching = false;
+
+function watch(): void {
+  if (watching || typeof window === 'undefined') {
+    return;
+  }
+  watching = true;
+  window.addEventListener('dragstart', (e) => {
+    const img = e.target instanceof HTMLImageElement ? e.target : null;
+    const holder = img?.closest<HTMLElement>('[data-chat-pane], [data-console]');
+    picture = img === null || holder == null ? null : { chat: holder.dataset.chatPane ?? holder.dataset.console ?? '', name: img.alt };
+  }, true);
+  const over = (): void => {
+    picture = null;
+  };
+  window.addEventListener('dragend', over, true);
+  window.addEventListener('drop', over);
+  // a drag whose picture left the page ends without `dragend`; the pointer moves only when there is no drag
+  window.addEventListener('pointermove', over, { capture: true, passive: true });
+}
+
+/** Whether a drag brings files this chat may take: from the system, or a picture of another chat. */
+export const bringsFiles = (dt: DataTransfer | null | undefined, chat: string | null): boolean => hasFiles(dt) && (picture === null || picture.chat !== chat);
+
+/** The files of a drop; a picture of a chat gets its own name back (the browser names it by its address). */
+export function filesOf(dt: DataTransfer | null | undefined): File[] {
+  const files = Array.from(dt?.files ?? []);
+  const name = picture?.name ?? '';
+  return name === '' ? files : files.slice(0, 1).map(f => new File([f], name, { type: f.type }));
+}
+
 export interface FileDrop {
   /** files are being dragged over the zone */
   readonly dragging: Ref<boolean>;
@@ -22,7 +57,8 @@ export interface FileDrop {
   stop(): void;
 }
 
-export function useFileDrop(o: { enabled: () => boolean; onFiles: (files: File[]) => void }): FileDrop {
+export function useFileDrop(o: { enabled: () => boolean; /** the chat of the zone */ chat?: () => string; onFiles: (files: File[]) => void }): FileDrop {
+  watch();
   const dragging = ref(false);
   let depth = 0;
   let aborted = false;
@@ -36,7 +72,7 @@ export function useFileDrop(o: { enabled: () => boolean; onFiles: (files: File[]
   if (typeof window !== 'undefined') {
     window.addEventListener('keydown', onKey, true);
   }
-  const ours = (e: DragEvent): boolean => o.enabled() && hasFiles(e.dataTransfer);
+  const ours = (e: DragEvent): boolean => o.enabled() && bringsFiles(e.dataTransfer, o.chat?.() ?? null);
   return {
     dragging,
     on: {
@@ -77,7 +113,7 @@ export function useFileDrop(o: { enabled: () => boolean; onFiles: (files: File[]
         aborted = false;
         depth = 0;
         dragging.value = false;
-        const files = Array.from(e.dataTransfer?.files ?? []);
+        const files = filesOf(e.dataTransfer);
         if (!swallowed && files.length > 0) {
           o.onFiles(files);
         }

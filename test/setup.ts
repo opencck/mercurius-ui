@@ -15,3 +15,6 @@ for (const side of typeof HTMLElement === 'undefined' ? [] : ['clientHeight', 'c
     },
   });
 }
+
+// nothing is laid out, so nothing ever comes into view: without the observer a block of code counts as seen at once
+Reflect.deleteProperty(globalThis, 'IntersectionObserver');

@@ -5,6 +5,9 @@
 @import "@fontsource/onest/400.css";
 @import "@fontsource/onest/600.css";
 @import "@fontsource/unbounded/600.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/700.css";
+@import "./console.css";
 
 @theme static {
   --color-mercury-50: #ecfdff;
@@ -34,7 +37,8 @@
 
 @theme {
   --font-sans: 'Onest', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+  /* SF Mono is taken from the device where it is: its licence does not let it be shipped */
+  --font-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
   --font-display: 'Unbounded', 'Onest', 'PingFang SC', 'Noto Sans SC', sans-serif;
 }
 
@@ -57,17 +61,6 @@
   --m-approval-surface: #fbf8eb;
   --m-bubble-in: #e3ecf4;
   --m-bubble-out: #cff8fe;
-  /* DESIGN.md Console — light */
-  --m-console-prompt: #127190;
-  --m-console-tool: #185c75;
-  --m-console-ok: #2e7d4f;
-  --m-console-error: #b42318;
-  --m-console-dim: #55667b;
-  --m-syntax-keyword: #127190;
-  --m-syntax-string: #2e7d4f;
-  --m-syntax-number: #6d28d9;
-  --m-syntax-comment: #55667b;
-  --m-syntax-title: #0b1422;
   color-scheme: light;
 }
 
@@ -88,37 +81,12 @@
   --m-approval-surface: #1f1d17;
   --m-bubble-in: #15233a;
   --m-bubble-out: #12607a;
-  /* DESIGN.md Console — dark */
-  --m-console-prompt: #2fd0ef;
-  --m-console-tool: #a5f0fc;
-  --m-console-ok: #6ee7a0;
-  --m-console-error: #f87171;
-  --m-console-dim: #8796a8;
-  --m-syntax-keyword: #67e4f9;
-  --m-syntax-string: #9fe0b0;
-  --m-syntax-number: #c4b5fd;
-  --m-syntax-comment: #8796a8;
-  --m-syntax-title: #e8f1f7;
   color-scheme: dark;
 }
 
 body {
   min-width: 320px;
 }
-
-/* DESIGN.md Console: the console view — a terminal-like session (prompt, tool lines, results), monospace. */
-.m-console {
-  font-family: var(--font-mono);
-  font-size: 13.5px;
-  line-height: 1.6;
-  background: var(--ui-bg);
-  color: var(--ui-text);
-}
-.m-console-prompt { color: var(--m-console-prompt); }
-.m-console-tool { color: var(--m-console-tool); }
-.m-console-ok { color: var(--m-console-ok); }
-.m-console-error { color: var(--m-console-error); }
-.m-console-dim { color: var(--m-console-dim); }
 
 /* A rendered answer (MessageText): prose of the chat bubble; inside .m-console it stays monospace. */
 .m-md { overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
@@ -132,7 +100,6 @@ body {
 .m-md ol { list-style: decimal; padding-inline-start: 1.6em; }
 .m-md blockquote { border-inline-start: 3px solid var(--ui-border-accented); padding-inline-start: 0.8em; color: var(--ui-text-muted); }
 .m-md hr { border: 0; border-top: 1px solid var(--ui-border); }
-.m-md table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
 .m-md th, .m-md td { border: 1px solid var(--ui-border); padding: 0.25em 0.6em; }
 .m-md th { font-weight: 600; background: var(--ui-bg-muted); }
 .m-md .m-md-left { text-align: left; }
@@ -144,25 +111,6 @@ body {
 .m-md-image { max-width: 100%; max-height: 24rem; border-radius: 10px; }
 .m-md-image-off { color: var(--ui-text-muted); }
 .m-md-code-inline { font-family: var(--font-mono); font-size: 0.92em; padding: 0.1em 0.35em; border-radius: 6px; background: var(--ui-bg-muted); }
-/* DESIGN.md code-panel */
-.m-md-code { font-family: var(--font-mono); font-size: 13.5px; line-height: 1.6; padding: 12px 16px; border-radius: 14px; overflow-x: auto; background: var(--ui-bg-muted); color: var(--ui-text); white-space: pre; }
-.m-md-code-box { position: relative; }
-/* the copy button of a block of code: on hover where there is a pointer, always where there is none */
-.m-md-code-copy { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; border: 1px solid var(--ui-border); background: var(--ui-bg); color: var(--ui-text-muted); cursor: pointer; opacity: 0; transition: opacity 0.12s; }
-.m-md-code-copy:hover { color: var(--ui-text); }
-.m-md-code-box:hover .m-md-code-copy, .m-md-code-copy:focus-visible, .m-md-code-copied { opacity: 1; }
-.m-md-code-copied { color: var(--ui-primary); }
-@media (hover: none) { .m-md-code-copy { opacity: 1; } }
-.m-console .m-md { font-family: var(--font-mono); font-size: inherit; }
-
-/* Code highlighting (MessageText): highlight.js scopes as classes, colours from the Console syntax tokens. */
-.hljs-keyword, .hljs-built_in, .hljs-selector-tag, .hljs-tag, .hljs-name, .hljs-meta { color: var(--m-syntax-keyword); }
-.hljs-string, .hljs-regexp, .hljs-addition, .hljs-attr, .hljs-symbol { color: var(--m-syntax-string); }
-.hljs-number, .hljs-literal, .hljs-type, .hljs-variable, .hljs-template-variable { color: var(--m-syntax-number); }
-.hljs-comment, .hljs-quote { color: var(--m-syntax-comment); font-style: italic; }
-.hljs-title, .hljs-section, .hljs-function { color: var(--m-syntax-title); font-weight: 600; }
-.hljs-deletion { color: var(--m-console-error); }
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -172,7 +120,7 @@ body {
 
 /* The tiling of the console view: the structure of dockview's dark theme, the colours of this design system, in both
    themes (the tokens follow the class of the root). */
-.m-dockview {
+.dockview-theme-dark.m-dockview {
   --dv-background-color: var(--ui-bg);
   --dv-group-view-background-color: var(--ui-bg);
   --dv-tabs-and-actions-container-background-color: var(--ui-bg-muted);
@@ -193,10 +141,4 @@ body {
   --dv-active-sash-color: var(--ui-primary);
   --dv-icon-hover-background-color: var(--ui-bg-accented);
   --dv-tabs-container-scrollbar-color: var(--ui-border);
-}
-
-/* the input of a console grows with its lines, up to ten */
-.m-console-input {
-  field-sizing: content;
-  max-height: 10lh;
 }

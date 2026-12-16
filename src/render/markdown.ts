@@ -7,8 +7,8 @@
 // refuses private-network hosts, we do not: the agent's own server is often on such an address.
 import MarkdownIt from 'markdown-it';
 import type { Env, Token } from 'markdown-it';
-import { codeLanguage, highlightCode } from './highlight.js';
-import type { HlNode } from './highlight.js';
+import { parseDiff, type DiffFile } from './diff.js';
+import { languageOf } from './languages.js';
 
 /** Elements a rendered answer may contain. */
 export type MdTag =
@@ -25,7 +25,10 @@ export type MdNode =
   | { kind: 'link'; href: string | null; children: MdNode[] }
   | { kind: 'image'; src: string; alt: string }
   | { kind: 'code'; text: string }
-  | { kind: 'codeBlock'; lang: string; text: string; highlighted: HlNode[] | null };
+  /** `lang` — the word after ``` */
+  | { kind: 'codeBlock'; lang: string; text: string }
+  /** a ```diff block with changed lines in it */
+  | { kind: 'diff'; files: DiffFile[] };
 
 /** Longer text is shown as plain text: it is not parsed at all. */
 export const MAX_MARKDOWN = 200_000;
@@ -131,8 +134,9 @@ function build(tokens: Token[]): MdNode[] {
         break;
       case 'fence':
       case 'code_block': {
-        const lang = token.type === 'fence' ? codeLanguage(token.info) : '';
-        top().push({ kind: 'codeBlock', lang, text: token.content, highlighted: lang === '' ? null : highlightCode(token.content, lang) });
+        const lang = token.type === 'fence' ? (token.info.trim().split(/\s+/)[0] ?? '').slice(0, 32) : '';
+        const files = languageOf(lang) === 'diff' ? parseDiff(token.content) : [];
+        top().push(files.length > 0 ? { kind: 'diff', files } : { kind: 'codeBlock', lang, text: token.content });
         break;
       }
       case 'image':

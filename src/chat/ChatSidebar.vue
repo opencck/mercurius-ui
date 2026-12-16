@@ -11,6 +11,7 @@ import type { Session } from '../app/session.js';
 import { archiveNodeOf, sidebarOf, type NodeKey, type SidebarChat, type SidebarGroup } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import { own, personalChat } from '../state/index.js';
+import { bringsFiles, filesOf } from '../app/drop.js';
 import ChatAsk from './ChatAsk.vue';
 import ChatCreate from './ChatCreate.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
@@ -25,7 +26,35 @@ import { fill } from './words.js';
 // spec: brief/client-app.md#вид-чат (main repository) — слева проекты и их чаты
 // spec: brief/client-app.md#чаты-клиентского-приложения (main repository) — выбор нескольких чатов
 const props = defineProps<{ session: Session; active: string | null; activeProject: number | null }>();
-const emit = defineEmits<{ open: [chat: string]; project: [project: number]; members: [chat: string] }>();
+const emit = defineEmits<{ open: [chat: string]; files: [chat: string, files: File[]]; project: [project: number]; members: [chat: string] }>();
+
+// files — from the system or a picture of another chat — dropped on a chat of the list open it and wait in its input
+// spec: brief/client-app.md#перенос-картинки-в-другой-чат (main repository)
+const over = ref<string | null>(null);
+function chatUnder(e: DragEvent): string | null {
+  const row = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-chat], [data-chat-personal]') : null;
+  const id = row === null ? null : row.dataset.chat ?? personal.value;
+  const may = id !== null && props.session.canAttach && (id === personal.value || (own(agent.value.chats, id)?.canWrite ?? false));
+  return may && bringsFiles(e.dataTransfer, id) ? id : null;
+}
+function dragOver(e: DragEvent): void {
+  over.value = chatUnder(e);
+  if (over.value !== null) {
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = 'copy';
+  }
+}
+function dropped(e: DragEvent): void {
+  const chat = chatUnder(e);
+  over.value = null;
+  if (chat !== null) {
+    e.preventDefault();
+    const files = filesOf(e.dataTransfer);
+    if (files.length > 0) {
+      emit('files', chat, files);
+    }
+  }
+}
 
 /** titles named in the question before deleting; the rest are counted */
 const NAMED = 5;
@@ -190,7 +219,7 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
 </script>
 
 <template>
-  <nav class="flex h-full min-h-0 flex-col" :aria-label="t('chats')" data-chat-sidebar @keydown="onKey">
+  <nav class="flex h-full min-h-0 flex-col" :aria-label="t('chats')" data-chat-sidebar @keydown="onKey" @dragover="dragOver" @dragleave="over = null" @drop="dropped">
     <div class="space-y-2 border-b border-default p-3">
       <UInput v-model="query" icon="i-lucide-search" :placeholder="t('search')" size="sm" class="w-full" data-chat-search />
       <UButton block size="sm" icon="i-lucide-plus" data-new-chat @click="creating = true">{{ t('newChat') }}</UButton>
@@ -207,7 +236,7 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
         v-if="personal !== null"
         type="button"
         class="flex w-full items-center gap-2 rounded px-2 py-1.5 text-start text-sm"
-        :class="personal === active ? 'bg-elevated font-medium' : 'hover:bg-elevated/60'"
+        :class="[personal === active ? 'bg-elevated font-medium' : 'hover:bg-elevated/60', over === personal ? 'ring-2 ring-primary' : '']"
         data-chat-personal
         @click="selection = NO_SELECTION; emit('open', personal)"
       >
@@ -222,7 +251,7 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
         <h3 class="mb-1 flex items-center gap-1 px-2 text-xs text-dimmed"><UIcon name="i-lucide-pin" />{{ t('pinned') }}</h3>
         <ul>
           <li v-for="c in view.pinned" :key="c.chat.id">
-            <SidebarRow v-bind="rowProps(c)" @pick="pick" @members="emit('members', $event)" />
+            <SidebarRow v-bind="rowProps(c)" :class="over === c.chat.id ? 'ring-2 ring-primary' : ''" @pick="pick" @members="emit('members', $event)" />
           </li>
         </ul>
       </section>
@@ -260,7 +289,7 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
         <template v-if="g.open">
           <ul>
             <li v-for="c in g.chats" :key="c.chat.id">
-              <SidebarRow v-bind="rowProps(c)" @pick="pick" @members="emit('members', $event)" />
+              <SidebarRow v-bind="rowProps(c)" :class="over === c.chat.id ? 'ring-2 ring-primary' : ''" @pick="pick" @members="emit('members', $event)" />
             </li>
           </ul>
           <template v-if="g.archived.length > 0">
@@ -270,7 +299,7 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
             </button>
             <ul v-if="g.archiveOpen">
               <li v-for="c in g.archived" :key="c.chat.id">
-                <SidebarRow v-bind="rowProps(c)" @pick="pick" @members="emit('members', $event)" />
+                <SidebarRow v-bind="rowProps(c)" :class="over === c.chat.id ? 'ring-2 ring-primary' : ''" @pick="pick" @members="emit('members', $event)" />
               </li>
             </ul>
           </template>

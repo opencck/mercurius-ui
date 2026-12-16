@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseBlock, parseBlocks, parseMarkdown, safeHref, safeImageUrl, highlightCode } from '../src/render/index.js';
+import { parseBlock, parseBlocks, parseMarkdown, safeHref, safeImageUrl } from '../src/render/index.js';
 import type { MdNode } from '../src/render/index.js';
 
 /** Every node of a tree, depth first. */
@@ -86,7 +86,7 @@ describe('parseMarkdown', () => {
     expect(walk(nodes).find(n => n.kind === 'element' && n.tag === 'ol')).toMatchObject({ start: 3 });
     expect(walk(nodes).find(n => n.kind === 'element' && n.tag === 'th')).toMatchObject({ align: 'center' });
     expect(walk(nodes).find(n => n.kind === 'code')).toEqual({ kind: 'code', text: 'x' });
-    expect(walk(nodes).find(n => n.kind === 'codeBlock')).toMatchObject({ kind: 'codeBlock', lang: 'javascript', text: 'const a = 1;\n' });
+    expect(walk(nodes).find(n => n.kind === 'codeBlock')).toMatchObject({ kind: 'codeBlock', lang: 'js', text: 'const a = 1;\n' });
   });
 
   it('shows a huge text plainly instead of parsing it', () => {
@@ -94,39 +94,6 @@ describe('parseMarkdown', () => {
 
     expect(nodes).toHaveLength(1);
     expect(nodes[0]).toMatchObject({ kind: 'element', tag: 'p', plain: true });
-  });
-});
-
-describe('highlightCode', () => {
-  it('highlights a known language into scopes and nothing else', () => {
-    const tree = highlightCode('const a = "<b>";', 'ts');
-    const flat = JSON.stringify(tree);
-
-    expect(flat).toContain('keyword');
-    expect(flat).toContain('<b>');
-  });
-
-  it('returns null for an unknown language and for oversize code', () => {
-    expect(highlightCode('x', 'brainfuck')).toBeNull();
-    expect(highlightCode('x'.repeat(30_000), 'js')).toBeNull();
-  });
-});
-
-describe('highlight canary', () => {
-  // highlight.js gives its tree through a private field; if a new version moves it, highlighting would silently stop
-  it('still highlights a known sample in every grammar family we ship', () => {
-    const samples: [string, string][] = [
-      ['ts', 'const a: number = 1;'],
-      ['python', 'def f():\n    return "x"'],
-      ['bash', 'echo "hi" # note'],
-      ['json', '{"a": 1}'],
-      ['php', '<?php function f() { return 1; }'],
-    ];
-    for (const [lang, code] of samples) {
-      const tree = highlightCode(code, lang);
-      expect(tree, lang).not.toBeNull();
-      expect(tree?.some(n => typeof n !== 'string'), lang).toBe(true);
-    }
   });
 });
 

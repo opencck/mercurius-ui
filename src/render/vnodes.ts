@@ -7,8 +7,11 @@ import { h } from 'vue';
 import type { InjectionKey, VNode, VNodeChild } from 'vue';
 import { t } from '../i18n.js';
 import CodeBlock from './CodeBlock.js';
+import DiffBlock from './DiffBlock.js';
+import PathCode from './PathCode.js';
 import { safeImageUrl } from './markdown.js';
 import type { MdNode } from './markdown.js';
+import { isPath } from './path.js';
 
 /** What the application gives the render: both are optional, without them links and images stay text. */
 export interface RenderContext {
@@ -56,8 +59,8 @@ function image(src: string, alt: string, ctx: RenderContext): VNode {
   return h('span', { class: 'm-md-image-off', title: src }, '[' + t('image') + (alt === '' ? '' : ': ' + alt) + ']');
 }
 
-/** Vue nodes for a tree of an answer. */
-export function renderNodes(nodes: MdNode[], ctx: RenderContext): VNodeChild[] {
+/** Vue nodes for a tree of an answer; `waiting` — more text of it is coming, so its code is not coloured yet. */
+export function renderNodes(nodes: MdNode[], ctx: RenderContext, waiting = false): VNodeChild[] {
   return nodes.map((n): VNodeChild => {
     switch (n.kind) {
       case 'text':
@@ -67,16 +70,18 @@ export function renderNodes(nodes: MdNode[], ctx: RenderContext): VNodeChild[] {
       case 'rule':
         return h('hr');
       case 'code':
-        return h('code', { class: 'm-md-code-inline' }, n.text);
+        return isPath(n.text) ? h(PathCode, { text: n.text }) : h('code', { class: 'm-md-code-inline' }, n.text);
       case 'codeBlock':
-        return h(CodeBlock, { text: n.text, lang: n.lang, highlighted: n.highlighted });
+        return h(CodeBlock, { text: n.text, lang: n.lang, waiting });
+      case 'diff':
+        return n.files.map((file, i) => h(DiffBlock, { key: i, file, waiting }));
       case 'image':
         return image(n.src, n.alt, ctx);
       case 'link':
-        return link(n.href, renderNodes(n.children, ctx), ctx);
+        return link(n.href, renderNodes(n.children, ctx, waiting), ctx);
       case 'element': {
         const cls = [n.align === undefined ? '' : 'm-md-' + n.align, n.plain === true ? 'm-md-plain' : ''].filter(c => c !== '');
-        return h(n.tag, { class: cls.length === 0 ? undefined : cls, start: n.start }, renderNodes(n.children, ctx));
+        return h(n.tag, { class: cls.length === 0 ? undefined : cls, start: n.start }, renderNodes(n.children, ctx, waiting));
       }
     }
   });

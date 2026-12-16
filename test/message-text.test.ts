@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import MessageText from '../src/components/MessageText.js';
-import { provideRender } from '../src/render/index.js';
+import { provideRender, tokensOf } from '../src/render/index.js';
 import { renderNodes } from '../src/render/vnodes.js';
 
 // the real renderer, counted: each block component calls it once per render of its own
@@ -130,11 +130,63 @@ describe('MessageText', () => {
     expect(good.get('a').attributes('data-href')).toBe('https://good.example/');
   });
 
-  it('highlights code into spans without markup from the code', () => {
-    const view = mount(MessageText, { props: { text: '```ts\nconst a = "<b>x</b>";\n```' } });
+  it('colours code once it is whole, without markup from the code and without moving a line', async () => {
+    const text = '```ts\nimport a from "<b>x</b>";\n\nconst b = 1;\n```';
+    const view = mount(MessageText, { props: { text, streaming: true } });
+    await tokensOf('warm', 'typescript');
+    await nextTick();
+    const shape = (): string[] => view.findAll('.m-code-line').map(l => l.element.textContent);
+    const plain = shape();
+    expect(plain).toEqual(['import a from "<b>x</b>";\n', '\n', 'const b = 1;']);
+    expect(view.find('.m-code-line span').exists(), 'more of it may come').toBe(false);
 
-    expect(view.find('pre code span.hljs-keyword').exists()).toBe(true);
+    await view.setProps({ streaming: false });
+    await vi.waitFor(() => expect(view.find('.m-code-line span').exists()).toBe(true));
+    expect(shape()).toEqual(plain);
+    expect(view.get('.m-code-line span').attributes('style')).toMatch(/^color: (rgb\(|#)/);
     expect(view.find('pre b').exists()).toBe(false);
-    expect(view.get('pre').text()).toContain('<b>x</b>');
+  });
+
+  it('asks for the colours of a block only when it comes near the screen', async () => {
+    let come: (() => void) | null = null;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(cb: (e: { isIntersecting: boolean }[]) => void) {
+        come = () => cb([{ isIntersecting: true }]);
+      }
+      observe(): void { /* told by hand */ }
+      disconnect(): void { /* nothing to stop */ }
+    });
+    const view = mount(MessageText, { props: { text: '```ts\nconst far = 1;\n```' } });
+    await tokensOf('warm again', 'typescript');
+    await new Promise(r => setTimeout(r, 50));
+    expect(view.find('.m-code-line span').exists()).toBe(false);
+    come!();
+    await vi.waitFor(() => expect(view.find('.m-code-line span').exists()).toBe(true));
+    vi.unstubAllGlobals();
+  });
+
+  it('draws a diff by files, with numbers, signs and counts', () => {
+    const view = mount(MessageText, { props: { text: '```diff\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -2,2 +2,2 @@\n keep\n-old\n+new\n```' } });
+    expect(view.get('[data-diff="src/a.ts"] .m-diff-head').text()).toBe('src/a.ts +1 −1');
+    expect(view.findAll('.m-diff .m-code-line').map(l => [l.attributes('data-no'), l.attributes('data-sign'), l.text()])).toEqual([['2', ' ', 'keep'], ['3', '-', 'old'], ['3', '+', 'new']]);
+  });
+
+  it('shows the beginning of a long block and the rest on a press', async () => {
+    const code = Array.from({ length: 50 }, (_, i) => 'line ' + String(i)).join('\n');
+    const view = mount(MessageText, { props: { text: '```\n' + code + '\n```' } });
+    expect(view.findAll('.m-code-line')).toHaveLength(30);
+    expect(view.get('[data-code-more]').text()).toBe('… +20 lines');
+    await view.get('[data-code-more]').trigger('click');
+    expect(view.findAll('.m-code-line')).toHaveLength(50);
+  });
+
+  it('copies a path named in the answer on a press', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const view = mount(MessageText, { props: { text: 'see `src/app/a.ts:12` and `const`' } });
+    expect(view.findAll('[data-path]')).toHaveLength(1);
+    await view.get('[data-path]').trigger('click');
+    expect(writeText).toHaveBeenCalledWith('src/app/a.ts:12');
+    vi.unstubAllGlobals();
   });
 });

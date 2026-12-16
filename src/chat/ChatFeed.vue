@@ -7,12 +7,15 @@ import { ownMessage, useFeed } from '../app/feed.js';
 import { isAudio, isImage, type Images } from '../app/images.js';
 import VoiceMessage from './VoiceMessage.vue';
 import { AGENT_NAME, type Session } from '../app/session.js';
+import { factsOf } from '../app/parts.js';
+import ImageView from '../components/ImageView.vue';
 import MessageText from '../components/MessageText.js';
 import { copyText } from '../app/copy.js';
 import { t } from '../i18n.js';
 import type { ChatMessage, FileRef } from '../protocol/index.js';
 import type { Step } from '../state/index.js';
 import { fill } from './words.js';
+import '../console/words.js';
 
 // The messages of one chat: the loaded history with the older pages coming as the person scrolls up (the place on
 // screen stays), the answer being written, the steps of a turn folded into one line, files and pictures, buttons of
@@ -45,6 +48,7 @@ const me = computed(() => agent.value.member?.id ?? null);
 const online = computed(() => agent.value.connection === 'online');
 const resolve = computed(() => props.images.resolver(props.chat));
 const copied = ref<string | null>(null);
+const viewed = ref<{ url: string; file: FileRef } | null>(null);
 const mine = (m: ChatMessage): boolean => ownMessage(m, me.value, props.group);
 const nameOf = (m: ChatMessage): string => (m.author === 'bot' ? m.name || AGENT_NAME : m.name);
 
@@ -126,11 +130,21 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
             <p v-else class="whitespace-pre-wrap break-words text-sm">{{ m.text }}</p>
             <div v-for="(f, i) in m.files" :key="i" class="mt-2 text-sm">
               <VoiceMessage v-if="isAudio(f)" :chat="chat" :file="f" :images="images" />
-              <img v-else-if="imageOf(f) !== null" :src="imageOf(f) ?? undefined" :alt="f.name" class="max-h-80 max-w-full rounded" />
+              <div v-else-if="imageOf(f) !== null">
+                <img
+                  :src="imageOf(f)!" :alt="f.name" class="max-h-80 max-w-full cursor-zoom-in rounded" role="button" tabindex="0" :title="t('console.openImage')" data-chat-image
+                  @click="viewed = { url: imageOf(f)!, file: f }" @keydown.enter="viewed = { url: imageOf(f)!, file: f }"
+                >
+                <p class="flex min-w-0 items-center gap-2 text-xs text-dimmed">
+                  <span class="truncate">{{ f.name }}</span>
+                  <UButton v-if="download !== null" size="xs" variant="link" icon="i-lucide-download" data-chat-download @click="download(chat, f)">{{ t('download') }}</UButton>
+                </p>
+              </div>
               <span v-else class="inline-flex max-w-full items-center gap-1 text-muted">
                 <UIcon name="i-lucide-paperclip" class="shrink-0" />
                 <span class="truncate">{{ f.name }}</span>
-                <UButton v-if="download !== null && f.file !== null" size="xs" variant="link" @click="download(chat, f)">{{ t('download') }}</UButton>
+                <span v-if="f.size > 0" class="shrink-0 text-xs text-dimmed">{{ factsOf(f, t('console.units')).join(' · ') }}</span>
+                <UButton v-if="download !== null && f.file !== null" size="xs" variant="link" icon="i-lucide-download" data-chat-download @click="download(chat, f)">{{ t('download') }}</UButton>
               </span>
             </div>
             <template v-if="buttons">
@@ -182,6 +196,7 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
       </div>
       <p v-if="conversation.answer !== null" class="text-center text-sm" :class="conversation.answer.alert ? 'text-warning' : 'text-muted'">{{ conversation.answer.text }}</p>
     </div>
+    <ImageView :url="viewed?.url ?? null" :name="viewed?.file.name ?? ''" :can-save="download !== null" @save="viewed !== null && download?.(chat, viewed.file)" @close="viewed = null" />
   </div>
 </template>
 

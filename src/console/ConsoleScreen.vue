@@ -4,7 +4,7 @@ import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UModal from '@nuxt/ui/components/Modal.vue';
-import { DockviewVue, type DockviewApi, type DockviewReadyEvent, type IDockviewPanel } from 'dockview-vue';
+import { DockviewVue, type DockviewTheme, type DockviewApi, type DockviewReadyEvent, type IDockviewPanel } from 'dockview-vue';
 import 'dockview-vue/dist/styles/dockview.css';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { DEED_ICONS, deedsOf, mayManage, type Deed } from '../app/chat-deeds.js';
@@ -18,6 +18,7 @@ import { MARK_ICONS, chatsOfProject, markOf, type ChatMark } from '../app/sideba
 import ChatAsk from '../chat/ChatAsk.vue';
 import { matchesParts } from '../chat/model-filter.js';
 import { t } from '../i18n.js';
+import type { FileRef } from '../protocol/index.js';
 import { layoutKey, own, personalChat } from '../state/index.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import ChatMenu from './ChatMenu.vue';
@@ -40,6 +41,8 @@ const props = defineProps<{
   session: Session;
   images: Images;
   openLink: (url: string) => void;
+  /** saves a file of a chat; without it files are named only */
+  download?: ((chat: string, file: FileRef) => void) | null;
   drafts?: Drafts;
   history?: InputHistory;
   /** where the place shown is kept for both views; without it — on the device */
@@ -164,6 +167,9 @@ const zooms = ref<Record<string, number>>({});
 const zoomOf = (chat: string): number => (Object.hasOwn(zooms.value, chat) ? zooms.value[chat]! : 100);
 
 /** Sets the size of the console of a chat and keeps it with the layout, as any change of it. */
+/** without it dockview puts its own colours on what lies inside */
+const THEME: DockviewTheme = { name: 'mercurius', className: 'dockview-theme-dark m-dockview' };
+
 function setZoom(chat: string, zoom: number): void {
   if (zoom === zoomOf(chat)) {
     return;
@@ -658,6 +664,7 @@ const presetItems = computed(() => [[
           :open-link="openLink"
           :resolve-image="images.resolver(p.chat)"
           :images="images"
+          :download="download"
           :drafts="drafts"
           :history="history"
           @zoom="setZoom(p.chat, 100)"
@@ -666,7 +673,7 @@ const presetItems = computed(() => [[
       <p v-if="(env?.panes.length ?? 0) === 0" class="p-4 text-sm text-muted">{{ t('console.empty') }}</p>
     </template>
 
-    <DockviewVue v-else class="dockview-theme-dark m-dockview min-h-0 flex-1" :disable-floating-groups="true" @ready="onReady">
+    <DockviewVue v-else class="dockview-theme-dark m-dockview min-h-0 flex-1" :theme="THEME" :disable-floating-groups="true" @ready="onReady">
       <template #panel-console="{ params }">
         <ConsolePane
           :session="session"
@@ -676,6 +683,7 @@ const presetItems = computed(() => [[
           :open-link="openLink"
           :resolve-image="images.resolver(params.chat)"
           :images="images"
+          :download="download"
           :drafts="drafts"
           :history="history"
           @zoom="setZoom(params.chat, 100)"

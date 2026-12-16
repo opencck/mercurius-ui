@@ -86,4 +86,29 @@ describe('drop zone for files', () => {
     expect(zone.dragging.value).toBe(false);
     expect(onFiles).not.toHaveBeenCalled();
   });
+
+  // spec: brief/client-app.md#перенос-картинки-в-другой-чат (main repository)
+  it('takes a picture of another chat under its own name, and not a picture of the same chat', () => {
+    document.body.innerHTML = '<div data-chat-pane="ws:c1"><img alt="layout.png"></div>';
+    const img = document.querySelector('img')!;
+    const onFiles = vi.fn();
+    const [own, other] = ['ws:c1', 'ws:c2'].map(c => useFileDrop({ enabled: () => true, chat: () => c, onFiles }));
+    img.dispatchEvent(new Event('dragstart', { bubbles: true }));
+    const over = drag(['text/uri-list', 'Files']);
+    own!.on.dragenter(drag(['Files']));
+    own!.on.dragover(over);
+    own!.on.drop(drag(['Files'], [file('1f3b.png')]));
+    expect([own!.dragging.value, over.prevented, onFiles.mock.calls.length]).toEqual([false, false, 0]);
+
+    other!.on.dragenter(drag(['Files']));
+    expect(other!.dragging.value).toBe(true);
+    other!.on.drop(drag(['Files'], [file('1f3b.png')]));
+    expect(onFiles.mock.calls[0]![0]).toMatchObject([{ name: 'layout.png' }]);
+
+    // the picture left the page before the drag ended: no dragend comes, the next drag is of the system
+    window.dispatchEvent(new Event('pointermove'));
+    own!.on.drop(drag(['Files'], [file('a.txt')]));
+    expect(onFiles.mock.calls[1]![0]).toMatchObject([{ name: 'a.txt' }]);
+    document.body.innerHTML = '';
+  });
 });

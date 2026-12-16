@@ -43,12 +43,13 @@ describe('a console pane', () => {
     await flushPromises();
     const lines = view.findAll('[data-console-line]').map(l => l.text());
     expect(lines[0]).toMatch(/^›\s*deploy$/);
-    expect(lines[1]).toContain('● terminal(docker ps) ✓');
+    expect(lines[1]).toMatch(/●\s*terminal\(docker ps\)/);
+    expect(view.get('[data-console-step]').attributes('data-state')).toBe('done');
     expect(lines[1]).toContain('All up.');
   });
 
-  it('folds more than three steps and long output', async () => {
-    const long = Array.from({ length: 60 }, (_, i) => 'line ' + String(i)).join('\n');
+  it('folds finished steps and long output', async () => {
+    const long = Array.from({ length: 90 }, (_, i) => 'line ' + String(i)).join('\n');
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { text: long })] } });
     for (let i = 0; i < 5; i++) {
       session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: i + 1, type: 'stream.step', stream: 's0', step: 't' + String(i), title: 'read(' + String(i) + ')', state: 'done' } as never));
@@ -56,10 +57,15 @@ describe('a console pane', () => {
     session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 9, type: 'stream.stop', stream: 's0', text: long, message: 'm1' } as never));
     const view = pane(session);
     await flushPromises();
-    expect(view.get('[data-console-steps] summary').text()).toBe('● 5 steps');
-    expect(view.text()).not.toContain('line 59');
+    expect(view.get('[data-console-fold]').text()).toBe('▸5 steps done');
+    expect(view.findAll('[data-console-step]')).toHaveLength(0);
+    await view.get('textarea[data-console-input]').trigger('keydown', { key: 'o', code: 'KeyO', ctrlKey: true });
+    expect(view.findAll('[data-console-step]'), 'Ctrl+O opens the last ones').toHaveLength(5);
+    await view.get('[data-console-fold]').trigger('click');
+    expect(view.findAll('[data-console-step]')).toHaveLength(0);
+    expect(view.text()).not.toContain('line 89');
     await view.get('[data-console-more]').trigger('click');
-    expect(view.text()).toContain('line 59');
+    expect(view.text()).toContain('line 89');
   });
 
   // spec: brief/models.md#модель-чата (main repository)
@@ -194,6 +200,60 @@ describe('a console pane', () => {
     expect(session.calls.open).toHaveBeenCalledWith('ws:c1');
     view.unmount();
     expect(session.calls.close).toHaveBeenCalledWith('ws:c1');
+  });
+
+  // spec: brief/client-app.md#карточки-подтверждений-в-консоли (main repository)
+  it('answers the card that waits by the number of a choice and Enter, and a message may begin with a digit', async () => {
+    const card = message('m1', { text: 'Run it?', buttons: [[{ text: 'Allow', data: 'ap:1:a' }], [{ text: 'Deny', data: 'ap:1:d' }]] });
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [card] } });
+    const view = pane(session, { buttons: true });
+    await flushPromises();
+    const input = view.get('textarea[data-console-input]');
+    const value = (): string => (input.element as HTMLTextAreaElement).value;
+    const key = (k: string) => input.trigger('keydown', { key: k });
+    expect(view.findAll('[data-console-choice]').map(b => b.text())).toEqual(['[1] Allow', '[2] Deny']);
+
+    await key('2');
+    expect(session.calls.press, 'the number alone allows nothing').not.toHaveBeenCalled();
+    expect(view.findAll('[data-console-choice]')[1]!.attributes('aria-pressed')).toBe('true');
+    await key('Escape');
+    expect(view.find('[data-console-confirm]').exists()).toBe(false);
+    expect(session.calls.stopRun).not.toHaveBeenCalled();
+
+    await key('2');
+    await key(' ');
+    expect(value(), 'it was the beginning of a message').toBe('2 ');
+    await key('1');
+    expect(view.find('[data-console-confirm]').exists(), 'the input is not empty').toBe(false);
+
+    await input.setValue('');
+    await key('1');
+    await key('Enter');
+    expect(session.calls.press).toHaveBeenCalledWith('m1', 'ap:1:a');
+    expect(session.calls.send).not.toHaveBeenCalled();
+
+    await key('1');
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 9, type: 'edit', id: 'm1', text: 'Remove it?', buttons: [[{ text: 'Remove', data: 'ap:2:a' }], [{ text: 'Keep', data: 'ap:2:d' }]] }));
+    await key('Enter');
+    expect(session.calls.press, 'the mark was for the card as it was').toHaveBeenCalledTimes(1);
+    view.unmount();
+
+    const other = pane(session, { buttons: false });
+    await flushPromises();
+    expect(other.find('[data-console-card]').exists(), 'not a card of this member').toBe(false);
+    await other.get('textarea[data-console-input]').trigger('keydown', { key: '1' });
+    expect(other.find('[data-console-confirm]').exists()).toBe(false);
+  });
+
+  it('names another person before the sign of a request, and shows what a message answers and that it was edited', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { kind: 'shared' })], pages: { 'ws:c1': [
+      message('m1', { text: 'The first answer' }),
+      message('m2', { author: 'person', member: 7, name: 'Bob', text: 'and then?', replyTo: 'm1', editedAt: '2026-12-16T10:00:00Z' }),
+    ] } });
+    const view = pane(session, { group: true });
+    await flushPromises();
+    expect(view.get('[data-console-request]').text().replace(/\s+/g, ' ')).toBe('Bob›and then? (edited)');
+    expect(view.get('[data-console-reply]').text()).toContain('The first answer');
   });
 
   it('stops a running turn on Esc', async () => {

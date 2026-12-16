@@ -89,18 +89,3 @@ export const Streaming: Story = {
     template: '<div class="max-w-2xl p-6"><MessageText :text="text" streaming :open-link="openLink" :resolve-image="resolveImage" /></div>',
   }),
 };
-
-/** The console view's look: prompt, tool lines, results and the answer in monospace (DESIGN.md Console). */
-export const ConsoleLook: Story = {
-  render: () => ({
-    components: { MessageText },
-    setup: () => ({ text: ordinary.split('\n\n').slice(0, 3).join('\n\n'), openLink, resolveImage }),
-    template: `<div class="m-console min-h-screen p-6">
-      <p><span class="m-console-prompt">❯</span> deploy the site</p>
-      <p><span class="m-console-tool">● terminal</span><span class="m-console-dim">("git pull")</span> <span class="m-console-ok">✓</span> <span class="m-console-dim">(1.2s)</span></p>
-      <p><span class="m-console-tool">● terminal</span><span class="m-console-dim">("docker compose build")</span> <span class="m-console-error">✗ exit 1</span></p>
-      <div class="mt-2"><MessageText :text="text" :open-link="openLink" :resolve-image="resolveImage" /></div>
-      <p class="m-console-dim mt-4">site · model · 42% context · online</p>
-    </div>`,
-  }),
-};

@@ -88,6 +88,6 @@ export default defineComponent({
     const blocks = computed(() => parseBlocks(shown.value, props.streaming));
 
     return () => h('div', { class: 'm-md', 'data-message-text': '' },
-      blocks.value.map((b, i) => h(MdBlock, { key: i, nodes: b.nodes, ctx: ctx.value })));
+      blocks.value.map((b, i) => h(MdBlock, { key: i, nodes: b.nodes, ctx: ctx.value, waiting: !b.finished })));
   },
 });

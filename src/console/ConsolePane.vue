@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAttachments } from '../app/attachments.js';
@@ -12,27 +11,29 @@ import { ownMessage, useChatInfo, useCommands, useFeed } from '../app/feed.js';
 import { useUnsaved } from '../app/guards.js';
 import { historyWalker, type InputHistory } from '../app/history.js';
 import { mayCarrySecret } from '../protocol/manage.js';
-import { isAudio, type Images } from '../app/images.js';
+import type { Images } from '../app/images.js';
 import ContextSelect from '../chat/ContextSelect.vue';
 import ModelMenu from '../chat/ModelMenu.vue';
-import VoiceMessage from '../chat/VoiceMessage.vue';
-import { AGENT_NAME, type Session } from '../app/session.js';
+import type { Session } from '../app/session.js';
 import { projectName } from '../app/sidebar.js';
+import ImageView from '../components/ImageView.vue';
 import MessageText from '../components/MessageText.js';
 import { copyText } from '../app/copy.js';
 import { t } from '../i18n.js';
-import type { ChatMessage } from '../protocol/index.js';
-import { own, type Step } from '../state/index.js';
+import type { ChatMessage, FileRef } from '../protocol/index.js';
+import { own } from '../state/index.js';
 import { fill } from '../chat/words.js';
+import ConsoleMessage from './ConsoleMessage.vue';
+import ConsoleSteps from './ConsoleSteps.vue';
+import { stepRows } from './steps.js';
 import './words.js';
 
-// One chat as a terminal session: what the person typed after a prompt, the answer as text, the steps of a turn as
-// lines `● tool(target)` with their outcome, long output folded, buttons of a card in the line; a status line (project,
-// model and effort, the fill of the context, spending, the state of the turn — what the agent shows this member); an
-// input with the history of what was typed on the arrows, commands after "/", Esc stopping the turn. The feed is the
-// same virtual list as in the chat view.
+// One chat as a terminal session in the manner of Claude Code: the feed of messages (ConsoleMessage) on black, the
+// state of the turn over the input, the input between two lines with the history of what was typed on the arrows and
+// commands after "/", under it a status line (project, model and effort, the fill of the context, spending — what the
+// agent shows this member). Esc stops the turn, Ctrl+O opens the last folded steps, a number answers the card that
+// waits. The feed is the same virtual list as in the chat view.
 // spec: brief/client-app.md#вид-консоль (main repository) — вид «консоль»
-// ref: references/hermes-agent/ui-tui/src/lib/text.ts@e96221fa:L170-L207 — строка инструмента `Имя(цель)` и итог ✓/✗; отступление: цель — заголовок шага с сервера, без времени
 // ref: references/hermes-agent/ui-tui/src/components/appChrome.tsx@e96221fa:L212-L230 — полоса контекста с порогами 50, 80, 95 %
 const props = defineProps<{
   session: Session;
@@ -46,6 +47,8 @@ const props = defineProps<{
   resolveImage: (src: string) => string | null;
   /** the sounds of the chat (voice messages); without it a sound is named only */
   images?: Images;
+  /** saves a file of the chat; without it a file is named only */
+  download?: ((chat: string, file: FileRef) => void) | null | undefined;
   drafts: Drafts;
   history: InputHistory;
   /** the size of this console in percent, the member's own for the pane */
@@ -54,14 +57,10 @@ const props = defineProps<{
 /** `zoom` — back to the usual size */
 const emit = defineEmits<{ zoom: [] }>();
 
-/** steps beyond this fold into one line */
-const STEPS_SHOWN = 3;
-/** lines of an answer beyond this fold */
-const LINES_SHOWN = 40;
 const GUESS = 64;
 
 const feed = useFeed({ session: props.session, chat: () => props.chat, guess: GUESS });
-const { agent, conversation, draft, sends, messages, list, rows, before, after, measure, stepsOf, onScroll } = feed;
+const { agent, conversation, draft, sends, messages, list, rows, before, after, measure, stepsOf, byId, onScroll } = feed;
 const me = computed(() => agent.value.member?.id ?? null);
 const online = computed(() => agent.value.connection === 'online');
 const status = computed(() => (draft.value !== null ? 'working' : conversation.value.status));
@@ -83,9 +82,15 @@ const text = ref(props.drafts.get(props.chat));
 const attachments = useAttachments({ canAttach: () => props.canWrite && props.session.canAttach, max: () => agent.value.limits?.files ?? 10 });
 const { files, problem } = attachments;
 const sending = ref(false);
-const drop = useFileDrop({ enabled: () => props.canWrite && props.session.canAttach, onFiles: (list) => attachments.take(list) });
+const drop = useFileDrop({ chat: () => props.chat, enabled: () => props.canWrite && props.session.canAttach, onFiles: (list) => attachments.take(list) });
 onUnmounted(() => drop.stop());
-const opened = ref(new Set<string>());
+// what is opened in each message (folded steps, long text, files), kept here: a line scrolled away comes back as it was
+const opened = ref<Record<string, ReadonlySet<string>>>({});
+const NONE: ReadonlySet<string> = new Set();
+/** the place of the steps of the turn that goes on */
+const LIVE = '';
+const openedOf = (id: string): ReadonlySet<string> => (Object.hasOwn(opened.value, id) ? opened.value[id]! : NONE);
+const viewed = ref<{ url: string; file: FileRef } | null>(null);
 const walker = historyWalker(() => props.history.of(props.chat));
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
 
@@ -94,6 +99,8 @@ watch(() => props.chat, (chat, before) => {
   text.value = props.drafts.get(chat);
   attachments.clear();
   walker.reset();
+  opened.value = {};
+  picked.value = null;
   props.session.close(before);
   void props.session.open(chat);
 });
@@ -105,20 +112,83 @@ watch(text, (v) => props.drafts.set(props.chat, v));
 useUnsaved(() => sending.value || files.value.length > 0 || (text.value.trim() !== '' && mayCarrySecret(text.value)));
 
 const mine = (m: ChatMessage): boolean => ownMessage(m, me.value, props.group);
-const lines = (s: string): number => s.split('\n').length;
-const folded = (m: ChatMessage): string => (opened.value.has(m.id) || lines(m.text) <= LINES_SHOWN ? m.text : m.text.split('\n').slice(0, LINES_SHOWN).join('\n'));
-const mark = (s: Step): string => (s.state === 'running' ? '○' : s.state === 'done' ? '✓' : '✗');
-const markColor = (s: Step): string => (s.state === 'failed' ? 'text-error' : s.state === 'done' ? 'text-success' : 'text-primary');
 
-/** The number of a button counted through all the rows of a card. */
-const number = (rows: { text: string }[][], r: number, j: number): number => rows.slice(0, r).reduce((n, row) => n + row.length, 0) + j + 1;
-
-function toggle(id: string): void {
-  const next = new Set(opened.value);
-  if (!next.delete(id)) {
-    next.add(id);
+function toggle(id: string, key: string): void {
+  const next = new Set(openedOf(id));
+  if (!next.delete(key)) {
+    next.add(key);
   }
-  opened.value = next;
+  opened.value = { ...opened.value, [id]: next };
+}
+
+/** Opens or folds the last folded steps of the feed, as Ctrl+O does in a terminal agent. */
+function toggleLast(): void {
+  const fold = (id: string, steps: Parameters<typeof stepRows>[0], live: boolean): boolean => {
+    const last = stepRows(steps, live).filter(r => r.kind === 'fold').at(-1);
+    if (last?.kind === 'fold') {
+      toggle(id, last.id);
+      return true;
+    }
+    return false;
+  };
+  if (draft.value !== null && fold(LIVE, draft.value.steps, true)) {
+    return;
+  }
+  for (const m of [...messages.value].reverse()) {
+    const steps = stepsOf.value.get(m.id);
+    if (steps !== undefined && fold(m.id, steps, false)) {
+      return;
+    }
+  }
+}
+
+// a card that waits at the end of the chat is answered by the number of a choice and Enter. The number alone only
+// marks the choice: a message that begins with a digit must not allow what cannot be taken back.
+// spec: brief/client-app.md#карточки-подтверждений-в-консоли (main repository)
+const picked = ref<number | null>(null);
+const choices = computed(() => {
+  const last = messages.value.at(-1);
+  return props.buttons && online.value && last !== undefined && draft.value === null ? last.buttons.flat() : [];
+});
+// another card, or the same one edited: the mark was for what it said before
+watch(() => [messages.value.at(-1)?.id, messages.value.at(-1)?.text, ...choices.value.flatMap(b => [b.text, b.data])].join('\n'), () => {
+  picked.value = null;
+}, { flush: 'sync' });
+/** A key while the input is empty and a card waits; true — it was the card's. */
+function cardKey(e: KeyboardEvent): boolean {
+  if (text.value !== '' || choices.value.length === 0 || e.ctrlKey || e.altKey || e.metaKey) {
+    return false;
+  }
+  const digit = /^[0-9]$/.test(e.key) ? e.key : null;
+  if (picked.value === null) {
+    const n = Number(digit ?? 0);
+    if (n < 1 || n > choices.value.length) {
+      return false;
+    }
+    picked.value = n;
+    return true;
+  }
+  const typed = String(picked.value);
+  if (e.key === 'Enter') {
+    void props.session.press(messages.value.at(-1)!.id, choices.value[picked.value - 1]!.data);
+    picked.value = null;
+    return true;
+  }
+  if (e.key === 'Escape' || e.key === 'Backspace') {
+    picked.value = null;
+    return true;
+  }
+  if (digit !== null && Number(typed + digit) <= choices.value.length) {
+    picked.value = Number(typed + digit);
+    return true;
+  }
+  if (e.key.length === 1) {
+    // the number was the beginning of a message
+    picked.value = null;
+    text.value = typed + e.key;
+    return true;
+  }
+  return false;
 }
 
 async function send(): Promise<void> {
@@ -254,6 +324,15 @@ function onKey(e: KeyboardEvent): void {
     return;
   }
   const area = e.target as HTMLTextAreaElement;
+  if (cardKey(e)) {
+    e.preventDefault();
+    return;
+  }
+  if (e.ctrlKey && !e.altKey && !e.metaKey && e.code === 'KeyO') {
+    e.preventDefault();
+    toggleLast();
+    return;
+  }
   // walking the history goes on even when an entry looks like a command
   if (!walker.walking() && suggestKey(e)) {
     e.preventDefault();
@@ -287,7 +366,7 @@ function onKey(e: KeyboardEvent): void {
 <template>
   <div
     ref="root"
-    class="m-console relative flex h-full min-h-0 flex-col font-mono text-sm"
+    class="m-console relative flex h-full min-h-0 flex-col"
     :data-console="chat"
     :data-zoom="(zoom ?? 100) === 100 ? undefined : zoom"
     :style="(zoom ?? 100) === 100 ? undefined : { zoom: String((zoom ?? 100) / 100) }"
@@ -300,59 +379,69 @@ function onKey(e: KeyboardEvent): void {
   >
     <div v-if="drop.dragging.value" class="pointer-events-none absolute inset-1 z-30 flex items-center justify-center rounded border-2 border-dashed border-primary bg-default/80 text-sm" data-drop-zone>{{ t('dropHere') }}</div>
     <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-3 py-2" data-console-feed @scroll.passive="onScroll" @click="onFeedClick">
-      <p v-if="typeof conversation.older === 'number'" class="mb-2 text-xs text-dimmed">…</p>
+      <p v-if="typeof conversation.older === 'number'" class="mb-2 text-dimmed">…</p>
       <p v-if="conversation.older !== undefined && messages.length === 0 && draft === null" class="text-dimmed">{{ t('noMessages') }}</p>
       <div :style="{ height: before + 'px' }" aria-hidden="true" />
-      <div v-for="row in rows" :key="String(row.key)" :ref="measure" :data-index="row.index" class="pb-2" :data-message-id="messages[row.index]!.id" data-console-line>
+      <div v-for="row in rows" :key="String(row.key)" :ref="measure" :data-index="row.index" class="pb-[1lh]" :data-message-id="messages[row.index]!.id" data-console-line>
         <template v-for="m in [messages[row.index]!]" :key="m.id">
-          <div v-if="m.author === 'person'" class="flex gap-2 whitespace-pre-wrap break-words" :class="mine(m) ? 'text-highlighted' : 'text-default'">
-            <span class="shrink-0 text-primary">›</span>
-            <span class="min-w-0"><span v-if="!mine(m)" class="text-dimmed">{{ m.name }}: </span>{{ m.text }}</span>
-          </div>
-          <div v-else>
-            <template v-if="stepsOf.get(m.id) !== undefined">
-              <details v-if="stepsOf.get(m.id)!.length > STEPS_SHOWN" class="text-muted" data-console-steps>
-                <summary class="cursor-pointer select-none">● {{ fill('console.steps', { n: stepsOf.get(m.id)!.length }) }}</summary>
-                <p v-for="s in stepsOf.get(m.id)" :key="s.id" class="truncate ps-4">● {{ s.title }} <span :class="markColor(s)">{{ mark(s) }}</span></p>
-              </details>
-              <template v-else>
-                <p v-for="s in stepsOf.get(m.id)" :key="s.id" class="truncate text-muted" data-console-step>● {{ s.title }} <span :class="markColor(s)">{{ mark(s) }}</span></p>
-              </template>
-            </template>
-            <p v-if="group && m.name !== '' && m.name !== AGENT_NAME" class="text-xs text-dimmed">{{ m.name }}</p>
-            <MessageText :text="folded(m)" :open-link="openLink" :resolve-image="resolveImage" class="m-console-answer" />
-            <button v-if="lines(m.text) > LINES_SHOWN" type="button" class="text-xs text-primary hover:underline" data-console-more @click="toggle(m.id)">
-              {{ opened.has(m.id) ? t('console.less') : fill('console.more', { n: lines(m.text) }) }}
-            </button>
-            <template v-for="f in m.files" :key="f.name">
-              <VoiceMessage v-if="images !== undefined && isAudio(f)" :chat="chat" :file="f" :images="images" class="my-1" />
-              <p v-else class="text-muted">📎 {{ f.name }}</p>
-            </template>
-            <div v-if="buttons && m.buttons.length > 0" class="mt-1 flex flex-wrap gap-1">
-              <template v-for="(line, r) in m.buttons" :key="r">
-                <UButton v-for="(b, j) in line" :key="j" size="xs" color="secondary" variant="outline" :disabled="!online" @click="session.press(m.id, b.data)">[{{ number(m.buttons, r, j) }}] {{ b.text }}</UButton>
-              </template>
-            </div>
-          </div>
+          <ConsoleMessage
+            :message="m" :chat="chat" :mine="mine(m)" :group="group" :steps="stepsOf.get(m.id) ?? []" :replied="m.replyTo === null ? null : byId.get(m.replyTo) ?? null"
+            :cards="buttons" :can-press="online" :picked="m.id === messages.at(-1)!.id ? picked : null" :opened="openedOf(m.id)"
+            :images="images" :open-link="openLink" :resolve-image="resolveImage" :download="download"
+            @toggle="toggle(m.id, $event)" @press="session.press(m.id, $event)" @view="(url, file) => viewed = { url, file }"
+          />
         </template>
       </div>
       <div :style="{ height: after + 'px' }" aria-hidden="true" />
-      <div v-if="draft !== null" class="pb-2" data-console-draft>
-        <p v-for="s in draft.steps.slice(-STEPS_SHOWN)" :key="s.id" class="truncate text-muted">● {{ s.title }} <span :class="markColor(s)">{{ mark(s) }}</span></p>
-        <MessageText v-if="draft.text !== ''" :text="draft.text" streaming :open-link="openLink" :resolve-image="resolveImage" class="m-console-answer" />
-        <p v-else class="text-dimmed">{{ t('working') }}</p>
+      <div v-if="draft !== null" class="space-y-1 pb-[1lh]" data-console-draft>
+        <ConsoleSteps v-if="draft.steps.length > 0" :steps="draft.steps" live :opened="openedOf(LIVE)" @toggle="toggle(LIVE, $event)" />
+        <div v-if="draft.text !== ''" class="m-line">
+          <span class="m-dot">●</span><MessageText :text="draft.text" streaming :open-link="openLink" :resolve-image="resolveImage" class="min-w-0" />
+        </div>
       </div>
-      <div v-for="p in sends" :key="p.clientId" class="flex gap-2 pb-2 whitespace-pre-wrap break-words" :class="p.status === 'sending' ? 'opacity-60' : ''" data-console-pending>
-        <span class="shrink-0 text-primary">›</span>
-        <span class="min-w-0">{{ p.text }}
-          <template v-if="p.status === 'sending' && !online"> <span class="text-dimmed" data-queued>— {{ t('queued') }}</span></template>
-          <template v-if="p.status === 'failed'"> <span class="text-error">— {{ t('console.notSent') }}</span>
-            <button type="button" class="text-primary hover:underline" @click="session.retry(p.clientId)">[{{ t('retry') }}]</button>
+      <div v-for="p in sends" :key="p.clientId" class="m-request mb-[1lh] flex gap-2 px-1" :class="p.status === 'sending' ? 'opacity-60' : ''" data-console-pending>
+        <span class="shrink-0 select-none">›</span>
+        <span class="min-w-0">{{ p.text }}<span v-if="(p.files?.length ?? 0) > 0" class="m-quiet"> ▤ {{ p.files!.length }}</span>
+          <template v-if="p.status === 'sending' && !online"> <span class="m-quiet" data-queued>— {{ t('queued') }}</span></template>
+          <template v-if="p.status === 'failed'"> <span class="m-failed">— {{ t('console.notSent') }}</span>
+            <button type="button" class="m-system m-press" @click.stop="session.retry(p.clientId)">[{{ t('retry') }}]</button>
+            <button type="button" class="m-quiet m-press" data-discard @click.stop="session.drop(p.clientId)">[{{ t('discard') }}]</button>
           </template>
         </span>
       </div>
     </div>
-    <div class="flex shrink-0 flex-wrap items-center gap-x-3 border-t border-default px-3 py-0.5 text-xs text-muted" data-console-status>
+    <p v-if="status === 'working' || status === 'waiting'" class="m-line shrink-0 px-3 pb-1" :class="status === 'working' ? 'm-status' : 'm-system'" data-console-turn>
+      <span :class="status === 'working' ? 'm-star' : ''">✻</span>
+      <span>{{ t(status === 'working' ? 'working' : 'status.waiting') }} <span v-if="status === 'working' && canWrite" class="m-quiet">({{ t('console.escStops') }})</span></span>
+    </p>
+    <div v-if="canWrite && (files.length > 0 || problem !== '')" class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5" data-console-files>
+      <span v-for="(f, i) in files" :key="i" class="flex max-w-full items-center gap-1 text-muted">
+        <span class="truncate">▤ {{ f.name }}</span>
+        <button type="button" class="text-dimmed hover:text-default" :aria-label="fill('removeFile', { name: f.name })" @click="attachments.remove(i)">×</button>
+      </span>
+      <span v-if="problem !== ''" class="text-error" data-problem>{{ problem }}</span>
+    </div>
+    <div v-if="canWrite" class="relative flex shrink-0 items-start gap-2 border-y border-accented px-3 py-1.5">
+      <ul v-if="suggestions.length > 0" class="absolute bottom-full start-3 end-3 z-20 mb-1 overflow-hidden rounded border border-default bg-default shadow" role="listbox" :aria-label="t('commands')">
+        <li v-for="(c, i) in suggestions" :key="c.name" role="option" :aria-selected="i === chosen" class="cursor-pointer px-2 py-0.5" :class="i === chosen ? 'bg-elevated' : ''" @mousedown.prevent="choose(c)">
+          {{ c.name }}<span v-if="c.args !== ''" class="text-muted"> {{ c.args }}</span><span v-if="c.about !== ''" class="ms-2 text-xs text-muted">{{ c.about }}</span>
+        </li>
+      </ul>
+      <span class="select-none">›</span>
+      <textarea
+        ref="input"
+        v-model="text"
+        rows="1"
+        class="m-console-input min-h-[1lh] flex-1 resize-none bg-transparent text-highlighted outline-none"
+        :placeholder="t('write')"
+        :aria-label="t('write')"
+        data-console-input
+        @keydown="onKey"
+        @paste="onPaste"
+      />
+    </div>
+    <p v-else class="shrink-0 border-y border-accented px-3 py-1 text-muted">{{ t('readOnly') }}</p>
+    <div class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5 text-[0.92em] text-muted" data-console-status>
       <!-- the mark of the context stands for the project: its name is written only where the server tells no context -->
       <span v-if="project !== null && !(session.has('context') && info?.conversationContext != null)" class="truncate">{{ projectName(agent, project) }}</span>
       <ContextSelect :session="session" :chat="chat" :info="info" :expected="item?.project == null ? 'personal' : 'project:' + item.project" @changed="reloadInfo" />
@@ -364,33 +453,8 @@ function onKey(e: KeyboardEvent): void {
       <span v-if="fillOf !== null" :class="fillColor" :title="t('console.context')" data-console-context>{{ fillBar }} {{ fillOf }}%</span>
       <span v-if="info?.usage" data-console-usage>{{ info.usage }}</span>
       <button v-if="(zoom ?? 100) !== 100" type="button" class="hover:text-default" :title="t('console.zoomReset')" data-console-zoom @click="emit('zoom')">{{ zoom }}%</button>
-      <span class="ms-auto" :class="status === 'working' ? 'text-primary' : ''" data-console-state>● {{ t('status.' + (status === 'working' || status === 'waiting' ? status : 'idle')) }}</span>
+      <span class="ms-auto" :class="status === 'working' ? 'm-status' : ''" data-console-state>● {{ t('status.' + (status === 'working' || status === 'waiting' ? status : 'idle')) }}</span>
     </div>
-    <div v-if="canWrite && (files.length > 0 || problem !== '')" class="flex shrink-0 flex-wrap items-center gap-x-3 border-t border-default px-3 py-1 text-xs" data-console-files>
-      <span v-for="(f, i) in files" :key="i" class="flex max-w-full items-center gap-1 text-muted">
-        <span class="truncate">📎 {{ f.name }}</span>
-        <button type="button" class="text-dimmed hover:text-default" :aria-label="fill('removeFile', { name: f.name })" @click="attachments.remove(i)">×</button>
-      </span>
-      <span v-if="problem !== ''" class="text-error" data-problem>{{ problem }}</span>
-    </div>
-    <div v-if="canWrite" class="relative flex shrink-0 items-start gap-2 border-t border-default px-3 py-2">
-      <ul v-if="suggestions.length > 0" class="absolute bottom-full start-3 end-3 z-20 mb-1 overflow-hidden rounded border border-default bg-default shadow" role="listbox" :aria-label="t('commands')">
-        <li v-for="(c, i) in suggestions" :key="c.name" role="option" :aria-selected="i === chosen" class="cursor-pointer px-2 py-0.5" :class="i === chosen ? 'bg-elevated' : ''" @mousedown.prevent="choose(c)">
-          {{ c.name }}<span v-if="c.args !== ''" class="text-muted"> {{ c.args }}</span><span v-if="c.about !== ''" class="ms-2 text-xs text-muted">{{ c.about }}</span>
-        </li>
-      </ul>
-      <span class="pt-0.5 text-primary">❯</span>
-      <textarea
-        ref="input"
-        v-model="text"
-        rows="1"
-        class="m-console-input min-h-6 flex-1 resize-none bg-transparent outline-none"
-        :aria-label="t('write')"
-        data-console-input
-        @keydown="onKey"
-        @paste="onPaste"
-      />
-    </div>
-    <p v-else class="shrink-0 border-t border-default px-3 py-2 text-xs text-muted">{{ t('readOnly') }}</p>
+    <ImageView :url="viewed?.url ?? null" :name="viewed?.file.name ?? ''" :can-save="download != null" @save="viewed !== null && download?.(chat, viewed.file)" @close="viewed = null" />
   </div>
 </template>

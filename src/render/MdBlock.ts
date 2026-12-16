@@ -11,8 +11,9 @@ export default defineComponent({
   props: {
     nodes: { type: Array as PropType<MdNode[]>, required: true },
     ctx: { type: Object as PropType<RenderContext>, required: true },
+    waiting: { type: Boolean, default: false },
   },
   setup(props) {
-    return () => renderNodes(props.nodes, props.ctx);
+    return () => renderNodes(props.nodes, props.ctx, props.waiting);
   },
 });

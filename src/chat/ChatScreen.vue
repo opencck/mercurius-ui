@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import USlideover from '@nuxt/ui/components/Slideover.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { createDrafts, type Drafts } from '../app/drafts.js';
 import { useBack } from '../app/guards.js';
 import type { Images } from '../app/images.js';
@@ -62,6 +62,14 @@ function openChat(id: string): void {
   narrowOpen.value = false;
 }
 
+const pane = ref<InstanceType<typeof ChatPane> | null>(null);
+/** Files dropped on a chat of the list: it opens and they wait in its input. */
+async function openWith(id: string, files: File[]): Promise<void> {
+  openChat(id);
+  await nextTick();
+  pane.value?.take(files);
+}
+
 function openProject(id: number): void {
   pick({ kind: 'project', id });
   narrowOpen.value = false;
@@ -117,7 +125,7 @@ watch(() => agent.value.connection === 'online', (online) => {
 <template>
   <div class="flex min-h-0 min-w-0 flex-1" data-chat-screen>
     <aside class="hidden w-72 shrink-0 border-e border-default lg:block">
-      <ChatSidebar :session="session" :active="activeChat" :active-project="activeProject" @open="openChat" @project="openProject" @members="membersOf = $event" />
+      <ChatSidebar :session="session" :active="activeChat" :active-project="activeProject" @open="openChat" @files="openWith" @project="openProject" @members="membersOf = $event" />
     </aside>
     <USlideover v-model:open="narrowOpen" side="left" :title="t('chats')" class="lg:hidden" :ui="{ body: 'p-0 sm:p-0' }">
       <template #body>
@@ -126,6 +134,7 @@ watch(() => agent.value.connection === 'online', (online) => {
     </USlideover>
     <ChatPane
       v-if="shown?.kind === 'chat'"
+      ref="pane"
       :session="session"
       :chat="shown.id"
       :images="images"

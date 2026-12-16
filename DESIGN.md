@@ -403,49 +403,54 @@ components:
 ```yaml
 console:
   typography: "{typography.code-md}"
-  fontFamily: "JetBrains Mono, ui-monospace, Cascadia Mono, Menlo, Consolas, monospace"
-  dark:
-    surface: "{colors.dark.surface}"
-    prompt: "#2FD0EF"
-    tool: "#A5F0FC"
-    success: "#6EE7A0"
-    error: "#F87171"
-    dim: "#8796A8"
-    syntax-keyword: "#67E4F9"
-    syntax-string: "#9FE0B0"
-    syntax-number: "#C4B5FD"
-    syntax-comment: "#8796A8"
-    syntax-title: "#E8F1F7"
-  light:
-    surface: "{colors.light.surface}"
-    prompt: "#127190"
-    tool: "#185C75"
-    success: "#2E7D4F"
-    error: "#B42318"
-    dim: "#55667B"
-    syntax-keyword: "#127190"
-    syntax-string: "#2E7D4F"
-    syntax-number: "#6D28D9"
-    syntax-comment: "#55667B"
-    syntax-title: "#0B1422"
+  fontFamily: "SF Mono, JetBrains Mono, ui-monospace, Menlo, Consolas, monospace"
+  fontSize: 13px
+  lineHeight: 1.5
+  surface: "#000000"
+  strong: "#FFFFFF"
+  text: "#BFBFBF"
+  quiet: "#999999"
+  dim: "#5F5F5F"
+  request: "#373737"
+  system: "#FFC104"
+  system-second: "#00CCCC"
+  status: "#EF9070"
+  ok: "#4EBA48"
+  error: "#DC5A5A"
+  path: "#B1B9F9"
+  diff-removed: "#3D0100"
+  diff-removed-sign: "#DC5A5A"
+  diff-added: "#022800"
+  diff-added-sign: "#50C850"
+  syntax-keyword: "#F92662"
+  syntax-type: "#49D9EF"
+  syntax-name: "#A6E221"
+  syntax-string: "#E6DB74"
+  syntax-number: "#AE81FF"
+  syntax-parameter: "#FD971F"
+  syntax-comment: "#75715E"
 ```
 
-The console view of the client app: the chats of a project as terminal-like panels in the manner of Claude Code,
-Codex and the Hermes terminal interface — a prompt, the answer as it streams, tool lines `● name(target)` → result, a
-status line. Everything in it is monospace (`code-md`); the font is the system's (JetBrains Mono when installed),
-nothing is loaded.
+The console view of the client app: the chats of a project as terminal sessions in the manner of Claude Code. The
+palette is the one the agent owner gave; it is black in **both themes** of the app, and so is every block of code and
+every diff of the chat view. JetBrains Mono ships with the app, SF Mono is taken from the device where it is (its
+licence does not allow shipping it). Ligatures are off: `--` is two signs.
 
-- **prompt** — the `❯` before the input and before each request of the person: the glow, as the primary action.
-- **tool** — the `●` marker and the name of a tool line; the target and the result note are `dim`.
-- **success / error** — the ✓ and ✗ of a finished tool, and error lines. Not gold: gold stays for the owner's
-  decisions, and an approval line in the console uses the approval tokens.
-- **dim** — metadata: timing, folded output, the status line's quiet parts.
-- **syntax-*** — code highlighting in both views (chat bubbles and console): keywords in the glow, strings in the
-  success hue, numbers in violet, comments dim, titles bright. They never use gold.
-- Every pair passes WCAG AA on `surface` and `surface-muted` in its theme (lowest: light success, 4.5:1).
-- `theme.css` implements them as `--m-console-*` and `--m-syntax-*` and the classes `.m-console`,
-  `.m-console-prompt`, `.m-console-tool`, `.m-console-ok`, `.m-console-error`, `.m-console-dim`. The site has no
-  console: these tokens live only in the clients.
+- **strong** — what stands out in a text: bold, headings (bold, not larger), what the person typed, the name of a tool.
+- **request** — the bar under a message of a person after `›`; another person's name goes before the sign.
+- **quiet / dim** — metadata; a placeholder, the numbers of lines and hints.
+- **system** — what asks the person to decide: the numbered choices of a card. **system-second** — links, focus.
+- **status** — the turn that goes on: `✻` and the dot of a running step. **ok / error** — the dot `●` of a step that
+  ended; the dot of an answer is `strong`.
+- **path** — code in a line and paths; they have no box in the console. A press on a path copies it.
+- Lists begin with `–`; a table is drawn in thin lines of the colour of the text and never wider than the feed: cells
+  wrap.
+- A block of code has numbers of lines (a single line has none), no border in the console, a border and `rounded.md` in
+  the chat. A diff: the path and the counts, then lines on `diff-removed` and `diff-added` with the number and the sign.
+- Text passes WCAG AA (4.5:1) on what it lies on. Quieter on purpose, not for anything that must be read: `dim` 3.3:1,
+  `syntax-comment` 4.3:1, the sign of a removed line 4.4:1. `test/console/palette.test.ts` keeps these numbers.
+- `src/theme/console.css` implements the palette as `--c-*` on `.m-console`, `.m-code-dark` and `.m-dockview` and sets
+  the `--ui-*` tokens anew there; the colours of code are in `src/render/shiki-theme.ts`. The site has no console.
 
 ## Do's and Don'ts
 

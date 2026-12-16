@@ -522,3 +522,22 @@ describe('the chat view', () => {
     expect(session.calls.close).toHaveBeenCalledWith('ws:p5');
   });
 });
+
+// spec: brief/client-app.md#перенос-картинки-в-другой-чат (main repository)
+describe('files dropped on a chat of the list', () => {
+  it('open it and wait in its input; a chat one only reads takes nothing', async () => {
+    const session = fakeSession({ canAttach: true, chats: [chat('ws:c1'), chat('ws:c2', { canWrite: false })] });
+    const view = mount(ChatScreen, { props: { session, images: createImages(() => Promise.resolve('/x'), () => Promise.resolve(null)), openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()) }, global });
+    await flushPromises();
+    const dataTransfer = { types: ['Files'], files: [new File(['x'], 'a.png', { type: 'image/png' })], dropEffect: 'none' };
+    await view.get('[data-chat="ws:c2"]').trigger('drop', { dataTransfer });
+    expect(view.find('[data-chat-pane="ws:c2"]').exists()).toBe(false);
+    await view.get('[data-chat="ws:c1"]').trigger('dragover', { dataTransfer });
+    expect(view.find('[data-chat-sidebar] .ring-2').exists()).toBe(true);
+    await view.get('[data-chat="ws:c1"]').trigger('drop', { dataTransfer });
+    await flushPromises();
+    expect(view.get('[data-chat-pane="ws:c1"] [data-composer]').text()).toContain('a.png');
+    expect(session.calls.send).not.toHaveBeenCalled();
+    view.unmount();
+  });
+});

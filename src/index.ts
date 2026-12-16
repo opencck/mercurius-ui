@@ -10,10 +10,10 @@ export {
 export type { Settings, SettingsStorage, SettingsStore, ShellMode, Theme, ViewKind } from './settings/index.js';
 export { default as ManageScreen } from './manage/ManageScreen.vue';
 export {
-  codeLanguage, highlightCode, MAX_HIGHLIGHT, MAX_MARKDOWN, parseBlock, parseBlocks, parseMarkdown, provideRender,
-  RENDER_CONTEXT, renderNodes, safeHref, safeImageUrl,
+  languageOf, MAX_HIGHLIGHT, MAX_MARKDOWN, parseDiff, parseBlock, parseBlocks, parseMarkdown, provideRender,
+  RENDER_CONTEXT, renderNodes, safeHref, safeImageUrl, tokensOf,
 } from './render/index.js';
-export type { HlNode, MdBlockPart, MdNode, MdTag, RenderContext } from './render/index.js';
+export type { DiffFile, DiffLine, MdBlockPart, MdNode, MdTag, RenderContext, Token } from './render/index.js';
 export { default as AppShell } from './components/AppShell.vue';
 export { default as MessageText } from './components/MessageText.js';
 export { default as SettingsMenu } from './components/SettingsMenu.vue';

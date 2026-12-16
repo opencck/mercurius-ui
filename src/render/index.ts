@@ -5,8 +5,12 @@ import type { RenderContext } from './vnodes.js';
 
 export { MAX_MARKDOWN, parseBlock, parseBlocks, parseMarkdown, safeHref, safeImageUrl } from './markdown.js';
 export type { MdBlockPart, MdNode, MdTag } from './markdown.js';
-export { MAX_HIGHLIGHT, codeLanguage, highlightCode } from './highlight.js';
-export type { HlNode } from './highlight.js';
+export { MAX_HIGHLIGHT, MAX_HIGHLIGHT_LINES, tokensOf } from './shiki.js';
+export type { Token } from './shiki.js';
+export { languageOf, languageOfFile } from './languages.js';
+export type { Language } from './languages.js';
+export { parseDiff } from './diff.js';
+export type { DiffFile, DiffLine } from './diff.js';
 export { RENDER_CONTEXT, renderNodes } from './vnodes.js';
 export type { RenderContext } from './vnodes.js';
 
