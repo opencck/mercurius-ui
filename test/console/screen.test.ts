@@ -177,6 +177,16 @@ describe('the console view on a narrow screen', () => {
     view.unmount();
   });
 
+  it('gives a new console a number no chat of the project has, also one in the archive', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Console 8' }), chat('ws:c2', { title: 'Notes' }), chat('ws:c3', { title: 'Console 9', archived: true }), chat('ws:c4', { title: 'Console 30', project: 3 })], pages: {} });
+    const view = screen(session);
+    await flushPromises();
+    await view.get('[data-console-new]').trigger('click');
+    await flushPromises();
+    expect(session.calls.createChat).toHaveBeenCalledWith('private', 'Console 10', null);
+    view.unmount();
+  });
+
   it('takes AltGr for a character, not for a new console', async () => {
     const session = fakeSession({ chats: [chat('ws:c1')], pages: {} });
     const view = screen(session);

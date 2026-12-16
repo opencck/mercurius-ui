@@ -70,6 +70,7 @@ function key(e: KeyboardEvent): void {
           <UIcon v-if="i.working" name="i-lucide-loader-circle" class="shrink-0 animate-spin text-primary" :aria-label="t('status.working')" data-pick-working />
           <span v-if="(i.unread ?? 0) > 0" class="shrink-0 rounded bg-primary/20 px-1 text-default" data-pick-unread>{{ i.unread! >= 99 ? '99+' : i.unread }}</span>
           <span v-if="i.dot" class="size-1.5 shrink-0 rounded-full bg-primary" role="img" :title="dotHint" :aria-label="dotHint" data-pick-dot />
+          <span v-else-if="i.dot === false" class="size-1.5 shrink-0" />
         </button>
       </template>
       <p v-if="rows.length === 0" class="px-1.5 py-0.5 text-dimmed" v-bind="part('none')">{{ t('model.none') }}</p>

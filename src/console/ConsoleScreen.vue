@@ -398,8 +398,11 @@ function openChat(chat: string, direction: 'right' | 'below' = 'right'): void {
 }
 
 async function newConsole(direction: 'right' | 'below' = 'right'): Promise<void> {
-  const n = projectChats.value.length + 1;
-  const chat = await props.session.createChat('private', `${t('console.title')} ${n}`, projectId.value);
+  // the number after the largest one in use: counting the chats repeated a name after one was deleted
+  const prefix = t('console.title') + ' ';
+  const n = 1 + Math.max(0, ...Object.values(agent.value.chats).filter(c => c.project === projectId.value && c.title.startsWith(prefix))
+    .map(c => Number(c.title.slice(prefix.length))).filter(x => Number.isSafeInteger(x)));
+  const chat = await props.session.createChat('private', prefix + String(n), projectId.value);
   if (chat === null) {
     return;
   }
