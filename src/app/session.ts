@@ -6,7 +6,7 @@
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
-  type MachineCode, type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State,
+  type MachineCode, type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type StepDetail,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
@@ -29,6 +29,10 @@ export type PutFile = (path: string, file: Attachment) => Promise<boolean>;
 export const MAX_UPLOAD = 20_000_000;
 /** the chat is read again on screen at most this often */
 const READ_EVERY = 2000;
+/** details of steps kept */
+const STEPS_KEPT = 64;
+/** the refusal of the server for a step that is not there or not this member's to see */
+const NO_STEP = 'not_found';
 /** what changed is written to the device at most this often */
 const KEEP_EVERY = 1000;
 const systemLater = systemClock;
@@ -106,6 +110,8 @@ export interface Session {
   project(project: number): Promise<ProjectInfo | null>;
   projectFiles(project: number, path: string): Promise<ProjectFiles | null>;
   chatInfo(chat: string): Promise<ChatInfo | null>;
+  /** What is behind the line of a step; null — nothing to show (no right, let go by its age, an older server). */
+  stepDetail(chat: string, step: number): Promise<StepDetail | null>;
   /** What the model of a chat can be (`chat.models`); null — not served, not this member's to choose, or refused. */
   chatModels(chat: string): Promise<ChatModels | null>;
   /** Gives the chat a model, null — back to the roles; false — not done (the error is told). */
@@ -422,6 +428,37 @@ export function createSession(options: SessionOptions): Session {
     submit(outgoing);
   }
 
+  // what is behind the steps, one question at a time: a feed scrolled over asks for many. That there is nothing to
+  // see is kept like an answer; any other failure is not: it is asked again
+  const known = new Map<string, StepDetail | null>();
+  let turn: Promise<unknown> = Promise.resolve();
+  function details(chat: string, step: number): Promise<StepDetail | null> {
+    const key = `${chat}\n${String(step)}`;
+    if (known.has(key)) {
+      return Promise.resolve(known.get(key) ?? null);
+    }
+    const asked = turn.then(async () => {
+      if (known.has(key)) {
+        return known.get(key) ?? null;
+      }
+      try {
+        known.set(key, await client.stepDetail(chat, step));
+      } catch (e) {
+        // only «there is none for you» is an answer; too many questions at once and a lost link pass
+        if (!(e instanceof RpcError) || e.message !== NO_STEP) {
+          return null;
+        }
+        known.set(key, null);
+      }
+      if (known.size > STEPS_KEPT) {
+        known.delete(known.keys().next().value!);
+      }
+      return known.get(key) ?? null;
+    });
+    turn = asked;
+    return asked;
+  }
+
   return {
     state,
     agent,
@@ -577,6 +614,7 @@ export function createSession(options: SessionOptions): Session {
     members: (chat) => (has('members') ? ask(() => client.chatMembers(chat)) : Promise.resolve(null)),
     project: (project) => (has('project') ? ask(() => client.project(project)) : Promise.resolve(null)),
     projectFiles: (project, path) => (has('project') ? ask(() => client.projectFiles(project, path)) : Promise.resolve(null)),
+    stepDetail: (chat, step) => (has('steps') ? details(chat, step) : Promise.resolve(null)),
     chatInfo: (chat) => (has('info') ? client.chatInfo(chat).catch(() => null) : Promise.resolve(null)),
     chatModels: (chat) => (has('model') ? ask(() => client.chatModels(chat)) : Promise.resolve(null)),
     setChatModel: (chat, model) => (has('model') ? ask(async () => {

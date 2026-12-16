@@ -50,9 +50,21 @@ export type ChatMessage = {
   editedAt: string | null;
   /** the piece of the replied message the author selected; absent — the reply is to the whole message */
   quote?: string;
+  /** the steps that led to this answer, from a page of the history */
+  steps?: Step[];
 };
 
 export type StepState = 'running' | 'done' | 'failed';
+/**
+ * What a step is, told by the server beside its title: the tool, its kind, what it worked on (empty in a chat others
+ * read), how it ended. `detail` — the number its details are asked by (`chat.step`), null — there are none.
+ * spec: brief/client-app.md#подробности-шага (main repository)
+ */
+export type StepInfo = {
+  tool: string; kind: string; target: string; note: string; reason: string; group: string; fold: boolean; approved: boolean; detail: number | null;
+};
+/** A step of a turn; without `info` it came from a server that tells the title alone. */
+export type Step = { id: string; title: string; state: StepState; info?: StepInfo };
 
 export type ChatPayload =
   | { type: 'message'; message: ChatMessage }
@@ -62,9 +74,10 @@ export type ChatPayload =
   | { type: 'stream.start'; stream: string; text: string }
   /** `from` — the seq of its first part: the server joins deltas it has not sent yet, numbered by the last (`seq`) */
   | { type: 'stream.delta'; stream: string; text: string; from: number }
-  | { type: 'stream.step'; stream: string; step: string; title: string; state: StepState }
+  | { type: 'stream.step'; stream: string; step: string; title: string; state: StepState; info?: StepInfo }
   | { type: 'stream.stop'; stream: string; text: string; message: string | null }
-  | { type: 'status'; status: string }
+  /** `since` — when the turn began, ISO time; absent — not told */
+  | { type: 'status'; status: string; since?: string }
   | { type: 'usage'; usage: Record<string, number | string> }
   | { type: 'ack'; id: string; clientId: string | null }
   | { type: 'answer'; callbackId: string; text: string | null; alert: boolean }
@@ -169,10 +182,41 @@ export function decodeMessage(p: Obj, agentName = ''): ChatMessage | null {
     author = p.from !== undefined ? 'person' : 'bot';
   }
   const quote = replyTo === null ? null : optStr(p.quote, MAX_QUOTE);
-  return { id: mid, author, member, name: name ?? (author === 'bot' ? agentName : ''), text, replyTo, buttons, files, at, editedAt, ...(typeof quote === 'string' && quote !== '' ? { quote } : {}) };
+  return { id: mid, author, member, name: name ?? (author === 'bot' ? agentName : ''), text, replyTo, buttons, files, at, editedAt, ...(typeof quote === 'string' && quote !== '' ? { quote } : {}), ...steps(p.steps) };
 }
 
 const STEP_STATES: ReadonlySet<string> = new Set(['running', 'done', 'failed']);
+
+const MAX_STEPS_OF = 500;
+
+function decodeInfo(p: Obj): StepInfo | null {
+  const tool = str(p.tool, 200);
+  const kind = str(p.kind, 32);
+  if (tool === null || kind === null) {
+    return null;
+  }
+  const text = (v: unknown, max: number): string => str(v, max) ?? '';
+  return {
+    tool, kind, target: text(p.target, 1000), note: text(p.note, 200), reason: text(p.reason, 1000), group: text(p.group, 200),
+    fold: p.fold === true, approved: p.approved === true, detail: int(p.detail, 1),
+  };
+}
+
+/** The steps of a message of the history; a wrong one is left out, the message stays. */
+function steps(v: unknown): { steps?: Step[] } {
+  if (!Array.isArray(v)) {
+    return {};
+  }
+  const out: Step[] = [];
+  for (const s of v.slice(0, MAX_STEPS_OF) as unknown[]) {
+    const info = isObj(s) ? decodeInfo(s) : null;
+    const step = isObj(s) ? id(s.step) : null;
+    if (isObj(s) && info !== null && step !== null && typeof s.state === 'string' && STEP_STATES.has(s.state)) {
+      out.push({ id: step, title: info.target === '' ? info.tool : `${info.tool}(${info.target})`, state: s.state as StepState, info });
+    }
+  }
+  return out.length === 0 ? {} : { steps: out };
+}
 
 function decodePayload(type: string, p: Obj, seq: number | null): ChatPayload | null {
   switch (type) {
@@ -221,7 +265,8 @@ function decodePayload(type: string, p: Obj, seq: number | null): ChatPayload | 
       const step = id(p.step);
       const title = str(p.title, 2000);
       const state = typeof p.state === 'string' && STEP_STATES.has(p.state) ? (p.state as StepState) : null;
-      return stream === null || step === null || title === null || state === null ? null : { type, stream, step, title, state };
+      const info = decodeInfo(p);
+      return stream === null || step === null || title === null || state === null ? null : { type, stream, step, title, state, ...(info === null ? {} : { info }) };
     }
     case 'stream.stop': {
       const stream = id(p.stream);
@@ -231,7 +276,7 @@ function decodePayload(type: string, p: Obj, seq: number | null): ChatPayload | 
     }
     case 'status': {
       const status = str(p.status, 32);
-      return status === null || !/^[a-z_]+$/.test(status) ? null : { type, status };
+      return status === null || !/^[a-z_]+$/.test(status) ? null : { type, status, ...(typeof p.since === 'string' && p.since.length <= MAX_TIME ? { since: p.since } : {}) };
     }
     case 'usage': {
       const keys = Object.keys(p);

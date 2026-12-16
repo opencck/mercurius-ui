@@ -21,10 +21,10 @@ const SLACK = 3;
 export const pieces = (tokens: Token[] | undefined, text: string): VNodeChild[] =>
   (tokens === undefined ? [text] : tokens.map(p => (p.color === undefined ? p.text : h('span', { style: { color: p.color } }, p.text))));
 
-export const shownOf = (count: number, opened: boolean): number => (opened || count <= LINES_SHOWN + SLACK ? count : LINES_SHOWN);
+export const shownOf = (count: number, opened: boolean, limit = LINES_SHOWN): number => (opened || count <= limit + SLACK ? count : limit);
 
-export function moreButton(count: number, shown: number, opened: { value: boolean }): VNodeChild {
-  return count <= LINES_SHOWN + SLACK ? null : h('button', {
+export function moreButton(count: number, shown: number, opened: { value: boolean }, limit = LINES_SHOWN): VNodeChild {
+  return count <= limit + SLACK ? null : h('button', {
     type: 'button', class: 'm-code-more', 'data-code-more': '', onClick: () => { opened.value = !opened.value; },
   }, opened.value ? t('code.less') : t('code.more').replace('{n}', String(count - shown)));
 }
@@ -37,6 +37,8 @@ export default defineComponent({
     lang: { type: String, default: '' },
     /** the block is still being written: it is coloured once, when it is whole */
     waiting: { type: Boolean, default: false },
+    /** lines shown before "… +N lines" */
+    limit: { type: Number, default: LINES_SHOWN },
   },
   setup(props) {
     const root = ref<HTMLElement | null>(null);
@@ -46,7 +48,7 @@ export default defineComponent({
     const lines = computed(() => code.value.split('\n'));
     const tokens = useTokens(root, () => ({ code: code.value, language: language.value, waiting: props.waiting }));
     return () => {
-      const shown = shownOf(lines.value.length, opened.value);
+      const shown = shownOf(lines.value.length, opened.value, props.limit);
       // a single line is a command more often than a file: no number
       const numbered = lines.value.length > 1;
       return h('div', { ref: root, class: 'm-md-code-box m-code-dark', 'data-code-lang': language.value === '' ? undefined : language.value }, [
@@ -54,7 +56,7 @@ export default defineComponent({
           h('code', lines.value.slice(0, shown).map((line, i) => h('span', { key: i, class: 'm-code-line', 'data-no': numbered ? i + 1 : undefined },
             [...pieces(tokens.value?.[i], line), i < shown - 1 ? '\n' : '']))),
         ]),
-        moreButton(lines.value.length, shown, opened),
+        moreButton(lines.value.length, shown, opened, props.limit),
         h('div', { class: 'm-code-tools' }, [
           language.value === '' ? null : h('span', { 'data-code-name': '' }, language.value),
           h(CopyCode, { text: code.value }),

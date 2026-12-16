@@ -3,7 +3,7 @@ import ChatFeed from '../src/chat/ChatFeed.vue';
 import ConsoleMessage from '../src/console/ConsoleMessage.vue';
 import ConsoleSteps from '../src/console/ConsoleSteps.vue';
 import { createImages } from '../src/app/images.js';
-import type { ChatMessage, FileRef } from '../src/protocol/index.js';
+import type { ChatMessage, FileRef, StepDetail, StepInfo } from '../src/protocol/index.js';
 import type { Step } from '../src/state/index.js';
 import { storySession } from './chat-session.js';
 
@@ -12,7 +12,20 @@ const msg = (id: string, over: Partial<ChatMessage>): ChatMessage => ({
   id, author: 'bot', member: null, name: 'Mercurius', text: '', replyTo: null, buttons: [], files: [], at: null, editedAt: null, ...over,
 });
 const file = (name: string, over: Partial<FileRef> = {}): FileRef => ({ name, mime: null, size: 245_760, file: name, ...over });
-const step = (id: string, title: string, state: Step['state'] = 'done'): Step => ({ id, title, state });
+const step = (id: string, title: string, state: Step['state'] = 'done', over: Partial<StepInfo> = {}): Step => {
+  const [, tool, target] = /^(\w+)\((.*)\)$/.exec(title)!;
+  const kind = tool === 'terminal' ? 'command' : tool === 'search_files' ? 'search' : tool === 'edit_file' ? 'edit' : 'read';
+  return { id, title, state, info: { tool: tool!, kind, target: target!, note: '', reason: '', group: kind, fold: kind !== 'edit' && state === 'done', approved: false, detail: null, ...over } };
+};
+const details: Record<number, StepDetail> = {
+  1: { files: [{ path: 'src/console/layout.ts', isNew: false, added: 2, removed: 1, more: 12, lines: [
+    { kind: 'context', text: 'export type PaneRef = {', oldNo: 12, newNo: 12 }, { kind: 'remove', text: '  chat: string;', oldNo: 13 },
+    { kind: 'add', text: '  chat: string | null;', newNo: 13 }, { kind: 'add', text: '  zoom?: number;', newNo: 14 }, { kind: 'context', text: '};', oldNo: 14, newNo: 15 }] }],
+  command: null, exit: null, output: [], total: 0 },
+  2: { files: [{ path: 'test/layout.test.ts', isNew: true, added: 24, removed: 0, more: 0, lines: Array.from({ length: 24 }, (_, i) => ({ kind: 'add' as const, text: i === 0 ? "import { expect, it } from 'vitest';" : `it('case ${String(i)}', () => expect(zoomStep(100, 1)).toBe(110));`, newNo: i + 1 })) }],
+    command: null, exit: null, output: [], total: 0 },
+  3: { files: [], command: 'npm test', exit: 1, output: ['Tests  1 failed | 40 passed (41)', 'AssertionError: expected 110 to be 125'], total: 48 },
+};
 
 const answer = `# The zoom of a pane
 The size is kept with the pane in \`src/console/layout.ts\`, and **each console has its own**. Compare:
@@ -61,11 +74,12 @@ const messages: ChatMessage[] = [
   msg('m5', { text: 'Run `docker compose up -d` on the server?', buttons: [[{ text: 'Allow', data: 'a' }, { text: 'Always', data: 'b' }], [{ text: 'Deny', data: 'd' }]] }),
 ];
 const steps: Step[] = [
-  step('1', 'read_file(src/console/layout.ts)'), step('2', 'search_files(zoom)'), step('3', 'edit_file(src/console/layout.ts)'),
-  step('4', 'terminal(npm test)', 'failed'), step('5', 'edit_file(test/layout.test.ts)'), step('6', 'terminal(npm test)'), step('7', 'terminal(npm run build)', 'running'),
+  step('1', 'read_file(src/console/layout.ts)'), step('2', 'search_files(zoom)'), step('3', 'edit_file(src/console/layout.ts)', 'done', { note: '+2 −1', detail: 1 }),
+  step('4', 'terminal(npm test)', 'failed', { note: 'exit 1', detail: 3 }), step('5', 'edit_file(test/layout.test.ts)', 'done', { note: '+24 −0', detail: 2, approved: true }), step('6', 'terminal(npm test)'), step('7', 'terminal(npm run build)', 'running'),
 ];
 
 const setup = () => ({
+  detailOf: (n: number) => Promise.resolve(details[n] ?? null),
   messages, steps, none: new Set<string>(), images: createImages(() => Promise.resolve('/x'), () => Promise.resolve(null)), session: storySession({ items: messages }),
   byId: new Map(messages.map(m => [m.id, m])), stepsOf: new Map([['m2', steps.slice(0, 6)]]), open: () => undefined, resolve: () => null, nothing: () => undefined,
 });
@@ -80,8 +94,8 @@ export const Feed: StoryObj = {
     setup,
     template: `<div class="m-console min-h-screen space-y-5 p-4">
       <ConsoleMessage v-for="m in messages" :key="m.id" :message="m" chat="c" :mine="m.member === 1" group :steps="stepsOf.get(m.id) ?? []" :replied="byId.get(m.replyTo) ?? null"
-        :follows="false" cards can-press :picked="m.id === 'm5' ? 1 : null" :opened="none" :images="images" :open-link="open" :resolve-image="resolve" :download="nothing" />
-      <ConsoleSteps :steps="steps" live :opened="none" />
+        :detail-of="detailOf" :follows="false" cards can-press :picked="m.id === 'm5' ? 1 : null" :opened="none" :images="images" :open-link="open" :resolve-image="resolve" :download="nothing" />
+      <ConsoleSteps :steps="steps" :detail-of="detailOf" live :opened="none" />
       <p class="m-line m-status"><span class="m-star">✻</span><span>The agent is working… <span class="m-quiet">(Esc — stop)</span></span></p>
     </div>`,
   }),

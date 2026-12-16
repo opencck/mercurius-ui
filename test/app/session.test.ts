@@ -97,6 +97,27 @@ describe('the session of a carrier', () => {
     session.stop();
   });
 
+  // spec: brief/client-app.md#подробности-шага (main repository)
+  it('asks for what is behind a step once, and again only when the question itself failed', async () => {
+    const answers: Record<number, () => unknown> = {
+      1: () => ({ files: [], command: 'ls', exit: 0, output: ['a'], total: 1 }),
+      2: () => { throw new Error('not_found'); },
+      3: () => { throw new Error('too many requests'); },
+    };
+    const agent = fakeAgent({ 'app.hello': () => ({ ...HELLO, features: ['steps'] }), 'chats.list': () => ({ items: [] }), 'chat.step': p => answers[p.step as number]!() });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example' });
+    expect(await session.stepDetail('c', 1), 'an older server is not asked').toBeNull();
+    session.start('wss://a.example/connect/ws');
+    await settle();
+    const got = [];
+    for (const n of [1, 1, 2, 2, 3, 3]) {
+      got.push((await session.stepDetail('c', n))?.command ?? null);
+    }
+    expect(got).toEqual(['ls', 'ls', null, null, null, null]);
+    expect(agent.calls.filter(c => c.method === 'chat.step').map(c => c.params?.step)).toEqual([1, 2, 3, 3]);
+    session.stop();
+  });
+
   it('sends with a clientId, and a retry after a refusal reuses it', async () => {
     const chat = personalChat(5);
     let refuse = true;

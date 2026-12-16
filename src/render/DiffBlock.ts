@@ -5,7 +5,7 @@
 // ref: references/hermes-agent/apps/desktop/src/components/chat/syntax-diff.tsx@e96221fa:L15-L27 — подсветка языком файла под подложкой строки
 import { computed, defineComponent, h, ref } from 'vue';
 import type { PropType } from 'vue';
-import { moreButton, pieces, shownOf } from './CodeBlock.js';
+import { LINES_SHOWN, moreButton, pieces, shownOf } from './CodeBlock.js';
 import CopyCode from './CopyCode.js';
 import type { DiffFile } from './diff.js';
 import { languageOfFile } from './languages.js';
@@ -18,6 +18,9 @@ export default defineComponent({
   props: {
     file: { type: Object as PropType<DiffFile>, required: true },
     waiting: { type: Boolean, default: false },
+    limit: { type: Number, default: LINES_SHOWN },
+    /** the path and the counts are told elsewhere */
+    headless: { type: Boolean, default: false },
   },
   setup(props) {
     const root = ref<HTMLElement | null>(null);
@@ -28,9 +31,9 @@ export default defineComponent({
     }));
     const width = computed(() => String(Math.max(1, ...lines.value.map(l => String(l.newNo ?? l.oldNo ?? '').length))) + 'ch');
     return () => {
-      const shown = shownOf(lines.value.length, opened.value);
+      const shown = shownOf(lines.value.length, opened.value, props.limit);
       return h('div', { ref: root, class: 'm-md-code-box m-code-dark m-diff', 'data-diff': props.file.path ?? '' }, [
-        h('p', { class: 'm-diff-head' }, [
+        props.headless ? null : h('p', { class: 'm-diff-head' }, [
           props.file.path === null ? null : h('span', { class: 'm-strong' }, props.file.path + ' '),
           h('span', { class: 'm-ok' }, '+' + String(props.file.added)), ' ', h('span', { class: 'm-failed' }, '−' + String(props.file.removed)),
         ]),
@@ -39,7 +42,7 @@ export default defineComponent({
             key: i, class: ['m-code-line', 'm-diff-' + l.kind], 'data-no': (l.kind === 'remove' ? l.oldNo : l.newNo) ?? '', 'data-sign': SIGN[l.kind],
           }, [...pieces(l.kind === 'gap' ? undefined : tokens.value?.[i], l.text), i < shown - 1 ? '\n' : '']))),
         ]),
-        moreButton(lines.value.length, shown, opened),
+        moreButton(lines.value.length, shown, opened, props.limit),
         h('div', { class: 'm-code-tools' }, [h(CopyCode, { text: lines.value.filter(l => l.kind !== 'gap').map(l => SIGN[l.kind] + l.text).join('\n') })]),
       ]);
     };

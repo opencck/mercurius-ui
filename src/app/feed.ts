@@ -4,7 +4,7 @@
 // turns; the commands after "/"; what the header of the chat shows.
 // spec: brief/client-app.md#вид-чат (main repository)
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { computed, nextTick, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComputedRef, type Ref } from 'vue';
 import type { ChatInfo, ChatMessage, Command } from '../protocol/index.js';
 import { emptyConversation, liveStream, own, pendingOf, type Conversation, type PendingSend, type Step, type StreamDraft } from '../state/index.js';
 import type { Session } from './session.js';
@@ -45,8 +45,13 @@ export function useFeed(o: FeedOptions) {
   /** the steps of each finished turn, by the message its answer became */
   const stepsOf = computed(() => {
     const out = new Map<string, Step[]>();
+    for (const m of messages.value) {
+      if (m.steps !== undefined) {
+        out.set(m.id, m.steps);
+      }
+    }
     for (const s of conversation.value.streams) {
-      if (s.done && s.message !== null && s.steps.length > 0) {
+      if (s.done && s.message !== null && s.steps.length > 0 && !out.has(s.message)) {
         out.set(s.message, s.steps);
       }
     }
@@ -172,6 +177,9 @@ export function useCommands(session: Session, text: Ref<string>, max = 8) {
 }
 
 /** What the header of a chat shows (`chat.info`), read again when a turn ends, when the link is back and on `reload`. */
+/** ms between readings of the tokens of a turn */
+const TURN_EVERY = 5000;
+
 export function useChatInfo(session: Session, chat: () => string, status: () => string) {
   const info = ref<ChatInfo | null>(null);
   async function load(): Promise<void> {
@@ -191,6 +199,13 @@ export function useChatInfo(session: Session, chat: () => string, status: () => 
       void load();
     }
   });
+  // the tokens of the turn that goes on, for who sees the spend
+  const timer = setInterval(() => {
+    if (status() === 'working' && info.value?.turn !== undefined && session.agent.value.connection === 'online') {
+      void load();
+    }
+  }, TURN_EVERY);
+  onBeforeUnmount(() => clearInterval(timer));
   // a private chat made shared: it has no context of its own any more
   watch(() => own(session.agent.value.chats, chat())?.kind, (now, before) => {
     if (now !== undefined && before !== undefined) {

@@ -6,7 +6,7 @@ import { AGENT_NAME } from '../app/session.js';
 import { fill } from '../chat/words.js';
 import MessageText from '../components/MessageText.js';
 import { t } from '../i18n.js';
-import type { ChatMessage, FileRef } from '../protocol/index.js';
+import type { ChatMessage, FileRef, StepDetail } from '../protocol/index.js';
 import type { Step } from '../state/index.js';
 import ConsoleAttachment from './ConsoleAttachment.vue';
 import ConsoleSteps from './ConsoleSteps.vue';
@@ -22,6 +22,8 @@ const props = defineProps<{
   mine: boolean;
   group: boolean;
   steps: Step[];
+  /** reads what is behind a step; null — nothing to show */
+  detailOf: (step: number) => Promise<StepDetail | null>;
   /** the message it answers, when it is loaded */
   replied: ChatMessage | null;
   /** it answers the line right above: that is seen without words */
@@ -58,7 +60,7 @@ const number = (rows: { text: string }[][], r: number, j: number): number => row
 
 <template>
   <div class="space-y-1">
-    <ConsoleSteps v-if="steps.length > 0" :steps="steps" :opened="opened" @toggle="emit('toggle', $event)" />
+    <ConsoleSteps v-if="steps.length > 0" :steps="steps" :opened="opened" :detail-of="detailOf" @toggle="emit('toggle', $event)" />
     <template v-for="(p, i) in parts" :key="i">
       <p v-if="p.kind === 'reply' && (!follows || p.quote !== null)" class="m-line m-quiet" data-console-reply><span>↳</span><span class="truncate">{{ short(p.quote ?? replied?.text ?? '…') }}</span></p>
       <p v-else-if="p.kind === 'text' && person" class="m-request flex gap-2 px-1" :class="mine ? '' : 'm-request-other'" data-console-request>

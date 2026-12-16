@@ -80,7 +80,45 @@ export type ChatInfo = {
   choice: { model: string | null; effort: string | null } | null;
   /** where the conversation of a private chat works; null or absent — the chat has no context of its own, or the server tells none */
   conversationContext?: ChatContextItem | null;
+  /** the turn that goes on: its tokens so far, for who sees the spend (null — no turn); absent — not told */
+  turn?: { tokens: number } | null;
 };
+
+/** A line of a changed file with its numbers in the old and the new one (the same shape as a line of render/diff.ts). */
+export type DiffLineOf = { kind: 'add' | 'remove' | 'context' | 'gap'; text: string; oldNo?: number; newNo?: number };
+export type StepFile = { path: string; isNew: boolean; added: number | null; removed: number | null; lines: DiffLineOf[]; more: number };
+/** What is behind the line of a step (`chat.step`): the files it changed, the beginning of what a command printed. */
+export type StepDetail = { files: StepFile[]; command: string | null; exit: number | null; output: string[]; total: number };
+
+const LINE_KINDS: ReadonlySet<string> = new Set(['add', 'remove', 'context', 'gap']);
+
+/** The details of a step: lines of files are data of other people, so only text of a bounded length passes. */
+export function decodeStepDetail(v: unknown): StepDetail | null {
+  if (!isObj(v) || !Array.isArray(v.files) || !Array.isArray(v.output)) {
+    return null;
+  }
+  const files: StepFile[] = [];
+  for (const f of v.files.slice(0, 50) as unknown[]) {
+    const path = isObj(f) ? str(f.path, 2000) : null;
+    if (!isObj(f) || path === null || !Array.isArray(f.lines)) {
+      continue;
+    }
+    const lines: DiffLineOf[] = [];
+    for (const l of f.lines.slice(0, 1000) as unknown[]) {
+      const text = isObj(l) ? str(l.t, 4000) : null;
+      if (isObj(l) && text !== null && typeof l.k === 'string' && LINE_KINDS.has(l.k)) {
+        const oldNo = int(l.o, 1);
+        const newNo = int(l.n, 1);
+        lines.push({ kind: l.k as DiffLineOf['kind'], text, ...(oldNo === null ? {} : { oldNo }), ...(newNo === null ? {} : { newNo }) });
+      }
+    }
+    files.push({ path, isNew: f.new === true, added: int(f.added, 0), removed: int(f.removed, 0), lines, more: int(f.more, 0) ?? 0 });
+  }
+  return {
+    files, command: optStr(v.command, 4000) ?? null, exit: typeof v.exit === 'number' && Number.isInteger(v.exit) ? v.exit : null,
+    output: (v.output.slice(0, 100) as unknown[]).flatMap(l => str(l, 4000) ?? []), total: int(v.total, 0) ?? 0,
+  };
+}
 
 /** A context a conversation of a private chat can work in: the member's own, the shared one of the owners, a project. */
 export type ChatContextItem = { id: string; kind: 'personal' | 'global' | 'project'; project: number | null; title: string };
@@ -451,6 +489,7 @@ export function decodeChatInfo(v: unknown): ChatInfo | null {
     project, model, effort, usage, context,
     choice: chosen === undefined ? null : { model: chosen === '' ? null : chosen, effort: chosenEffort === '' ? null : chosenEffort },
     // an older server tells no context of the conversation: the field is not there
+    ...('turn' in v ? { turn: isObj(v.turn) && int(v.turn.tokens, 0) !== null ? { tokens: int(v.turn.tokens, 0)! } : null } : {}),
     ...('conversationContext' in v ? { conversationContext: contextItem(v.conversationContext) } : {}),
   };
 }

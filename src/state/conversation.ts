@@ -4,15 +4,15 @@
 // spec: brief/client-app.md#протокол-клиентского-приложения (main repository)
 // spec: brief/client-app.md#вид-чат (main repository)
 import type { HistoryPage } from '../protocol/api.js';
-import type { ChatEvent, ChatMessage, StepState } from '../protocol/events.js';
+import type { ChatEvent, ChatMessage, Step } from '../protocol/events.js';
+
+export type { Step } from '../protocol/events.js';
 
 /** bounds of a conversation in memory */
 export const MAX_MESSAGES = 20_000;
 export const MAX_STREAM_TEXT = 140_000;
 export const MAX_STEPS = 500;
 const MAX_STREAMS = 100;
-
-export type Step = { id: string; title: string; state: StepState };
 
 export type StreamDraft = {
   id: string;
@@ -32,13 +32,15 @@ export type Conversation = {
   /** streams in the order they started */
   streams: StreamDraft[];
   status: string;
+  /** when the turn that goes on began, by this device's clock; null — not known */
+  since: number | null;
   usage: Record<string, number | string> | null;
   /** the last answer to a press of a button */
   answer: { text: string; alert: boolean } | null;
 };
 
 export const emptyConversation = (chat: string): Conversation =>
-  ({ chat, messages: [], older: undefined, streams: [], status: 'idle', usage: null, answer: null });
+  ({ chat, messages: [], older: undefined, streams: [], status: 'idle', since: null, usage: null, answer: null });
 
 /**
  * The messages of a conversation within the bound. Past it the oldest go, and with them the cursor of the older page:
@@ -60,6 +62,12 @@ function upsert(c: Conversation, message: ChatMessage): Conversation {
   // a live event carries no time: the time of the page stays
   next[at] = { ...message, at: message.at ?? c.messages[at]!.at };
   return { ...c, messages: next };
+}
+
+/** The clocks of the server and of this device may differ: a turn never began in the future. */
+function sinceOf(at: string | undefined): number | null {
+  const t = at === undefined ? NaN : Date.parse(at);
+  return Number.isNaN(t) ? null : Math.min(t, Date.now());
 }
 
 function updateStream(c: Conversation, id: string, change: (s: StreamDraft) => StreamDraft): Conversation {
@@ -125,7 +133,7 @@ export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Con
     case 'stream.step':
       return updateStream(c, e.stream, s => {
         const at = s.steps.findIndex(x => x.id === e.step);
-        const step = { id: e.step, title: e.title, state: e.state };
+        const step: Step = { id: e.step, title: e.title, state: e.state, ...(e.info === undefined ? {} : { info: e.info }) };
         const steps = at === -1 ? [...s.steps, step].slice(-MAX_STEPS) : s.steps.map((x, i) => (i === at ? step : x));
         return { ...s, steps };
       });
@@ -138,7 +146,7 @@ export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Con
       return upsert(next, { id: e.message, author: 'bot', member: null, name: agentName, text: e.text, replyTo: null, buttons: [], files: [], at: null, editedAt: null });
     }
     case 'status':
-      return { ...c, status: e.status };
+      return { ...c, status: e.status, since: e.status === 'working' ? sinceOf(e.since) : e.status === 'waiting' ? c.since : null };
     case 'usage':
       return { ...c, usage: e.usage };
     case 'answer':

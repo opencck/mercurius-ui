@@ -25,7 +25,7 @@ import { own } from '../state/index.js';
 import { fill } from '../chat/words.js';
 import ConsoleMessage from './ConsoleMessage.vue';
 import ConsoleSteps from './ConsoleSteps.vue';
-import { stepRows } from './steps.js';
+import { spentOf, stepRows } from './steps.js';
 import './words.js';
 
 // One chat as a terminal session in the manner of Claude Code: the feed of messages (ConsoleMessage) on black, the
@@ -89,6 +89,17 @@ const opened = ref<Record<string, ReadonlySet<string>>>({});
 const NONE: ReadonlySet<string> = new Set();
 /** the place of the steps of the turn that goes on */
 const LIVE = '';
+const detailOf = (step: number) => props.session.stepDetail(props.chat, step);
+// the turn that goes on: its time, and its tokens for who sees the spend
+const now = ref(Date.now());
+const clock = setInterval(() => {
+  now.value = Date.now();
+}, 1000);
+onUnmounted(() => clearInterval(clock));
+const turn = computed(() => [
+  ...(conversation.value.since === null ? [] : [spentOf(now.value - conversation.value.since)]),
+  ...(info.value?.turn == null ? [] : [fill('console.tokens', { n: info.value.turn.tokens.toLocaleString('en').replaceAll(',', ' ') })]),
+]);
 const openedOf = (id: string): ReadonlySet<string> => (Object.hasOwn(opened.value, id) ? opened.value[id]! : NONE);
 const viewed = ref<{ url: string; file: FileRef } | null>(null);
 const walker = historyWalker(() => props.history.of(props.chat));
@@ -387,7 +398,7 @@ function onKey(e: KeyboardEvent): void {
           <ConsoleMessage
             :message="m" :chat="chat" :mine="mine(m)" :group="group" :steps="stepsOf.get(m.id) ?? []" :replied="m.replyTo === null ? null : byId.get(m.replyTo) ?? null"
             :follows="m.replyTo !== null && messages[row.index - 1]?.id === m.replyTo"
-            :cards="buttons" :can-press="online" :picked="m.id === messages.at(-1)!.id ? picked : null" :opened="openedOf(m.id)"
+            :detail-of="detailOf" :cards="buttons" :can-press="online" :picked="m.id === messages.at(-1)!.id ? picked : null" :opened="openedOf(m.id)"
             :images="images" :open-link="openLink" :resolve-image="resolveImage" :download="download"
             @toggle="toggle(m.id, $event)" @press="session.press(m.id, $event)" @view="(url, file) => viewed = { url, file }"
           />
@@ -395,7 +406,7 @@ function onKey(e: KeyboardEvent): void {
       </div>
       <div :style="{ height: after + 'px' }" aria-hidden="true" />
       <div v-if="draft !== null" class="space-y-1 pb-[1lh]" data-console-draft>
-        <ConsoleSteps v-if="draft.steps.length > 0" :steps="draft.steps" live :opened="openedOf(LIVE)" @toggle="toggle(LIVE, $event)" />
+        <ConsoleSteps v-if="draft.steps.length > 0" :steps="draft.steps" live :detail-of="detailOf" :opened="openedOf(LIVE)" @toggle="toggle(LIVE, $event)" />
         <div v-if="draft.text !== ''" class="m-line">
           <span class="m-dot">●</span><MessageText :text="draft.text" streaming :open-link="openLink" :resolve-image="resolveImage" class="min-w-0" />
         </div>
@@ -413,7 +424,7 @@ function onKey(e: KeyboardEvent): void {
     </div>
     <p v-if="status === 'working' || status === 'waiting'" class="m-line shrink-0 px-3 pb-1" :class="status === 'working' ? 'm-status' : 'm-system'" data-console-turn>
       <span :class="status === 'working' ? 'm-star' : ''">✻</span>
-      <span>{{ t(status === 'working' ? 'working' : 'status.waiting') }} <span v-if="status === 'working' && canWrite" class="m-quiet">({{ t('console.escStops') }})</span></span>
+      <span>{{ t(status === 'working' ? 'working' : 'status.waiting') }} <span v-if="status === 'working' && canWrite" class="m-quiet">({{ [...turn, t('console.escStops')].join(' · ') }})</span></span>
     </p>
     <div v-if="canWrite && (files.length > 0 || problem !== '')" class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5" data-console-files>
       <span v-for="(f, i) in files" :key="i" class="flex max-w-full items-center gap-1 text-muted">

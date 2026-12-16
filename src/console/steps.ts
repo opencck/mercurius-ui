@@ -2,7 +2,9 @@
 // line: a step that runs, one that failed. Steps that ended well and stand side by side go into one line; while the
 // turn goes on the last two of them stay lines, so the feed does not jump under the eyes.
 // spec: brief/client-app.md#шаги-в-консоли (main repository)
+import { fill } from '../chat/words.js';
 import type { Step } from '../state/index.js';
+import './words.js';
 
 export type StepRow = { kind: 'step'; step: Step } | { kind: 'fold'; id: string; steps: Step[] };
 
@@ -24,7 +26,8 @@ export function stepRows(steps: Step[], live: boolean): StepRow[] {
     run = [];
   };
   for (const [i, step] of steps.entries()) {
-    if (step.state === 'done') {
+    // the server says what may fold; one that tells the title alone — by how the step ended
+    if (step.state === 'done' && (step.info?.fold ?? true)) {
       run.push(step);
       continue;
     }
@@ -34,6 +37,31 @@ export function stepRows(steps: Step[], live: boolean): StepRow[] {
   }
   close(true);
   return out;
+}
+
+const WORDS: Readonly<Record<string, string>> = { read: 'console.did.read', search: 'console.did.search', command: 'console.did.command' };
+
+/** What the steps of one line did, counted: `read 3 · searched 2 · ssh 5`. */
+export function summaryOf(steps: Step[]): string {
+  const counts = new Map<string, number>();
+  for (const s of steps) {
+    const group = s.info?.group ?? '';
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+  }
+  if (counts.has('')) {
+    return fill('console.steps', { n: steps.length });
+  }
+  const text = [...counts].map(([group, n]) => {
+    const name = /^(?:mcp|tool):(.+)$/.exec(group)?.[1];
+    return name === undefined ? fill(WORDS[group] ?? 'console.did.other', { n }) : fill('console.did.named', { name, n });
+  }).join(' · ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** How long a turn goes on: `42s`, `3m 05s`. */
+export function spentOf(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return s < 60 ? `${String(s)}s` : `${String(Math.floor(s / 60))}m ${String(s % 60).padStart(2, '0')}s`;
 }
 
 /** A title written as `name(target)`: the name stands out; null — a title in words. */
