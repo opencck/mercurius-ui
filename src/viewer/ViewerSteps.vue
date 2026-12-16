@@ -22,6 +22,23 @@ const dot = (s: Step): string => (s.state === 'running' ? 'm-dot-running m-star'
 const lines = (): HTMLElement[] => [...(list.value?.querySelectorAll<HTMLElement>('[data-viewer-step]') ?? [])];
 const failed = computed(() => props.steps.filter(s => s.state === 'failed').length);
 
+/**
+ * Brings a line into the panel by scrolling the panel alone: scrollIntoView scrolls every box above it too, and moved
+ * the whole screen of the consoles under the header of the app, with the button that closes the panel.
+ */
+function bring(line: HTMLElement | undefined, where: 'top' | 'near'): void {
+  const box = line?.closest<HTMLElement>('[data-viewer-scroll]') ?? null;
+  if (line === undefined || box === null) {
+    return;
+  }
+  const [l, b] = [line.getBoundingClientRect(), box.getBoundingClientRect()];
+  if (where === 'top' || l.top < b.top) {
+    box.scrollTop += l.top - b.top;
+  } else if (l.bottom > b.bottom) {
+    box.scrollTop += l.bottom - b.bottom;
+  }
+}
+
 async function show(id: string | null): Promise<void> {
   if (id === null) {
     return;
@@ -30,12 +47,12 @@ async function show(id: string | null): Promise<void> {
   await nextTick();
   const line = lines().find(l => l.dataset.viewerStep === id);
   line?.focus({ preventScroll: true });
-  line?.scrollIntoView?.({ block: 'start' });
+  bring(line, 'top');
 }
 /** The step the panel was opened for stands at the top once there is something under it to scroll. */
 function settle(id: string): void {
   if (id === props.focus) {
-    lines().find(l => l.dataset.viewerStep === id)?.scrollIntoView?.({ block: 'start' });
+    bring(lines().find(l => l.dataset.viewerStep === id), 'top');
   }
 }
 onMounted(() => void show(props.focus));
@@ -51,7 +68,7 @@ function onKey(e: KeyboardEvent): void {
   const next = all[at === -1 ? (by === 1 ? 0 : all.length - 1) : at + by];
   if (next !== undefined) {
     next.focus({ preventScroll: true });
-    next.scrollIntoView?.({ block: 'nearest' });
+    bring(next, 'near');
   }
   e.preventDefault();
 }

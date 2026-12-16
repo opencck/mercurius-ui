@@ -141,7 +141,7 @@ function onKey(e: KeyboardEvent): void {
       />
       <UButton size="sm" color="neutral" variant="soft" icon="i-lucide-x" :title="t('viewer.close')" class="shrink-0" data-viewer-close @click="viewer.close()">{{ t('viewer.close') }}</UButton>
     </header>
-    <div class="m-console min-h-0 flex-1 overflow-auto overscroll-contain">
+    <div class="m-console min-h-0 flex-1 overflow-auto overscroll-contain" data-viewer-scroll>
       <ViewerSteps v-if="target.kind === 'steps'" :key="target.chat + (target.message ?? target.stream ?? '')" ref="stepsView" :steps="steps" :focus="target.focus" :detail-of="detailOf" />
       <div v-else-if="target.kind === 'code'" class="p-3"><CodeBlock :text="target.text" :lang="target.lang" :limit="Infinity" /></div>
       <div v-else-if="target.kind === 'diff'" class="p-3"><DiffBlock :file="target.file" :limit="Infinity" /></div>

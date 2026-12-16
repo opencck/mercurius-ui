@@ -93,7 +93,8 @@ const color = computed(() => (props.state === 'online' ? 'success' : props.state
       </SettingsMenu>
       <UButton v-if="signedIn" size="sm" variant="ghost" color="neutral" icon="i-lucide-log-out" :aria-label="t('signOut')" :title="t('signOut')" data-sign-out @click="emit('signOut')" />
     </header>
-    <main class="flex min-h-0 min-w-0 flex-1 flex-col" :class="signedIn ? 'overflow-hidden' : 'overflow-y-auto'">
+    <!-- clip, not hidden: a hidden overflow is still scrolled by scripts and focus, and the view slid under the header -->
+    <main class="flex min-h-0 min-w-0 flex-1 flex-col" :class="signedIn ? 'overflow-clip' : 'overflow-y-auto'">
       <slot :mode="current" />
     </main>
     <ContextMenu v-if="signedIn" :open-link="openLink" />

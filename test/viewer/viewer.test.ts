@@ -58,6 +58,22 @@ describe('what the panel shows', () => {
     view.unmount();
   });
 
+  it('scrolls the panel alone to a step: the screen around it never moves', async () => {
+    const around = vi.fn();
+    Element.prototype.scrollIntoView = around;
+    const { viewer, view } = panel({ mode: 'over' });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const top = (this as HTMLElement).dataset.viewerStep === 'b' ? 500 : 40;
+      return { top, bottom: top + 20, left: 0, right: 0, width: 0, height: 20, x: 0, y: top, toJSON: () => ({}) };
+    });
+    viewer.open(ofSteps('b'));
+    await flushPromises();
+    expect(view.get('[data-viewer-scroll]').element.scrollTop).toBeGreaterThan(0);
+    expect(around).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    view.unmount();
+  });
+
   it('says in words that there are no details, the same for no right and for nothing kept', async () => {
     const { viewer, view } = panel({ detail: null });
     viewer.open(ofSteps());
