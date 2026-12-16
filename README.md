@@ -11,7 +11,7 @@ callbacks to the components.
 - **Logic:** `parseServerFrame` (frames of the agent, every field checked), `applyFrame`, `sent`, `notSent` (the
   private chat), `t`, `addWords`, `useLang` (words in English, Russian and Chinese).
 - **Settings:** `createSettings`, `provideSettings`, `useSettings` — language (English by default), theme (dark by
-  default) and the view at start (chat by default), remembered on the device through a `{get, set}` storage
+  default, black, light), palette of the console and code (of the theme by default) and the last view, remembered on the device through a `{get, set}` storage
   (`localStorage` by default) and applied at start, before sign-in.
 - **Render:** `MessageText` and `provideRender` — Markdown of an answer drawn as components: no HTML from the answer,
   links only `http(s)` and opened through the application's `openLink` (which asks first), images only when the
@@ -24,8 +24,12 @@ callbacks to the components.
   open chat (header, feed with replies, folded tool steps, files and cards; input with `/` commands, attachments and a
   draft per chat) or the page of a project. The logic under it — `@opencck/mercurius-ui/app`: `createSession`,
   `createImages`, `createDrafts`.
-- **Theme:** `@opencck/mercurius-ui/theme.css` — the design system of [DESIGN.md](DESIGN.md) (dark by default, light
-  on request), fonts bundled: the clients load nothing from other sites.
+- **Console view:** `ConsoleScreen` — the chats of a project as tiled consoles: steps as lines with their outcome and
+  diff, quiet steps folded into a count, code coloured by Shiki.
+- **Viewer panel:** `ViewerPanel`, `createViewer` — steps of a run, diff, code, a picture, sound, video or text whole, in
+  both views; `startRun` opens a run by its number.
+- **Theme:** `@opencck/mercurius-ui/theme.css` — the design system of [DESIGN.md](DESIGN.md) (dark by default, black
+  and light on request), fonts bundled: the clients load nothing from other sites.
 
 ## Use
 
