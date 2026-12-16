@@ -24,7 +24,7 @@ import ChatMenu from './ChatMenu.vue';
 import ConsolePane from './ConsolePane.vue';
 import ConsoleTab from './ConsoleTab.vue';
 import ProjectMenu from './ProjectMenu.vue';
-import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, withoutChats, type Envelope, type Preset } from './layout.js';
+import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, withZooms, withoutChats, zoomStep, type Envelope, type Preset } from './layout.js';
 import './words.js';
 
 // The console view: the chats of one project as consoles tiled with dockview — split, resized, dragged, grouped in
@@ -154,10 +154,54 @@ watch(() => agent.value.chats, () => {
   }
 });
 
+// --- the size of each console: the member's own for the pane, kept with the layout
+
+// spec: brief/client-app.md#раскладка-панелей (main repository) — масштаб панели
+/** the zoom of the console of a chat, percent; none — 100 */
+const zooms = ref<Record<string, number>>({});
+const zoomOf = (chat: string): number => (Object.hasOwn(zooms.value, chat) ? zooms.value[chat]! : 100);
+
+/** Sets the size of the console of a chat and keeps it with the layout, as any change of it. */
+function setZoom(chat: string, zoom: number): void {
+  if (zoom === zoomOf(chat)) {
+    return;
+  }
+  zooms.value = { ...zooms.value, [chat]: zoom };
+  if (api.value !== null) {
+    save();
+  } else if (env.value !== null) {
+    const next = withZooms(env.value, zooms.value);
+    env.value = next;
+    write(projectId.value, next);
+  }
+}
+const zoomBy = (chat: string | null, dir: 1 | -1 | 0): void => {
+  if (chat !== null) {
+    setZoom(chat, dir === 0 ? 100 : zoomStep(zoomOf(chat), dir));
+  }
+};
+
+// Ctrl and the wheel over a console sizes that console, not the page; one step at a time however fast the wheel turns
+const screen = ref<HTMLElement | null>(null);
+/** the least time between two steps of the wheel, ms */
+const WHEEL_PACE = 60;
+let wheeled = 0;
+function onWheel(e: WheelEvent): void {
+  const chat = e.ctrlKey && e.target instanceof Element ? e.target.closest<HTMLElement>('[data-console]')?.dataset.console : undefined;
+  if (chat === undefined || e.deltaY === 0) {
+    return;
+  }
+  e.preventDefault();
+  if (e.timeStamp - wheeled >= WHEEL_PACE) {
+    wheeled = e.timeStamp;
+    zoomBy(chat, e.deltaY < 0 ? 1 : -1);
+  }
+}
+
 // --- the layout: read, applied, written
 
 /** What the tiling shows now, as the server would keep it. */
-const current = (dock: DockviewApi): Envelope => fromDockview(dock.toJSON());
+const current = (dock: DockviewApi): Envelope => withZooms(fromDockview(dock.toJSON()), zooms.value);
 
 /** the chats that have a console now, for the menu of chats */
 const openedWide = ref<ReadonlySet<string>>(new Set());
@@ -168,6 +212,7 @@ const opened = computed<ReadonlySet<string>>(() => (narrow.value ? new Set((env.
 
 function apply(next: Envelope): void {
   env.value = next;
+  zooms.value = Object.fromEntries(next.panes.filter(p => p.zoom !== undefined).map(p => [p.chat, p.zoom!]));
   // the chat the chat view was left on is the console on screen, if the layout has it
   const kept = place.get().shown;
   const wanted = kept?.kind === 'chat' ? kept.id : null;
@@ -354,7 +399,7 @@ function dropNarrow(gone: (chat: string) => boolean): void {
   if (env.value === null || !env.value.panes.some(p => gone(p.chat))) {
     return;
   }
-  const next = withoutChats(env.value, gone);
+  const next = withZooms(withoutChats(env.value, gone), zooms.value);
   env.value = next;
   tab.value = next.panes.find(p => p.id === tab.value)?.id ?? next.panes[0]?.id ?? null;
   write(projectId.value, next);
@@ -371,7 +416,7 @@ function openChat(chat: string, direction: 'right' | 'below' = 'right'): void {
       return;
     }
     // no tiling here: the chat takes a place in the layout and is the tab on screen
-    const next = withPane(env.value ?? preset('one', []), chat);
+    const next = withZooms(withPane(env.value ?? preset('one', []), chat), zooms.value);
     env.value = next;
     tab.value = next.panes.at(-1)?.id ?? null;
     write(projectId.value, next);
@@ -461,6 +506,10 @@ const actions = computed(() => [
   { label: t('console.columns'), run: () => usePreset('columns') },
   { label: t('console.grid'), run: () => usePreset('grid') },
   { label: t('console.reset'), run: () => usePreset('reset') },
+  // the size of the console on screen: the keys of a phone have no Ctrl
+  { label: t('console.zoomIn'), run: () => zoomBy(activeChat.value, 1) },
+  { label: t('console.zoomOut'), run: () => zoomBy(activeChat.value, -1) },
+  { label: t('console.zoomReset'), run: () => zoomBy(activeChat.value, 0) },
   // what the menu of the tab offers, for the console on screen: a phone has no right button
   ...(activeChat.value === null ? [] : chatMenu(activeChat.value).flat().map(i => ({ label: i.label + ' — ' + titleOf(activeChat.value!), run: () => {
     paletteOpen.value = false;
@@ -475,6 +524,16 @@ const paletteItems = computed(() => {
 function onKey(e: KeyboardEvent): void {
   // AltGr comes as Ctrl+Alt on Windows: it types characters, it is not a shortcut
   if (e.defaultPrevented || e.getModifierState('AltGraph')) {
+    return;
+  }
+  // Ctrl with +, − and 0 sizes the console on screen and leaves the page as it is; without a console the keys are the
+  // browser's
+  const size = (e.ctrlKey || e.metaKey) && !e.altKey
+    ? ({ Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 } as Record<string, 1 | -1 | 0 | undefined>)[e.code]
+    : undefined;
+  if (size !== undefined && activeChat.value !== null) {
+    e.preventDefault();
+    zoomBy(activeChat.value, size);
     return;
   }
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyK') {
@@ -513,6 +572,8 @@ onMounted(() => {
   window.addEventListener('keydown', onKey);
   media = window.matchMedia(NARROW);
   media.addEventListener('change', onMedia);
+  // not passive: the wheel with Ctrl must not zoom the page
+  screen.value?.addEventListener('wheel', onWheel, { passive: false });
 });
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey);
@@ -532,7 +593,7 @@ const presetItems = computed(() => [[
 </script>
 
 <template>
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col" data-console-screen>
+  <div ref="screen" class="flex min-h-0 min-w-0 flex-1 flex-col" data-console-screen>
     <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default px-3 py-1.5">
       <ProjectMenu :session="session" :project="projectId" @pick="projectId = $event" />
       <ChatMenu :session="session" :project="projectId" :opened="opened" @pick="openChat($event)" />
@@ -573,12 +634,14 @@ const presetItems = computed(() => [[
           class="min-h-0 flex-1"
           :session="session"
           :chat="p.chat"
+          :zoom="zoomOf(p.chat)"
           v-bind="paneProps(p.chat)"
           :open-link="openLink"
           :resolve-image="images.resolver(p.chat)"
           :images="images"
           :drafts="drafts"
           :history="history"
+          @zoom="setZoom(p.chat, 100)"
         />
       </template>
       <p v-if="(env?.panes.length ?? 0) === 0" class="p-4 text-sm text-muted">{{ t('console.empty') }}</p>
@@ -589,12 +652,14 @@ const presetItems = computed(() => [[
         <ConsolePane
           :session="session"
           :chat="params.chat"
+          :zoom="zoomOf(params.chat)"
           v-bind="paneProps(params.chat)"
           :open-link="openLink"
           :resolve-image="images.resolver(params.chat)"
           :images="images"
           :drafts="drafts"
           :history="history"
+          @zoom="setZoom(params.chat, 100)"
         />
       </template>
       <template #defaultTab="{ api: pane, params }">

@@ -20,7 +20,8 @@ export type Orientation = 'HORIZONTAL' | 'VERTICAL';
 export type Leaf = { type: 'leaf'; id: string; views: string[]; active: string | null; size: number };
 export type Branch = { type: 'branch'; children: LayoutNode[]; size: number };
 export type LayoutNode = Leaf | Branch;
-export type Pane = { id: string; chat: string };
+/** `zoom` — the size of the console in percent, as the member set it; absent — 100 */
+export type Pane = { id: string; chat: string; zoom?: number };
 export type LayoutTree = { orientation: Orientation; root: LayoutNode };
 export type Envelope = { schema: number; panes: Pane[]; tree: LayoutTree };
 
@@ -35,6 +36,27 @@ export type DockJson = {
 };
 
 export const CONSOLE_COMPONENT = 'console';
+
+/** the sizes a console steps through, percent; the server keeps a whole percent from 50 to 200 */
+export const ZOOM_STEPS = [70, 80, 90, 100, 110, 125, 150, 175, 200];
+
+/** The next size up (1) or down (-1) from `now`; the ends stay where they are. */
+export function zoomStep(now: number, dir: 1 | -1): number {
+  const next = dir === 1 ? ZOOM_STEPS.find(z => z > now) : [...ZOOM_STEPS].reverse().find(z => z < now);
+  return next ?? (dir === 1 ? ZOOM_STEPS.at(-1)! : ZOOM_STEPS[0]!);
+}
+
+/** A zoom read from a layout: a whole percent within the bounds and not 100, else none. */
+const readZoom = (v: unknown): number | undefined =>
+  (typeof v === 'number' && Number.isInteger(v) && v >= ZOOM_STEPS[0]! - 20 && v <= ZOOM_STEPS.at(-1)! && v !== 100 ? v : undefined);
+
+/** A pane with its zoom, in one order of keys: layouts are compared as text. */
+const paneOf = (id: string, chat: string, zoom: number | undefined): Pane => (zoom === undefined ? { id, chat } : { id, chat, zoom });
+
+/** The layout with the zooms the member set for its chats (100 — none). */
+export function withZooms(env: Envelope, zooms: Readonly<Record<string, number>>): Envelope {
+  return { ...env, panes: env.panes.map(p => paneOf(p.id, p.chat, readZoom(Object.hasOwn(zooms, p.chat) ? zooms[p.chat] : undefined))) };
+}
 
 let counter = 0;
 /** A new id of a pane: short, unique on this device. */
@@ -124,7 +146,7 @@ export function readEnvelope(raw: unknown): Envelope | null {
   for (const p of raw.panes.slice(0, MAX_PANES)) {
     if (isObj(p) && typeof p.id === 'string' && PANE_ID.test(p.id) && typeof p.chat === 'string' && p.chat !== '' && p.chat.length <= 160 && !seen.has(p.id)) {
       seen.add(p.id);
-      panes.push({ id: p.id, chat: p.chat });
+      panes.push(paneOf(p.id, p.chat, readZoom(p.zoom)));
     }
   }
   const orientation = raw.tree.orientation === 'VERTICAL' ? 'VERTICAL' : raw.tree.orientation === 'HORIZONTAL' ? 'HORIZONTAL' : null;

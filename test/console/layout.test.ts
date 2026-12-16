@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { fromDockview, normalize, preset, readEnvelope, SCALE, toDockview, type DockJson, type Envelope } from '../../src/console/layout.js';
+import { withZooms, zoomStep } from '../../src/console/layout.js';
 
 const dock: DockJson = {
   grid: {
@@ -98,5 +99,30 @@ describe('the layout of the console view', () => {
   it('puts a tree into shape', () => {
     expect(normalize({ type: 'branch', size: 1, children: [] })).toBeNull();
     expect(normalize({ type: 'leaf', id: 'g', views: ['a'], active: 'zz', size: 3 })).toMatchObject({ active: 'a' });
+  });
+});
+
+// spec: brief/client-app.md#раскладка-панелей (main repository) — масштаб панели
+describe('the zoom of a console', () => {
+  it('steps through the sizes and stops at the ends', () => {
+    expect(zoomStep(100, 1)).toBe(110);
+    expect(zoomStep(100, -1)).toBe(90);
+    expect(zoomStep(115, 1), 'from a size between the steps').toBe(125);
+    expect(zoomStep(200, 1)).toBe(200);
+    expect(zoomStep(70, -1)).toBe(70);
+  });
+
+  it('is kept with the pane and read back as untrusted', () => {
+    const env = preset('columns', ['ws:c1', 'ws:c2']);
+    const zoomed = withZooms(env, { 'ws:c1': 125, 'ws:c2': 100, 'ws:c9': 150 });
+    expect(zoomed.panes.map(p => p.zoom)).toEqual([125, undefined]);
+    expect(Object.keys(zoomed.panes[1]!), '100 is not written').toEqual(['id', 'chat']);
+    expect(readEnvelope(JSON.parse(JSON.stringify(zoomed)))?.panes.map(p => p.zoom)).toEqual([125, undefined]);
+    const raw = JSON.parse(JSON.stringify(zoomed)) as { panes: { zoom?: unknown }[] };
+    for (const bad of [1000, 10, 1.5, '125', null]) {
+      raw.panes[0]!.zoom = bad;
+      expect(readEnvelope(raw)?.panes[0]?.zoom, String(bad)).toBeUndefined();
+    }
+    expect(withZooms(zoomed, {}).panes.every(p => p.zoom === undefined), 'a reset takes it away').toBe(true);
   });
 });

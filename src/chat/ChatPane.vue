@@ -3,6 +3,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import type { Drafts } from '../app/drafts.js';
 import { useFileDrop } from '../app/drop.js';
+import { useTextDrop } from '../app/text-drop.js';
 import type { Images } from '../app/images.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
@@ -47,6 +48,26 @@ const drop = useFileDrop({ enabled: () => canWrite.value && props.session.canAtt
   composer.value?.take(files);
 } });
 onUnmounted(() => drop.stop());
+// text dragged onto the chat goes into its input, as onto a console
+// spec: brief/client-app.md#вид-консоль (main repository) — перетаскивание текста в поле ввода
+const pane = ref<HTMLElement | null>(null);
+const textDrop = useTextDrop({
+  enabled: () => canWrite.value && composer.value !== null,
+  input: () => pane.value?.querySelector('[data-composer] textarea[data-input]') ?? null,
+  onText: (dropped) => {
+    composer.value?.put(dropped);
+  },
+});
+function onDragOver(e: DragEvent): void {
+  if (!textDrop.on.dragover(e)) {
+    drop.on.dragover(e);
+  }
+}
+function onDrop(e: DragEvent): void {
+  if (!textDrop.on.drop(e)) {
+    drop.on.drop(e);
+  }
+}
 
 watch(() => props.chat, (chat, before) => {
   replyTo.value = null;
@@ -60,12 +81,13 @@ watch(() => props.chat, (chat, before) => {
 
 <template>
   <section
+    ref="pane"
     class="relative flex min-h-0 min-w-0 flex-1 flex-col"
     :data-chat-pane="chat"
     @dragenter="drop.on.dragenter"
-    @dragover="drop.on.dragover"
+    @dragover="onDragOver"
     @dragleave="drop.on.dragleave"
-    @drop="drop.on.drop"
+    @drop="onDrop"
   >
     <div v-if="drop.dragging.value" class="pointer-events-none absolute inset-1 z-30 flex items-center justify-center rounded border-2 border-dashed border-primary bg-default/80 text-sm" data-drop-zone>{{ t('dropHere') }}</div>
     <ChatHeader :session="session" :chat="chat" :item="personal ? null : item" :title="title" @sidebar="emit('sidebar')" @project="emit('project', $event)" @members="emit('members', chat)" @gone="emit('gone')" />

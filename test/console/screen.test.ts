@@ -74,6 +74,7 @@ describe('the console view on a narrow screen', () => {
     session.set(s => chatsLoaded(s, 'main', [chat('ws:c1', { title: 'Logs' })]));
     await flushPromises();
     expect(view.get('[data-console-tab-chat="ws:c1"]').text()).toBe('Logs');
+    view.unmount();
   });
 
   it('reads the projects itself: a device that opens on the console view has not seen the chat view', async () => {
@@ -184,6 +185,65 @@ describe('the console view on a narrow screen', () => {
     await view.get('[data-console-new]').trigger('click');
     await flushPromises();
     expect(session.calls.createChat).toHaveBeenCalledWith('private', 'Console 10', null);
+    view.unmount();
+  });
+
+  // spec: brief/client-app.md#раскладка-панелей (main repository) — масштаб панели
+  it('sizes the console on screen with Ctrl and the keys or the wheel, each console its own, and keeps it in the layout', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' }), chat('ws:c2', { title: 'Plans' })], pages: {} });
+    const kept = { ...preset('columns', ['ws:c1', 'ws:c2']) };
+    kept.panes = [kept.panes[0]!, { ...kept.panes[1]!, zoom: 150 }];
+    session.calls.layout.mockResolvedValue({ layout: kept as unknown as Record<string, unknown>, version: 1, dropped: [] });
+    const view = screen(session);
+    await flushPromises();
+    const size = (): string => (view.get('[data-console]').element as HTMLElement).style.getPropertyValue('--m-console-zoom');
+    const key = (code: string, init: KeyboardEventInit = { ctrlKey: true }): KeyboardEvent => {
+      const e = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(e, 'getModifierState', { value: () => false });
+      window.dispatchEvent(e);
+      return e;
+    };
+    expect(size(), 'the first console has its usual size').toBe('');
+    expect(view.find('[data-console-zoom]').exists()).toBe(false);
+
+    expect(key('Equal').defaultPrevented, 'the page is not zoomed').toBe(true);
+    key('NumpadAdd');
+    await flushPromises();
+    expect(size()).toBe('1.25');
+    expect(view.get('[data-console-zoom]').text()).toBe('125%');
+    const written = session.calls.putLayout.mock.calls.at(-1)?.[1] as { panes: { chat: string; zoom?: number }[] };
+    expect(written.panes.map(p => [p.chat, p.zoom])).toEqual([['ws:c1', 125], ['ws:c2', 150]]);
+
+    key('Minus');
+    await flushPromises();
+    expect(size()).toBe('1.1');
+    expect(key('Minus', { ctrlKey: true, altKey: true }).defaultPrevented, 'Ctrl+Alt+− is a new console below').toBe(true);
+    expect(size()).toBe('1.1');
+    await view.get('[data-console-zoom]').trigger('click');
+    expect(size()).toBe('');
+
+    const wheel = (deltaY: number, timeStamp: number): WheelEvent => {
+      const e = new WheelEvent('wheel', { deltaY, ctrlKey: true, bubbles: true, cancelable: true });
+      Object.defineProperty(e, 'timeStamp', { value: timeStamp });
+      // the test environment gives a wheel event no modifiers
+      Object.defineProperty(e, 'ctrlKey', { value: true });
+      view.get('[data-console-feed]').element.dispatchEvent(e);
+      return e;
+    };
+    expect(wheel(-100, 1000).defaultPrevented).toBe(true);
+    wheel(-100, 1010);
+    await flushPromises();
+    expect(size(), 'a fast wheel takes one step').toBe('1.1');
+    wheel(100, 2000);
+    await flushPromises();
+    expect(size()).toBe('');
+
+    await view.get('[data-console-tab-chat="ws:c2"]').trigger('click');
+    await flushPromises();
+    expect(size(), 'the other console came with its own size').toBe('1.5');
+    key('Digit0');
+    await flushPromises();
+    expect(size()).toBe('');
     view.unmount();
   });
 

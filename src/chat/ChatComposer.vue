@@ -2,7 +2,8 @@
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { insertText } from '../app/text-drop.js';
 import type { Drafts } from '../app/drafts.js';
 import { useAttachments } from '../app/attachments.js';
 import { activateInput, liveText } from '../app/type-focus.js';
@@ -120,8 +121,22 @@ const release = activateInput({
 });
 onUnmounted(() => release());
 
-/** Files dropped on the chat (the feed or the input) come here, as chosen ones do. */
-defineExpose({ take });
+/** the longest message, when the server has not told its own */
+const MAX_TEXT = 65_536;
+/** Puts text into the input where its caret is: what was dragged onto the chat; nothing is sent. */
+function put(dropped: string): void {
+  const el = document.querySelector<HTMLTextAreaElement>('[data-composer] textarea[data-input]');
+  const at = el === null ? null : { start: el.selectionStart, end: el.selectionEnd };
+  const next = insertText(text.value, dropped, at, props.session.agent.value.limits?.text ?? MAX_TEXT);
+  text.value = next.value;
+  void nextTick(() => {
+    el?.focus({ preventScroll: true });
+    el?.setSelectionRange(next.caret, next.caret);
+  });
+}
+
+/** Files and text dropped on the chat (the feed or the input) come here: files as chosen ones do, text into the input. */
+defineExpose({ take, put });
 
 async function submit(): Promise<void> {
   if (!canSend.value) {

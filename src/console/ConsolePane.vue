@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAttachments } from '../app/attachments.js';
 import { useMenu } from '../app/context-menu.js';
 import { activateInput, liveText } from '../app/type-focus.js';
 import type { Drafts } from '../app/drafts.js';
 import { useFileDrop } from '../app/drop.js';
+import { insertText, useTextDrop } from '../app/text-drop.js';
 import { ownMessage, useChatInfo, useCommands, useFeed } from '../app/feed.js';
 import { useUnsaved } from '../app/guards.js';
 import { historyWalker, type InputHistory } from '../app/history.js';
@@ -47,7 +48,11 @@ const props = defineProps<{
   images?: Images;
   drafts: Drafts;
   history: InputHistory;
+  /** the size of this console in percent, the member's own for the pane */
+  zoom?: number;
 }>();
+/** `zoom` — back to the usual size */
+const emit = defineEmits<{ zoom: [] }>();
 
 /** steps beyond this fold into one line */
 const STEPS_SHOWN = 3;
@@ -144,6 +149,33 @@ async function send(): Promise<void> {
 
 const root = ref<HTMLElement | null>(null);
 const input = ref<HTMLTextAreaElement | null>(null);
+
+/** the longest message, when the server has not told its own */
+const MAX_TEXT = 65_536;
+/** Puts text into the input where its caret is: what was dragged here; nothing is sent. */
+function put(dropped: string): void {
+  const el = input.value;
+  const at = el === null ? null : { start: el.selectionStart, end: el.selectionEnd };
+  const next = insertText(text.value, dropped, at, agent.value.limits?.text ?? MAX_TEXT);
+  text.value = next.value;
+  void nextTick(() => {
+    el?.focus({ preventScroll: true });
+    el?.setSelectionRange(next.caret, next.caret);
+  });
+}
+// text dragged onto the pane — a selection of another console, of this feed, of any program — goes into the input
+// spec: brief/client-app.md#вид-консоль (main repository) — перетаскивание текста в поле ввода
+const textDrop = useTextDrop({ enabled: () => props.canWrite, input: () => input.value, onText: put });
+function onDragOver(e: DragEvent): void {
+  if (!textDrop.on.dragover(e)) {
+    drop.on.dragover(e);
+  }
+}
+function onDrop(e: DragEvent): void {
+  if (!textDrop.on.drop(e)) {
+    drop.on.drop(e);
+  }
+}
 
 /** Puts text into the input as a quote (`> ` before each line), after what is typed there. */
 function quote(body: string): void {
@@ -257,12 +289,13 @@ function onKey(e: KeyboardEvent): void {
     ref="root"
     class="m-console relative flex h-full min-h-0 flex-col font-mono text-sm"
     :data-console="chat"
+    :style="(zoom ?? 100) === 100 ? undefined : { '--m-console-zoom': String((zoom ?? 100) / 100) }"
     @pointerdown="activate"
     @focusin="activate"
     @dragenter="drop.on.dragenter"
-    @dragover="drop.on.dragover"
+    @dragover="onDragOver"
     @dragleave="drop.on.dragleave"
-    @drop="drop.on.drop"
+    @drop="onDrop"
   >
     <div v-if="drop.dragging.value" class="pointer-events-none absolute inset-1 z-30 flex items-center justify-center rounded border-2 border-dashed border-primary bg-default/80 text-sm" data-drop-zone>{{ t('dropHere') }}</div>
     <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-3 py-2" data-console-feed @scroll.passive="onScroll" @click="onFeedClick">
@@ -329,6 +362,7 @@ function onKey(e: KeyboardEvent): void {
       </span>
       <span v-if="fillOf !== null" :class="fillColor" :title="t('console.context')" data-console-context>{{ fillBar }} {{ fillOf }}%</span>
       <span v-if="info?.usage" data-console-usage>{{ info.usage }}</span>
+      <button v-if="(zoom ?? 100) !== 100" type="button" class="hover:text-default" :title="t('console.zoomReset')" data-console-zoom @click="emit('zoom')">{{ zoom }}%</button>
       <span class="ms-auto" :class="status === 'working' ? 'text-primary' : ''" data-console-state>● {{ t('status.' + (status === 'working' || status === 'waiting' ? status : 'idle')) }}</span>
     </div>
     <div v-if="canWrite && (files.length > 0 || problem !== '')" class="flex shrink-0 flex-wrap items-center gap-x-3 border-t border-default px-3 py-1 text-xs" data-console-files>
