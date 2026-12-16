@@ -386,6 +386,7 @@ function onKey(e: KeyboardEvent): void {
         <template v-for="m in [messages[row.index]!]" :key="m.id">
           <ConsoleMessage
             :message="m" :chat="chat" :mine="mine(m)" :group="group" :steps="stepsOf.get(m.id) ?? []" :replied="m.replyTo === null ? null : byId.get(m.replyTo) ?? null"
+            :follows="m.replyTo !== null && messages[row.index - 1]?.id === m.replyTo"
             :cards="buttons" :can-press="online" :picked="m.id === messages.at(-1)!.id ? picked : null" :opened="openedOf(m.id)"
             :images="images" :open-link="openLink" :resolve-image="resolveImage" :download="download"
             @toggle="toggle(m.id, $event)" @press="session.press(m.id, $event)" @view="(url, file) => viewed = { url, file }"

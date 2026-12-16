@@ -80,7 +80,7 @@ export const Feed: StoryObj = {
     setup,
     template: `<div class="m-console min-h-screen space-y-5 p-4">
       <ConsoleMessage v-for="m in messages" :key="m.id" :message="m" chat="c" :mine="m.member === 1" group :steps="stepsOf.get(m.id) ?? []" :replied="byId.get(m.replyTo) ?? null"
-        cards can-press :picked="m.id === 'm5' ? 1 : null" :opened="none" :images="images" :open-link="open" :resolve-image="resolve" :download="nothing" />
+        :follows="false" cards can-press :picked="m.id === 'm5' ? 1 : null" :opened="none" :images="images" :open-link="open" :resolve-image="resolve" :download="nothing" />
       <ConsoleSteps :steps="steps" live :opened="none" />
       <p class="m-line m-status"><span class="m-star">✻</span><span>The agent is working… <span class="m-quiet">(Esc — stop)</span></span></p>
     </div>`,

@@ -24,6 +24,8 @@ const props = defineProps<{
   steps: Step[];
   /** the message it answers, when it is loaded */
   replied: ChatMessage | null;
+  /** it answers the line right above: that is seen without words */
+  follows: boolean;
   /** the cards of this chat are the member's to answer */
   cards: boolean;
   /** the choices may be taken now (the link is up) */
@@ -58,7 +60,7 @@ const number = (rows: { text: string }[][], r: number, j: number): number => row
   <div class="space-y-1">
     <ConsoleSteps v-if="steps.length > 0" :steps="steps" :opened="opened" @toggle="emit('toggle', $event)" />
     <template v-for="(p, i) in parts" :key="i">
-      <p v-if="p.kind === 'reply'" class="m-line m-quiet" data-console-reply><span>↳</span><span class="truncate">{{ short(p.quote ?? replied?.text ?? '…') }}</span></p>
+      <p v-if="p.kind === 'reply' && (!follows || p.quote !== null)" class="m-line m-quiet" data-console-reply><span>↳</span><span class="truncate">{{ short(p.quote ?? replied?.text ?? '…') }}</span></p>
       <p v-else-if="p.kind === 'text' && person" class="m-request flex gap-2 px-1" :class="mine ? '' : 'm-request-other'" data-console-request>
         <span class="shrink-0 select-none"><span v-if="!mine" class="m-strong mr-[1ch]">{{ message.name }}</span>›</span>
         <span class="min-w-0">{{ p.text }}<span v-if="message.editedAt !== null" class="m-quiet"> ({{ t('edited') }})</span></span>
