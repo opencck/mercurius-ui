@@ -57,11 +57,11 @@ colors:
   light:
     surface: "#F6F9FC"
     surface-muted: "#EEF3F8"
-    surface-elevated: "#FFFFFF"
-    surface-accented: "#E3ECF4"
+    surface-elevated: "#D5E0EC"
+    surface-accented: "#C3D2E2"
     on-surface: "#0B1422"
     on-surface-muted: "#33445A"
-    on-surface-subtle: "#55667B"
+    on-surface-subtle: "#4F6075"
     outline: "#B8C6D6"
     outline-subtle: "#D6E0EA"
     accent: "#127190"
@@ -88,7 +88,7 @@ strict CSP holds); `color-scheme` follows it.
 - **tertiary (Titanium)** — secondary text and quiet navigation in dark; in light its role goes to
   `light.on-surface-subtle`.
 - **neutral (Night)** — the dark ground; light uses a cool paper white `#F6F9FC`, never warm cream. Elevated surfaces
-  step up in blue in dark and down to pure white in light.
+  step up in blue in dark and down in blue in light: what is pointed at and what is chosen must stand out from the paper (1.25:1 at least).
 - Full 50–950 scales `mercury` (around primary) and `gold` (around secondary) live in `app/app.css` as Nuxt UI
   color scales (`ui.colors.primary: 'mercury'`, `secondary: 'gold'` in `app/app.config.ts`).
 - Every text pair passes WCAG AA in both themes; `on-surface-subtle` is for 14px+ metadata.
@@ -198,7 +198,7 @@ spacing:
 ## Elevation & Depth
 
 Depth comes from light, not shadow. In dark, surfaces step up through the blue scale (`surface` → `surface-muted` →
-`surface-elevated` → `surface-accented`); in light, cards are pure white on paper `surface`. Both are outlined with
+`surface-elevated` → `surface-accented`); in light, they step down from the paper `surface` to a cooler, darker blue. Both are outlined with
 `outline-subtle`. The only glow is a soft cyan radial
 light behind the product area, echoing the sandal's circuits (dark theme only; light keeps flat surfaces). No drop shadows on cards.
 
@@ -432,8 +432,9 @@ console:
 ```
 
 The console view of the client app: the chats of a project as terminal sessions in the manner of Claude Code. The
-palette is the one the agent owner gave; it is black in **both themes** of the app, and so is every block of code and
-every diff of the chat view. JetBrains Mono ships with the app, SF Mono is taken from the device where it is (its
+palette follows the theme of the app: in the dark theme it is the one the agent owner gave, on black; in the light
+theme it has colours of its own, on white (`console.css` holds both sets). Every block of code and every diff of the
+chat view takes the same palette. JetBrains Mono ships with the app, SF Mono is taken from the device where it is (its
 licence does not allow shipping it). Ligatures are off: `--` is two signs.
 
 - **strong** — what stands out in a text: bold, headings (bold, not larger), what the person typed, the name of a tool.
@@ -449,8 +450,8 @@ licence does not allow shipping it). Ligatures are off: `--` is two signs.
   the chat. A diff: the path and the counts, then lines on `diff-removed` and `diff-added` with the number and the sign.
 - Text passes WCAG AA (4.5:1) on what it lies on. Quieter on purpose, not for anything that must be read: `dim` 3.3:1,
   `syntax-comment` 4.3:1, the sign of a removed line 4.4:1. `test/console/palette.test.ts` keeps these numbers.
-- `src/theme/console.css` implements the palette as `--c-*` on `.m-console`, `.m-code-dark` and `.m-dockview` and sets
-  the `--ui-*` tokens anew there; the colours of code are in `src/render/shiki-theme.ts`. The site has no console.
+- `src/theme/console.css` implements the palette as `--c-*` on `.m-console`, `.m-code` and `.m-dockview` (the dark set under `.dark`) and sets
+  the `--ui-*` tokens anew there; a piece of code carries its role (`m-s-keyword`, …), the colours of the roles are `--s-*` there and, the same values, in `src/render/shiki-theme.ts`. The site has no console.
 
 ## Do's and Don'ts
 

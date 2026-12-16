@@ -8,10 +8,10 @@
 // ref: references/hermes-agent/apps/desktop/src/components/chat/shiki-block.tsx@e96221fa:L13-L31 — готовый результат хранится по языку и тексту
 import type { GrammarState, HighlighterCore } from 'shiki/core';
 import { GRAMMARS, type Language } from './languages.js';
-import { CODE_COLORS, THEME } from './shiki-theme.js';
+import { ROLE_OF, THEME, type TokenRole } from './shiki-theme.js';
 
-/** A piece of a line; without a colour — the colour of the text. */
-export type Token = { text: string; color?: string };
+/** A piece of a line; without a role — plain text. */
+export type Token = { text: string; role?: TokenRole };
 
 /** Longer code is shown plain. */
 export const MAX_HIGHLIGHT = 20_000;
@@ -26,7 +26,6 @@ const BLOCK_TIME = 3000;
 const KEPT_BLOCKS = 300;
 const KEPT_TEXT = 4 * 1024 * 1024;
 
-const COLOR = /^#[0-9a-f]{6}$/i;
 const kept = new Map<string, Token[][]>();
 let keptText = 0;
 const pending = new Map<string, Promise<Token[][] | null>>();
@@ -91,8 +90,10 @@ async function tokenize(code: string, language: Language): Promise<Token[][]> {
       tokenizeMaxLineLength: MAX_LINE, tokenizeTimeLimit: LINE_TIME, ...(state === undefined ? {} : { grammarState: state }),
     });
     state = hl.getLastGrammarState(part);
-    out.push((part[0] ?? []).map(t => (t.color === undefined || t.color.toLowerCase() === CODE_COLORS.text || !COLOR.test(t.color)
-      ? { text: t.content } : { text: t.content, color: t.color.toLowerCase() })));
+    out.push((part[0] ?? []).map((t) => {
+      const role = t.color === undefined ? undefined : ROLE_OF.get(t.color.toLowerCase());
+      return role === undefined ? { text: t.content } : { text: t.content, role };
+    }));
     const took = performance.now() - from;
     slice += took;
     spent += took;

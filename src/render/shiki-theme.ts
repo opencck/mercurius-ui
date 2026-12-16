@@ -1,39 +1,62 @@
-// The colours of code: the palette the agent owner gave (Monokai, as Claude Code draws it), the same in both views and
-// in both themes of the app — code always lies on black. The only source of colours a token may have.
+// The colours of code, the same in both views: in the dark theme the palette the agent owner gave (Monokai, as Claude
+// Code draws it), in the light one its own. A piece of code is given a role, never a colour: the theme of the app
+// colours the role (`--s-*` in console.css, kept equal to these by a test), so a change of theme recounts nothing.
 // spec: brief/client-app.md#код-и-diff (main repository)
 import type { ThemeRegistrationRaw } from 'shiki/core';
 
-export const CODE_COLORS = {
-  text: '#bfbfbf',
-  keyword: '#f92662',
-  type: '#49d9ef',
-  name: '#a6e221',
-  string: '#e6db74',
-  number: '#ae81ff',
-  comment: '#75715e',
-  parameter: '#fd971f',
-} as const;
+export type TokenRole = 'keyword' | 'type' | 'name' | 'string' | 'number' | 'comment' | 'parameter';
+
+export const CODE_COLORS: Readonly<Record<'dark' | 'light', Readonly<Record<TokenRole | 'text', string>>>> = {
+  dark: {
+    text: '#bfbfbf',
+    keyword: '#f92662',
+    type: '#49d9ef',
+    name: '#a6e221',
+    string: '#e6db74',
+    number: '#ae81ff',
+    comment: '#75715e',
+    parameter: '#fd971f',
+  },
+  light: {
+    text: '#3b3b3b',
+    keyword: '#c4155a',
+    type: '#0b7285',
+    name: '#4a7300',
+    string: '#8a6200',
+    number: '#7446c9',
+    comment: '#7d7964',
+    parameter: '#b05200',
+  },
+};
+
+/** the colours the grammar is asked with: only a way to tell the roles apart */
+const ASKED = CODE_COLORS.dark;
+
+/** The role a colour of the theme stands for; a colour that is none of them — plain text. */
+export const ROLE_OF: ReadonlyMap<string, TokenRole> = new Map(
+  (Object.entries(ASKED) as [TokenRole | 'text', string][]).filter((e): e is [TokenRole, string] => e[0] !== 'text').map(([role, hex]) => [hex, role]),
+);
 
 const rule = (scope: string[], foreground: string) => ({ scope, settings: { foreground } });
 
 export const THEME: ThemeRegistrationRaw & { name: string } = {
   name: 'mercurius',
   type: 'dark',
-  fg: CODE_COLORS.text,
+  fg: ASKED.text,
   bg: '#000000',
   settings: [
-    { settings: { foreground: CODE_COLORS.text } },
-    rule(['comment', 'punctuation.definition.comment'], CODE_COLORS.comment),
-    rule(['string', 'punctuation.definition.string', 'markup.inline.raw', 'markup.fenced_code.block'], CODE_COLORS.string),
-    rule(['constant.numeric', 'constant.language', 'constant.character', 'constant.other'], CODE_COLORS.number),
-    rule(['keyword', 'storage.modifier', 'entity.name.tag', 'markup.deleted', 'punctuation.definition.list', 'punctuation.definition.markdown'], CODE_COLORS.keyword),
-    rule(['storage.type', 'support.type', 'support.class', 'support.function', 'support.constant', 'keyword.control.type', 'variable.language'], CODE_COLORS.type),
+    { settings: { foreground: ASKED.text } },
+    rule(['comment', 'punctuation.definition.comment'], ASKED.comment),
+    rule(['string', 'punctuation.definition.string', 'markup.inline.raw', 'markup.fenced_code.block'], ASKED.string),
+    rule(['constant.numeric', 'constant.language', 'constant.character', 'constant.other'], ASKED.number),
+    rule(['keyword', 'storage.modifier', 'entity.name.tag', 'markup.deleted', 'punctuation.definition.list', 'punctuation.definition.markdown'], ASKED.keyword),
+    rule(['storage.type', 'support.type', 'support.class', 'support.function', 'support.constant', 'keyword.control.type', 'variable.language'], ASKED.type),
     rule([
       'entity.name', 'entity.other.attribute-name', 'entity.other.inherited-class', 'meta.object-literal.key', 'support.type.property-name', 'variable.other.readwrite.alias',
       'markup.inserted', 'markup.heading', 'variable.other.assignment',
-    ], CODE_COLORS.name),
-    rule(['variable.parameter'], CODE_COLORS.parameter),
+    ], ASKED.name),
+    rule(['variable.parameter'], ASKED.parameter),
     // signs are the colour of the text: what is said stands out, not how it is joined
-    rule(['punctuation.separator', 'punctuation.terminator', 'punctuation.definition.block', 'keyword.operator.type.annotation', 'storage.type.function.arrow'], CODE_COLORS.text),
+    rule(['punctuation.separator', 'punctuation.terminator', 'punctuation.definition.block', 'keyword.operator.type.annotation', 'storage.type.function.arrow'], ASKED.text),
   ],
 };

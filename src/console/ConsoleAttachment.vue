@@ -81,7 +81,7 @@ function press(): void {
     </div>
     <p v-if="file.transcript" class="m-line" data-transcript><span class="m-dim">└</span><span class="whitespace-pre-wrap break-words">{{ file.transcript }}</span></p>
     <Teleport to="body">
-      <div v-if="at !== null" class="m-code-dark pointer-events-none fixed z-50 max-w-80 rounded border border-default bg-default p-2 font-mono text-xs text-default shadow-lg" :style="placed" data-console-preview>
+      <div v-if="at !== null" class="m-code pointer-events-none fixed z-50 max-w-80 rounded border border-default bg-default p-2 font-mono text-xs text-default shadow-lg" :style="placed" data-console-preview>
         <img v-if="media === 'image' && preview.url.value !== null" :src="preview.url.value" :alt="file.name" class="max-h-60 max-w-full">
         <p class="m-strong break-all">{{ file.name }}</p>
         <p v-if="facts !== '' || file.mime !== null" class="m-quiet">{{ [file.mime, facts].filter(Boolean).join(' · ') }}</p>

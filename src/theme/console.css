@@ -1,7 +1,37 @@
-/* DESIGN.md Console: the console view and every block of code lie on black in both themes of the app — the palette of
-   Claude Code the agent owner gave. The tokens of Nuxt UI are set anew inside, so whatever is drawn there (menus of the
-   status line, badges) takes the same palette. */
-.m-console, .m-code-dark, .m-dockview {
+/* DESIGN.md Console: the console view and every block of code have a palette of their own in each theme of the app —
+   in the dark one the palette of Claude Code the agent owner gave, on black; in the light one its own, on white. The
+   tokens of Nuxt UI are set anew inside, so whatever is drawn there (menus of the status line, badges) takes the same
+   palette. `--s-*` are the colours of code by the role of a piece (render/shiki-theme.ts holds the same values). */
+.m-console, .m-code, .m-dockview {
+  --c-bg: #ffffff;
+  --c-strong: #000000;
+  --c-text: #3b3b3b;
+  --c-quiet: #606060;
+  --c-dim: #8f8f8f;
+  --c-line: #d4d4d4;
+  --c-request: #ededed;
+  --c-system: #8a6100;
+  --c-system2: #007a7a;
+  --c-status: #b34a22;
+  --c-ok: #2c7a39;
+  --c-error: #ab2b3f;
+  --c-del-bg: #ffe3e3;
+  --c-del: #ab2b3f;
+  --c-add-bg: #dff5e1;
+  --c-add: #236b2e;
+  --c-path: #4450c4;
+  --c-muted-bg: #f2f2f2;
+  --c-raised-bg: #e2e2e2;
+  --s-keyword: #c4155a;
+  --s-type: #0b7285;
+  --s-name: #4a7300;
+  --s-string: #8a6200;
+  --s-number: #7446c9;
+  --s-comment: #7d7964;
+  --s-parameter: #b05200;
+  color-scheme: light;
+}
+.dark :is(.m-console, .m-code, .m-dockview) {
   --c-bg: #000000;
   --c-strong: #ffffff;
   --c-text: #bfbfbf;
@@ -19,9 +49,21 @@
   --c-add-bg: #022800;
   --c-add: #50c850;
   --c-path: #b1b9f9;
+  --c-muted-bg: #111111;
+  --c-raised-bg: #1f1f1f;
+  --s-keyword: #f92662;
+  --s-type: #49d9ef;
+  --s-name: #a6e221;
+  --s-string: #e6db74;
+  --s-number: #ae81ff;
+  --s-comment: #75715e;
+  --s-parameter: #fd971f;
+  color-scheme: dark;
+}
+.m-console, .m-code, .m-dockview {
   --ui-bg: var(--c-bg);
-  --ui-bg-muted: #111111;
-  --ui-bg-elevated: #1f1f1f;
+  --ui-bg-muted: var(--c-muted-bg);
+  --ui-bg-elevated: var(--c-raised-bg);
   --ui-bg-accented: var(--c-request);
   --ui-text: var(--c-text);
   --ui-text-toned: var(--c-text);
@@ -36,7 +78,6 @@
   --ui-success: var(--c-ok);
   --ui-warning: var(--c-system);
   --ui-error: var(--c-error);
-  color-scheme: dark;
 }
 
 .m-console {
@@ -100,6 +141,14 @@
 .m-md :is(th, td) { overflow-wrap: break-word; min-width: 4ch; max-width: 60ch; vertical-align: top; }
 
 /* --- code and diffs, the same in both views --- */
+
+.m-s-keyword { color: var(--s-keyword); }
+.m-s-type { color: var(--s-type); }
+.m-s-name { color: var(--s-name); }
+.m-s-string { color: var(--s-string); }
+.m-s-number { color: var(--s-number); }
+.m-s-comment { color: var(--s-comment); }
+.m-s-parameter { color: var(--s-parameter); }
 
 /* a command is read and typed sign by sign: `--` is two signs, not a long dash */
 .m-console, .m-md-code, .m-md-code-inline { font-variant-ligatures: none; }

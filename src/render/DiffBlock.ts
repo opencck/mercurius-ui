@@ -32,7 +32,7 @@ export default defineComponent({
     const width = computed(() => String(Math.max(1, ...lines.value.map(l => String(l.newNo ?? l.oldNo ?? '').length))) + 'ch');
     return () => {
       const shown = shownOf(lines.value.length, opened.value, props.limit);
-      return h('div', { ref: root, class: 'm-md-code-box m-code-dark m-diff', 'data-diff': props.file.path ?? '' }, [
+      return h('div', { ref: root, class: 'm-md-code-box m-code m-diff', 'data-diff': props.file.path ?? '' }, [
         props.headless ? null : h('p', { class: 'm-diff-head' }, [
           props.file.path === null ? null : h('span', { class: 'm-strong' }, props.file.path + ' '),
           h('span', { class: 'm-ok' }, '+' + String(props.file.added)), ' ', h('span', { class: 'm-failed' }, '−' + String(props.file.removed)),

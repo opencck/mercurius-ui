@@ -4,9 +4,8 @@ import { parseDiff } from '../src/render/diff.js';
 import { GRAMMARS, languageOf, languageOfFile, type Language } from '../src/render/languages.js';
 import { isPath } from '../src/render/path.js';
 import { cachedTokens, MAX_HIGHLIGHT, MAX_HIGHLIGHT_LINES, tokensOf, type Token } from '../src/render/shiki.js';
-import { CODE_COLORS } from '../src/render/shiki-theme.js';
 
-const colorOf = (lines: Token[][] | null, word: string): string | undefined => lines?.flat().find(t => t.text.trim() === word)?.color;
+const roleOf = (lines: Token[][] | null, word: string): string | undefined => lines?.flat().find(t => t.text.trim() === word)?.role;
 
 // spec: brief/client-app.md#код-и-diff (main repository)
 describe('the language of code', () => {
@@ -22,22 +21,23 @@ describe('coloured code', () => {
   it('tells an import from a declaration, as the palette does', async () => {
     const lines = await tokensOf("import type { A } from './a.js';\nconst b = { c: 1 }; // note", 'typescript');
     expect(lines).toHaveLength(2);
-    expect(['import', 'type', 'A', 'from', 'const', '// note', 'b'].map(w => colorOf(lines, w)))
-      .toEqual([CODE_COLORS.keyword, CODE_COLORS.type, CODE_COLORS.name, CODE_COLORS.keyword, CODE_COLORS.type, CODE_COLORS.comment, undefined]);
+    expect(['import', 'type', 'A', 'from', 'const', '// note', 'b'].map(w => roleOf(lines, w)))
+      .toEqual(['keyword', 'type', 'name', 'keyword', 'type', 'comment', undefined]);
+    expect(lines!.flat().every(t => !('color' in t)), 'a piece tells its role, the theme gives the colour').toBe(true);
     expect(lines!.map(l => l.map(t => t.text).join('')).join('\n'), 'not a character is lost').toBe("import type { A } from './a.js';\nconst b = { c: 1 }; // note");
   });
 
   it('colours the script of a Vue file as code', async () => {
     const lines = await tokensOf('<script setup lang="ts">\nconst a = 1;\n</script>\n<template><b :a="a" /></template>', 'vue');
-    expect(colorOf(lines, 'const')).toBe(CODE_COLORS.type);
+    expect(roleOf(lines, 'const')).toBe('type');
   });
 
   it('goes on with the same state over the parts a long block is done in', async () => {
     const code = '/*\n' + 'inside\n'.repeat(300) + '*/\nconst a = 1;';
     const lines = await tokensOf(code, 'typescript');
     expect(lines).toHaveLength(303);
-    expect(colorOf(lines!.slice(250, 251), 'inside')).toBe(CODE_COLORS.comment);
-    expect(colorOf(lines!.slice(302), 'const')).toBe(CODE_COLORS.type);
+    expect(roleOf(lines!.slice(250, 251), 'inside')).toBe('comment');
+    expect(roleOf(lines!.slice(302), 'const')).toBe('type');
   });
 
   it('gives up on what is too long or unknown, and keeps what it did', async () => {
@@ -66,7 +66,7 @@ describe('coloured code', () => {
     const sample = '<?php\nfunction f($a) { return "x" + 1; } // y\n<b class="q">x</b>\n# t\nkey: 1\nSELECT 1;\n[s]\na = 1\n+ added\n- gone\nFROM x\n';
     for (const name of Object.keys(GRAMMARS) as Language[]) {
       const lines = await tokensOf(sample, name);
-      expect(lines?.flat().some(t => t.color !== undefined), name).toBe(true);
+      expect(lines?.flat().some(t => t.role !== undefined), name).toBe(true);
     }
   }, 30_000);
 });

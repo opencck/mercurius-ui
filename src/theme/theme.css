@@ -48,13 +48,14 @@
   --ui-secondary: var(--ui-color-secondary-700);
   --ui-bg: #f6f9fc;
   --ui-bg-muted: #eef3f8;
-  --ui-bg-elevated: #ffffff;
-  --ui-bg-accented: #e3ecf4;
+  /* what is pointed at and what is chosen must stand out from the paper: a raised surface is darker here, not white */
+  --ui-bg-elevated: #d5e0ec;
+  --ui-bg-accented: #c3d2e2;
   --ui-text: #33445a;
   --ui-text-highlighted: #0b1422;
-  --ui-text-muted: #55667b;
-  --ui-border: #d6e0ea;
-  --ui-border-accented: #b8c6d6;
+  --ui-text-muted: #4f6075;
+  --ui-border: #c9d5e2;
+  --ui-border-accented: #a9b9cb;
   --m-approve: #d9a935;
   --m-on-approve: #1d1405;
   --m-approve-text: #8a531d;
@@ -111,6 +112,11 @@ body {
 .m-md-image { max-width: 100%; max-height: 24rem; border-radius: 10px; }
 .m-md-image-off { color: var(--ui-text-muted); }
 .m-md-code-inline { font-family: var(--font-mono); font-size: 0.92em; padding: 0.1em 0.35em; border-radius: 6px; background: var(--ui-bg-muted); }
+/* Whatever can be pressed shows the hand: Tailwind leaves a button with the arrow. */
+:where(button, [role='button'], [role='tab'], [role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='option'], [role='switch'], [role='checkbox'], [role='radio'], summary, select, label[for], input:is([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='file']), a[href]):not(:disabled, [aria-disabled='true'], [data-disabled]) {
+  cursor: pointer;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

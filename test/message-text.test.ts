@@ -143,7 +143,8 @@ describe('MessageText', () => {
     await view.setProps({ streaming: false });
     await vi.waitFor(() => expect(view.find('.m-code-line span').exists()).toBe(true));
     expect(shape()).toEqual(plain);
-    expect(view.get('.m-code-line span').attributes('style')).toMatch(/^color: (rgb\(|#)/);
+    expect(view.get('.m-code-line span').classes().join(' ')).toMatch(/^m-s-[a-z]+$/);
+    expect(view.get('.m-code-line span').attributes('style')).toBeUndefined();
     expect(view.find('pre b').exists()).toBe(false);
   });
 

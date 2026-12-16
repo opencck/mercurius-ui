@@ -17,9 +17,9 @@ export const LINES_SHOWN = 30;
 /** a block this little over the bound is shown whole: the line that tells of the rest would take as much */
 const SLACK = 3;
 
-/** The pieces of a line; a colour is a value of our theme, the text is text. */
+/** The pieces of a line; a piece names its role, the theme colours it, the text is text. */
 export const pieces = (tokens: Token[] | undefined, text: string): VNodeChild[] =>
-  (tokens === undefined ? [text] : tokens.map(p => (p.color === undefined ? p.text : h('span', { style: { color: p.color } }, p.text))));
+  (tokens === undefined ? [text] : tokens.map(p => (p.role === undefined ? p.text : h('span', { class: 'm-s-' + p.role }, p.text))));
 
 export const shownOf = (count: number, opened: boolean, limit = LINES_SHOWN): number => (opened || count <= limit + SLACK ? count : limit);
 
@@ -51,7 +51,7 @@ export default defineComponent({
       const shown = shownOf(lines.value.length, opened.value, props.limit);
       // a single line is a command more often than a file: no number
       const numbered = lines.value.length > 1;
-      return h('div', { ref: root, class: 'm-md-code-box m-code-dark', 'data-code-lang': language.value === '' ? undefined : language.value }, [
+      return h('div', { ref: root, class: 'm-md-code-box m-code', 'data-code-lang': language.value === '' ? undefined : language.value }, [
         h('pre', { class: 'm-md-code', style: { '--m-no': numbered ? String(String(lines.value.length).length + 1) + 'ch' : '0ch' } }, [
           h('code', lines.value.slice(0, shown).map((line, i) => h('span', { key: i, class: 'm-code-line', 'data-no': numbered ? i + 1 : undefined },
             [...pieces(tokens.value?.[i], line), i < shown - 1 ? '\n' : '']))),
