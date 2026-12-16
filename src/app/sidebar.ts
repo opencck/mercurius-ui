@@ -33,6 +33,16 @@ export type SidebarGroup = {
 };
 export type Sidebar = { pinned: SidebarChat[]; groups: SidebarGroup[]; empty: boolean };
 
+/** the mark of a kind of chat, the same in the list of chats and on the consoles */
+export const MARK_ICONS: Record<ChatMark, string> = {
+  personal: 'i-lucide-bot',
+  private: 'i-lucide-message-circle',
+  shared: 'i-lucide-users',
+  telegram: 'i-lucide-send',
+  slack: 'i-lucide-slack',
+  place: 'i-lucide-hash',
+};
+
 export function markOf(c: ChatItem): ChatMark {
   if (c.kind === 'place') {
     return c.messenger === 'telegram' || c.messenger === 'slack' ? c.messenger : 'place';

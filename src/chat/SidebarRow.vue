@@ -4,7 +4,7 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import { ref } from 'vue';
 import { useMenu, type MenuSections } from '../app/context-menu.js';
 import type { Session } from '../app/session.js';
-import type { ChatMark, SidebarChat } from '../app/sidebar.js';
+import { MARK_ICONS, type SidebarChat } from '../app/sidebar.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import { t } from '../i18n.js';
 import ChatActions from './ChatActions.vue';
@@ -48,14 +48,7 @@ defineExpose({ edit: () => {
   }
 } });
 
-const ICONS: Record<ChatMark, string> = {
-  personal: 'i-lucide-bot',
-  private: 'i-lucide-message-circle',
-  shared: 'i-lucide-users',
-  telegram: 'i-lucide-send',
-  slack: 'i-lucide-slack',
-  place: 'i-lucide-hash',
-};
+const ICONS = MARK_ICONS;
 </script>
 
 <template>

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDrafts } from '../../src/app/drafts.js';
 import { createInputHistory } from '../../src/app/history.js';
 import { createImages } from '../../src/app/images.js';
+import { createPlace } from '../../src/app/place.js';
 import ConsoleScreen from '../../src/console/ConsoleScreen.vue';
 import ConsoleTab from '../../src/console/ConsoleTab.vue';
 import { chatsLoaded } from '../../src/state/index.js';
@@ -24,9 +25,11 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-function screen(session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {} })) {
+function screen(session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {} }), at: { project?: number } = {}) {
   const storage = memoryStorage();
-  return mount(ConsoleScreen, { props: { session, images, openLink: () => undefined, drafts: createDrafts(storage), history: createInputHistory(storage) }, global, attachTo: document.body });
+  const place = createPlace(storage);
+  place.set({ shown: null, project: at.project ?? null });
+  return mount(ConsoleScreen, { props: { session, images, openLink: () => undefined, drafts: createDrafts(storage), history: createInputHistory(storage), place }, global, attachTo: document.body });
 }
 
 describe('the tab of a console in the tiling', () => {
@@ -72,10 +75,34 @@ describe('the console view on a narrow screen', () => {
     const view = screen(session);
     await flushPromises();
     expect(view.find('[data-console-tab-chat="ws:p5"]').exists(), 'its console is not in the layout').toBe(false);
-    await view.get('[data-console-personal]').trigger('click');
+    await view.get('[data-console-bound="ws:p5"]').trigger('click');
     await flushPromises();
     expect(view.get('[role="tab"][aria-selected="true"]').attributes('data-console-tab-chat')).toBe('ws:p5');
     expect(session.calls.createChat, 'the private chat is opened, not made').not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('keeps the places of messengers of the project at hand too, with their marks on the buttons and the tabs', async () => {
+    const session = fakeSession({
+      projects: [{ id: 3, name: 'Site', goal: '', status: 'active', access: 'own' }],
+      chats: [
+        chat('ws:c1', { title: 'Notes', project: 3 }),
+        chat('telegram:-1001', { kind: 'place', messenger: 'telegram', title: 'Team group', project: 3 }),
+        chat('slack:C1', { kind: 'place', messenger: 'slack', title: 'dev', project: 3 }),
+      ],
+      pages: {},
+    });
+    session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 1, dropped: [] });
+    const view = screen(session, { project: 3 });
+    await flushPromises();
+    expect(view.findAll('[data-console-bound]').map(b => [b.attributes('data-console-bound'), b.text()])).toEqual([['slack:C1', 'dev'], ['telegram:-1001', 'Team group']]);
+    expect(view.get('[data-console-bound="telegram:-1001"]').attributes('title')).toContain('Telegram');
+    expect(view.find('[data-console-tab-chat="ws:c1"] [data-console-tab-mark]').exists(), 'a chat of the app needs no mark').toBe(false);
+    await view.get('[data-console-bound="telegram:-1001"]').trigger('click');
+    await flushPromises();
+    const tab = view.get('[role="tab"][aria-selected="true"]');
+    expect(tab.attributes('data-console-tab-chat')).toBe('telegram:-1001');
+    expect(tab.find('[data-console-tab-mark="telegram"]').exists()).toBe(true);
     view.unmount();
   });
 

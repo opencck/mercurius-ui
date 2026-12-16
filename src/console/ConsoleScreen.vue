@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import UInput from '@nuxt/ui/components/Input.vue';
 import UModal from '@nuxt/ui/components/Modal.vue';
 import USelect from '@nuxt/ui/components/Select.vue';
@@ -12,7 +13,7 @@ import { createInputHistory, type InputHistory } from '../app/history.js';
 import type { Images } from '../app/images.js';
 import { createPlace, type PlaceStore } from '../app/place.js';
 import type { Session } from '../app/session.js';
-import { markOf, sidebarOf } from '../app/sidebar.js';
+import { MARK_ICONS, markOf, sidebarOf, type ChatMark } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import { layoutKey, own, personalChat } from '../state/index.js';
 import InlineTitle from '../components/InlineTitle.vue';
@@ -76,6 +77,25 @@ const group = computed(() => sidebarOf(agent.value).groups.find(g => g.project =
 // chat of the list: closing its console only takes it off the layout. Without a project it is always one press away.
 // spec: brief/client-app.md#вид-консоль (main repository) — личный чат не теряется
 const personal = computed(() => (projectId.value !== null || agent.value.member === null ? null : personalChat(agent.value.member.id)));
+/** what a console shows beside its title: nothing for a chat of the app, the mark of what the chat is bound to otherwise */
+const markOn = (chat: string): ChatMark | null => {
+  if (chat === personal.value) {
+    return 'personal';
+  }
+  const item = own(agent.value.chats, chat);
+  const mark = item === undefined ? null : markOf(item);
+  return mark === 'private' ? null : mark;
+};
+/** how many bound chats the bar holds; the rest are in the palette */
+const BOUND_SHOWN = 6;
+// The chats that are bound to something outside the consoles — the private chat with the agent, the places of
+// messengers of this project — are not made here and are not lost with their pane: each has a button that opens its
+// console again (or shows the open one).
+// spec: brief/client-app.md#вид-консоль (main repository) — привязанные чаты не теряются
+const bound = computed(() => [
+  ...(personal.value === null ? [] : [{ chat: personal.value, mark: 'personal' as ChatMark, title: t('console.personal') }]),
+  ...(group.value?.chats ?? []).filter(c => c.chat.kind === 'place' && !c.chat.archived).map(c => ({ chat: c.chat.id, mark: c.mark, title: c.chat.title })),
+].slice(0, BOUND_SHOWN));
 /** the chats a console of this project may show: its chats, and the private chat without a project */
 const chats = computed(() => {
   const list = (group.value?.chats ?? []).map(c => c.chat.id);
@@ -457,10 +477,11 @@ const presetItems = computed(() => [[
       <USelect v-model="project" :items="projectItems" size="sm" class="w-48" :aria-label="t('console.project')" data-console-project />
       <UButton size="sm" icon="i-lucide-square-terminal" data-console-new @click="newConsole('right')">{{ t('console.new') }}</UButton>
       <UButton
-        v-if="personal !== null" size="sm" color="neutral" variant="ghost" icon="i-lucide-user" :title="t('console.personalHint')" data-console-personal
-        @click="openChat(personal)"
+        v-for="b in bound" :key="b.chat" size="sm" color="neutral" variant="ghost" :icon="MARK_ICONS[b.mark]" class="max-w-36 min-w-0"
+        :title="t('kind.' + b.mark) + ': ' + b.title + (b.mark === 'personal' ? ' — ' + t('console.personalHint') : '')" :data-console-bound="b.chat"
+        @click="openChat(b.chat)"
       >
-        {{ t('console.personal') }}
+        <span class="truncate">{{ b.title }}</span>
       </UButton>
       <UDropdownMenu :items="presetItems">
         <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-layout-dashboard" data-console-layouts>{{ t('console.layouts') }}</UButton>
@@ -488,7 +509,7 @@ const presetItems = computed(() => [[
             @click="tab = p.id"
             @dblclick="renaming = canRename(p.chat) ? p.id : null"
           >
-            {{ titleOf(p.chat) }}
+            <UIcon v-if="markOn(p.chat) !== null" :name="MARK_ICONS[markOn(p.chat)!]" class="me-1 align-[-2px]" :data-console-tab-mark="markOn(p.chat)" />{{ titleOf(p.chat) }}
           </button>
         </template>
       </div>
@@ -525,6 +546,7 @@ const presetItems = computed(() => [[
       <template #defaultTab="{ api: pane, params }">
         <ConsoleTab
           :title="titleOf((params as { chat: string }).chat)"
+          :mark="markOn((params as { chat: string }).chat)"
           :can-rename="canRename((params as { chat: string }).chat)"
           @rename="rename((params as { chat: string }).chat, $event)"
           @close="pane.close()"
