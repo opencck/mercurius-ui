@@ -6,7 +6,7 @@
 import { h } from 'vue';
 import type { InjectionKey, VNode, VNodeChild } from 'vue';
 import { t } from '../i18n.js';
-import type { HlNode } from './highlight.js';
+import CodeBlock from './CodeBlock.js';
 import { safeImageUrl } from './markdown.js';
 import type { MdNode } from './markdown.js';
 
@@ -19,10 +19,6 @@ export interface RenderContext {
 }
 
 export const RENDER_CONTEXT: InjectionKey<RenderContext> = Symbol('mercurius.render');
-
-function highlighted(nodes: HlNode[]): VNodeChild[] {
-  return nodes.map(n => (typeof n === 'string' ? n : h('span', { class: 'hljs-' + (n.scope.split('.')[0] ?? '') }, highlighted(n.children))));
-}
 
 function link(href: string | null, children: VNodeChild[], ctx: RenderContext): VNode {
   const open = ctx.openLink;
@@ -73,9 +69,7 @@ export function renderNodes(nodes: MdNode[], ctx: RenderContext): VNodeChild[] {
       case 'code':
         return h('code', { class: 'm-md-code-inline' }, n.text);
       case 'codeBlock':
-        return h('pre', { class: 'm-md-code', 'data-lang': n.lang === '' ? undefined : n.lang }, [
-          h('code', n.highlighted === null ? n.text : highlighted(n.highlighted)),
-        ]);
+        return h(CodeBlock, { text: n.text, lang: n.lang, highlighted: n.highlighted });
       case 'image':
         return image(n.src, n.alt, ctx);
       case 'link':

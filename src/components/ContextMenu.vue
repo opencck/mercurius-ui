@@ -2,6 +2,7 @@
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { menuFor, type MenuItem, type MenuSections } from '../app/context-menu.js';
+import { copyText } from '../app/copy.js';
 import { useCarrierEdit } from '../carrier.js';
 
 // The menu of the right button for the whole window: one listener, the place under the pointer resolved once, the menu
@@ -24,7 +25,7 @@ const env = () => ({
   edit,
   openLink: props.openLink ?? null,
   copyText: (text: string) => {
-    void navigator.clipboard?.writeText(text).catch(() => undefined);
+    void copyText(text);
   },
 });
 

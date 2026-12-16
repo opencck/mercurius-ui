@@ -17,6 +17,7 @@ import VoiceMessage from '../chat/VoiceMessage.vue';
 import { AGENT_NAME, type Session } from '../app/session.js';
 import { projectName } from '../app/sidebar.js';
 import MessageText from '../components/MessageText.js';
+import { copyText } from '../app/copy.js';
 import { t } from '../i18n.js';
 import type { ChatMessage } from '../protocol/index.js';
 import { own, type Step } from '../state/index.js';
@@ -202,7 +203,7 @@ useMenu(root, (target) => {
   }
   const part = target.message!.selected ? target.message!.text : m.text;
   return [[
-    ...(m.text !== '' ? [{ label: t('menu.copyMessage'), icon: 'i-lucide-copy', run: () => void navigator.clipboard?.writeText(m.text).catch(() => undefined) }] : []),
+    ...(m.text !== '' ? [{ label: t('menu.copyMessage'), icon: 'i-lucide-copy', run: () => void copyText(m.text) }] : []),
     ...(props.canWrite && part !== '' ? [{ label: t('menu.quoteInput'), icon: 'i-lucide-quote', run: () => quote(part) }] : []),
   ]];
 });

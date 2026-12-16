@@ -8,6 +8,7 @@ import { isAudio, isImage, type Images } from '../app/images.js';
 import VoiceMessage from './VoiceMessage.vue';
 import { AGENT_NAME, type Session } from '../app/session.js';
 import MessageText from '../components/MessageText.js';
+import { copyText } from '../app/copy.js';
 import { t } from '../i18n.js';
 import type { ChatMessage, FileRef } from '../protocol/index.js';
 import type { Step } from '../state/index.js';
@@ -54,12 +55,9 @@ function imageOf(f: FileRef): string | null {
 }
 
 async function copy(m: ChatMessage): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(m.text);
+  if (await copyText(m.text)) {
     copied.value = m.id;
     setTimeout(() => { if (copied.value === m.id) copied.value = null; }, 1500);
-  } catch {
-    // no clipboard here (an insecure page, a denied permission): nothing to do
   }
 }
 
