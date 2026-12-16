@@ -365,6 +365,8 @@ export function createSession(options: SessionOptions): Session {
   async function act(run: () => Promise<unknown>): Promise<boolean> {
     try {
       await run();
+      // a refusal told before is over: the person has done it now
+      error.value = '';
       void refreshChats();
       return true;
     } catch (e) {

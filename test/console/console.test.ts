@@ -10,7 +10,7 @@ import { createInputHistory } from '../../src/app/history.js';
 import ConsolePane from '../../src/console/ConsolePane.vue';
 import { withPane, preset } from '../../src/console/layout.js';
 import { useLang } from '../../src/i18n.js';
-import { eventReceived } from '../../src/state/index.js';
+import { chatsLoaded, eventReceived } from '../../src/state/index.js';
 import { memoryStorage } from '../../src/settings/index.js';
 import { chat, fakeSession, message } from '../chat/fake-session.js';
 
@@ -83,6 +83,19 @@ describe('a console pane', () => {
     const old = pane(fakeSession({ chats: [chat('ws:c1', { project: 8 })], projects, pages: { 'ws:c1': [] }, features: ['info'] }));
     await flushPromises();
     expect(old.get('[data-console-status]').text()).toContain('News');
+  });
+
+  it('reads the info again when the private chat is made shared: its context is the project of the place', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { project: 8 })], pages: { 'ws:c1': [] }, features: ['info', 'context'] });
+    const base = { project: 8, model: null, effort: null, usage: null, context: null, choice: null };
+    session.calls.chatInfo.mockResolvedValue({ ...base, conversationContext: { id: 'project:8', kind: 'project' as const, project: 8, title: 'News' } });
+    const view = pane(session);
+    await flushPromises();
+    expect(view.find('[data-context-select]').exists()).toBe(true);
+    session.calls.chatInfo.mockResolvedValue({ ...base, conversationContext: null });
+    session.set(s => chatsLoaded(s, 'main', [chat('ws:c1', { project: 8, kind: 'shared' })]));
+    await flushPromises();
+    expect(view.find('[data-context-select]').exists()).toBe(false);
   });
 
   it('offers the model of the chat on its status line to who may choose it', async () => {

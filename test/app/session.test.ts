@@ -170,6 +170,10 @@ describe('the session of a carrier', () => {
       'chat.stop': () => {
         throw new Error('not yours');
       },
+      'chats.share': () => {
+        throw new Error('busy');
+      },
+      'chats.rename': () => ({ ok: true }),
     });
     const session = createSession({ dial: agent.dial, server: 'https://a.example' });
     session.start('wss://a.example/connect/ws');
@@ -180,6 +184,10 @@ describe('the session of a carrier', () => {
 
     await session.stopRun('app:1');
     expect(session.error.value).toBe('not yours');
+    expect(await session.shareChat('ws:c1')).toBe(false);
+    expect(session.error.value, 'in words, not the code of the refusal').toContain('The agent works in this chat now');
+    expect(await session.renameChat('ws:c1', 'Draft')).toBe(true);
+    expect(session.error.value, 'a refusal told before is over').toBe('');
     session.stop();
   });
 

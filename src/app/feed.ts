@@ -191,6 +191,12 @@ export function useChatInfo(session: Session, chat: () => string, status: () => 
       void load();
     }
   });
+  // a private chat made shared: it has no context of its own any more
+  watch(() => own(session.agent.value.chats, chat())?.kind, (now, before) => {
+    if (now !== undefined && before !== undefined) {
+      void load();
+    }
+  });
   // `reload` — for who changed what the header shows (the model of the chat)
   return { info, reload: (): void => void load() };
 }
