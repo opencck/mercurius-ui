@@ -69,6 +69,8 @@ const paletteOpen = ref(false);
 const query = ref('');
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let writtenVersion = -1;
+/** writes of the layout on their way to the server */
+let writing = 0;
 /** the layout as last read or written, so applying it (dockview tells of the change a moment later) writes nothing */
 let lastJson = '';
 /** saving waits for a layout read from the server: a failed read must not replace the layout kept there */
@@ -281,11 +283,25 @@ function write(at: number | null, next: Envelope): void {
     return;
   }
   lastJson = json;
+  writing += 1;
   void props.session.putLayout(at, next as unknown as Record<string, unknown>).then((v) => {
+    writing -= 1;
     if (v !== null) {
       writtenVersion = v;
     }
+    // a notice held back while the write was on its way: another device wrote after this one
+    if (writing === 0 && at === projectId.value) {
+      takeChange();
+    }
   });
+}
+
+/** Reads the layout again when a device other than this one changed it. */
+function takeChange(): void {
+  const known = own(agent.value.layouts, layoutKey(projectId.value));
+  if (known?.stale === true && known.version !== writtenVersion) {
+    void load();
+  }
 }
 
 function save(): void {
@@ -356,9 +372,12 @@ watch(() => agent.value.connection === 'online', (online) => {
 });
 
 // another device of the member changed the layout of this project: take it
-watch(() => own(agent.value.layouts, layoutKey(projectId.value)), (known) => {
-  if (known?.stale === true && known.version !== writtenVersion) {
-    void load();
+// The server tells every device of the member, the writing one too, and the notice comes before the answer to the
+// write: while a write of this view is on its way the notice waits for its version, or the view would take its own
+// change for another's and build its consoles anew.
+watch(() => own(agent.value.layouts, layoutKey(projectId.value)), () => {
+  if (writing === 0) {
+    takeChange();
   }
 });
 

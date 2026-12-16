@@ -7,7 +7,7 @@ import { createImages } from '../../src/app/images.js';
 import { createPlace } from '../../src/app/place.js';
 import ConsoleScreen from '../../src/console/ConsoleScreen.vue';
 import ConsoleTab from '../../src/console/ConsoleTab.vue';
-import { chatsLoaded } from '../../src/state/index.js';
+import { chatsLoaded, noticeReceived } from '../../src/state/index.js';
 import { preset } from '../../src/console/layout.js';
 import { useLang } from '../../src/i18n.js';
 import { memoryStorage } from '../../src/settings/index.js';
@@ -244,6 +244,31 @@ describe('the console view on a narrow screen', () => {
     key('Digit0');
     await flushPromises();
     expect(size()).toBe('');
+    view.unmount();
+  });
+
+  it('does not take its own write for a change of another device: the notice comes before the answer', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {} });
+    session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 3, dropped: [] });
+    // the server tells every device of the member, the writing one too, before it answers the write
+    session.calls.putLayout.mockImplementation(() => {
+      session.set(s => noticeReceived(s, 'main', { type: 'layout.changed', project: null, version: 4 }));
+      return Promise.resolve(4);
+    });
+    const view = screen(session);
+    await flushPromises();
+    const node = view.get('[data-console]').element;
+    const ctrl = new KeyboardEvent('keydown', { code: 'Equal', ctrlKey: true, bubbles: true, cancelable: true });
+    Object.defineProperty(ctrl, 'getModifierState', { value: () => false });
+    window.dispatchEvent(ctrl);
+    await flushPromises();
+    expect(session.calls.putLayout).toHaveBeenCalledTimes(1);
+    expect(session.calls.layout, 'the layout is not read again').toHaveBeenCalledTimes(1);
+    expect(view.get('[data-console]').element, 'the console stays as it is').toBe(node);
+
+    session.set(s => noticeReceived(s, 'main', { type: 'layout.changed', project: null, version: 9 }));
+    await flushPromises();
+    expect(session.calls.layout, 'a change of another device is taken').toHaveBeenCalledTimes(2);
     view.unmount();
   });
 
