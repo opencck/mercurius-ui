@@ -196,7 +196,7 @@ describe('the console view on a narrow screen', () => {
     session.calls.layout.mockResolvedValue({ layout: kept as unknown as Record<string, unknown>, version: 1, dropped: [] });
     const view = screen(session);
     await flushPromises();
-    const size = (): string => (view.get('[data-console]').element as HTMLElement).style.getPropertyValue('--m-console-zoom');
+    const size = (): string => view.get('[data-console]').attributes('data-zoom') ?? '';
     const key = (code: string, init: KeyboardEventInit = { ctrlKey: true }): KeyboardEvent => {
       const e = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true, ...init });
       Object.defineProperty(e, 'getModifierState', { value: () => false });
@@ -209,16 +209,16 @@ describe('the console view on a narrow screen', () => {
     expect(key('Equal').defaultPrevented, 'the page is not zoomed').toBe(true);
     key('NumpadAdd');
     await flushPromises();
-    expect(size()).toBe('1.25');
+    expect(size()).toBe('125');
     expect(view.get('[data-console-zoom]').text()).toBe('125%');
     const written = session.calls.putLayout.mock.calls.at(-1)?.[1] as { panes: { chat: string; zoom?: number }[] };
     expect(written.panes.map(p => [p.chat, p.zoom])).toEqual([['ws:c1', 125], ['ws:c2', 150]]);
 
     key('Minus');
     await flushPromises();
-    expect(size()).toBe('1.1');
+    expect(size()).toBe('110');
     expect(key('Minus', { ctrlKey: true, altKey: true }).defaultPrevented, 'Ctrl+Alt+− is a new console below').toBe(true);
-    expect(size()).toBe('1.1');
+    expect(size()).toBe('110');
     await view.get('[data-console-zoom]').trigger('click');
     expect(size()).toBe('');
 
@@ -233,14 +233,14 @@ describe('the console view on a narrow screen', () => {
     expect(wheel(-100, 1000).defaultPrevented).toBe(true);
     wheel(-100, 1010);
     await flushPromises();
-    expect(size(), 'a fast wheel takes one step').toBe('1.1');
+    expect(size(), 'a fast wheel takes one step').toBe('110');
     wheel(100, 2000);
     await flushPromises();
     expect(size()).toBe('');
 
     await view.get('[data-console-tab-chat="ws:c2"]').trigger('click');
     await flushPromises();
-    expect(size(), 'the other console came with its own size').toBe('1.5');
+    expect(size(), 'the other console came with its own size').toBe('150');
     key('Digit0');
     await flushPromises();
     expect(size()).toBe('');

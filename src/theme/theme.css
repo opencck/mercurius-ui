@@ -112,8 +112,6 @@ body {
   font-size: 13.5px;
   line-height: 1.6;
   background: var(--ui-bg);
-  /* the size of one console, the member's own for the pane */
-  zoom: var(--m-console-zoom, 1);
   color: var(--ui-text);
 }
 .m-console-prompt { color: var(--m-console-prompt); }
