@@ -1,7 +1,8 @@
+import { createViewer } from '../../src/app/viewer.js';
 import { flushPromises, mount } from '@vue/test-utils';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import ui from '@nuxt/ui/vue-plugin';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { canGoBack, goBack } from '../../src/app/guards.js';
 import { createDrafts } from '../../src/app/drafts.js';
@@ -177,7 +178,7 @@ describe('the sidebar', () => {
 });
 
 describe('the feed', () => {
-  const props = (over: Record<string, unknown> = {}) => ({ chat: 'ws:c1', group: true, canWrite: true, buttons: false, images, openLink: () => undefined, download: null, ...over });
+  const props = (over: Record<string, unknown> = {}) => ({ chat: 'ws:c1', group: true, canWrite: true, buttons: false, images, viewer: createViewer(), openLink: () => undefined, download: null, ...over });
 
   it('names the authors in a group, quotes a reply and offers to reply', async () => {
     const session = fakeSession({
@@ -237,7 +238,55 @@ describe('the feed', () => {
     session.set(s => eventReceived(s, 'main', ev(4, { type: 'stream.stop', stream: 's1', text: 'Done', message: 'm9' }) as never));
     await nextTick();
     expect(view.find('[data-draft]').exists()).toBe(false);
-    expect(view.get('[data-message-id="m9"] [data-steps] summary').text()).toBe('Steps: 1');
+    expect(view.get('[data-message-id="m9"] [data-chat-steps-summary]').text()).toBe('1 steps done');
+  });
+
+  const info = (over: object = {}) => ({ tool: 'write_file', kind: 'edit', target: 'src/a.ts', note: '+12 −3', reason: '', group: '', fold: false, approved: false, detail: 7, ...over });
+  const step = (id: string, over: object = {}) => ({ id, title: id, state: 'done' as const, info: info(over) });
+
+  it('counts the steps in one line, gives a card to what changed something, and opens both in the panel', async () => {
+    const steps = [step('r', { tool: 'read_file', kind: 'read', group: 'read', fold: true }), step('w', { group: 'tool:write_file' }), { ...step('x', { tool: 'run_command', kind: 'command', group: 'command', note: 'exit 1' }), state: 'failed' as const }];
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { steps })] } });
+    const given = props({ group: false });
+    const open = vi.spyOn(given.viewer, 'open');
+    const view = mount(ChatFeed, { props: { session, ...given }, global });
+    expect(view.find('details').exists()).toBe(false);
+    expect(view.get('[data-chat-steps-summary]').text()).toContain('Read 1');
+    expect(view.get('[data-chat-steps-failed]').text()).toContain('1');
+    expect(view.findAll('[data-chat-step]').map(c => c.attributes('data-chat-step'))).toEqual(['w', 'x']);
+    expect(view.get('[data-chat-step="w"]').text()).toContain('write_file(src/a.ts)');
+    await view.get('[data-chat-steps-summary]').trigger('click');
+    await view.get('[data-chat-step="w"]').trigger('click');
+    expect(open.mock.calls.map(c => c[0])).toEqual([
+      { kind: 'steps', chat: 'ws:c1', message: 'm1', stream: null, focus: null }, { kind: 'steps', chat: 'ws:c1', message: 'm1', stream: null, focus: 'w' },
+    ]);
+    expect(session.calls.stepDetail, 'a card reads nothing').not.toHaveBeenCalled();
+  });
+
+  it('shows five cards of many, and the beginning of long code', async () => {
+    const steps = Array.from({ length: 7 }, (_, i) => step('s' + String(i)));
+    const text = '```ts\n' + Array.from({ length: 80 }, (_, i) => 'const a' + String(i) + ' = 1;').join('\n') + '\n```';
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { steps, text })] } });
+    const given = props({ group: false });
+    const view = mount(ChatFeed, { props: { session, ...given }, global });
+    expect(view.findAll('[data-chat-step]')).toHaveLength(5);
+    expect(view.get('[data-chat-steps-more]').text()).toContain('2');
+    expect(view.findAll('.m-code-line')).toHaveLength(30);
+    expect(view.get('[data-code-whole]').text()).toBe('Show all 80 lines');
+    await view.get('[data-code-whole]').trigger('click');
+    expect(given.viewer.target.value).toMatchObject({ kind: 'code', chat: 'ws:c1', lang: 'ts' });
+    expect(view.findAll('.m-code-line'), 'the feed stays as it was').toHaveLength(30);
+  });
+
+  it('opens a text file in the panel and only names one it cannot show', async () => {
+    const f = (name: string, over: object = {}) => ({ name, mime: null, size: 10, file: 'f-' + name, kind: 'document', ...over });
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { files: [f('a.ts'), f('a.bin'), f('x', { kind: 'sticker' })] })] } });
+    const given = props({ group: false });
+    const view = mount(ChatFeed, { props: { session, ...given }, global });
+    expect(view.findAll('[data-chat-file]')).toHaveLength(1);
+    expect(view.text()).toContain('attachment: sticker');
+    await view.get('[data-chat-file]').trigger('click');
+    expect(given.viewer.target.value).toMatchObject({ kind: 'file', file: { name: 'a.ts' } });
   });
 
   it('keeps only the messages near the view in the page, however long the chat', () => {

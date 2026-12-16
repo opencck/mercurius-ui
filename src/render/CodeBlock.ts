@@ -4,13 +4,14 @@
 // the block has the same lines before and after, so a feed does not jump. The text is copied without its last line
 // break, so a pasted command does not run by itself.
 // spec: brief/client-app.md#код-и-diff (main repository)
-import { computed, defineComponent, h, ref } from 'vue';
+import { computed, defineComponent, h, inject, ref } from 'vue';
 import type { VNodeChild } from 'vue';
 import { t } from '../i18n.js';
 import CopyCode from './CopyCode.js';
 import { languageOf } from './languages.js';
 import type { Token } from './shiki.js';
 import { useTokens } from './use-tokens.js';
+import { OPEN_WHOLE } from './whole.js';
 
 /** lines of a block shown before "… +N lines" */
 export const LINES_SHOWN = 30;
@@ -23,7 +24,10 @@ export const pieces = (tokens: Token[] | undefined, text: string): VNodeChild[] 
 
 export const shownOf = (count: number, opened: boolean, limit = LINES_SHOWN): number => (opened || count <= limit + SLACK ? count : limit);
 
-export function moreButton(count: number, shown: number, opened: { value: boolean }, limit = LINES_SHOWN): VNodeChild {
+export function moreButton(count: number, shown: number, opened: { value: boolean }, limit = LINES_SHOWN, whole: { word: string; all: boolean; open: () => void } | null = null): VNodeChild {
+  if (count > limit + SLACK && whole !== null) {
+    return h('button', { type: 'button', class: 'm-code-more', 'data-code-whole': '', onClick: whole.open }, t(whole.word).replace('{n}', String(whole.all ? count : count - shown)));
+  }
   return count <= limit + SLACK ? null : h('button', {
     type: 'button', class: 'm-code-more', 'data-code-more': '', onClick: () => { opened.value = !opened.value; },
   }, opened.value ? t('code.less') : t('code.more').replace('{n}', String(count - shown)));
@@ -43,6 +47,7 @@ export default defineComponent({
   setup(props) {
     const root = ref<HTMLElement | null>(null);
     const opened = ref(false);
+    const whole = inject(OPEN_WHOLE, null);
     const code = computed(() => props.text.replace(/\r?\n$/, ''));
     const language = computed(() => languageOf(props.lang));
     const lines = computed(() => code.value.split('\n'));
@@ -56,7 +61,7 @@ export default defineComponent({
           h('code', lines.value.slice(0, shown).map((line, i) => h('span', { key: i, class: 'm-code-line', 'data-no': numbered ? i + 1 : undefined },
             [...pieces(tokens.value?.[i], line), i < shown - 1 ? '\n' : '']))),
         ]),
-        moreButton(lines.value.length, shown, opened, props.limit),
+        moreButton(lines.value.length, shown, opened, props.limit, whole === null ? null : { ...whole, open: () => whole.open({ kind: 'code', text: code.value, lang: props.lang }) }),
         h('div', { class: 'm-code-tools' }, [
           language.value === '' ? null : h('span', { 'data-code-name': '' }, language.value),
           h(CopyCode, { text: code.value }),

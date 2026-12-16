@@ -1,5 +1,6 @@
-/* DESIGN.md Console: the console view and every block of code have a palette of their own in each theme of the app —
-   in the dark one the palette of Claude Code the agent owner gave, on black; in the light one its own, on white. The
+/* DESIGN.md Console: the console view and every block of code have a palette of their own — black (the one of Claude
+   Code the agent owner gave), dark (the colours of the dark theme of the app) or light. The member chooses it, or it
+   goes by the theme; the settings name it on the root (`data-palette`), light is what there is without a name. The
    tokens of Nuxt UI are set anew inside, so whatever is drawn there (menus of the status line, badges) takes the same
    palette. `--s-*` are the colours of code by the role of a piece (render/shiki-theme.ts holds the same values). */
 .m-console, .m-code, .m-dockview {
@@ -31,7 +32,7 @@
   --s-parameter: #b05200;
   color-scheme: light;
 }
-.dark :is(.m-console, .m-code, .m-dockview) {
+[data-palette='black'] :is(.m-console, .m-code, .m-dockview) {
   --c-bg: #000000;
   --c-strong: #ffffff;
   --c-text: #bfbfbf;
@@ -58,6 +59,35 @@
   --s-number: #ae81ff;
   --s-comment: #75715e;
   --s-parameter: #fd971f;
+  color-scheme: dark;
+}
+[data-palette='dark'] :is(.m-console, .m-code, .m-dockview) {
+  --c-bg: #070d18;
+  --c-strong: #e8f1f7;
+  --c-text: #c3cfdb;
+  --c-quiet: #8796a8;
+  --c-dim: #5d6d84;
+  --c-line: #22324a;
+  --c-request: #15233a;
+  --c-system: #e4c35f;
+  --c-system2: #4cc9dc;
+  --c-status: #ef9070;
+  --c-ok: #5cc070;
+  --c-error: #e87878;
+  --c-del-bg: #3b1219;
+  --c-del: #e87878;
+  --c-add-bg: #0a3020;
+  --c-add: #5cc070;
+  --c-path: #a9b4f5;
+  --c-muted-bg: #0b1422;
+  --c-raised-bg: #1b2c47;
+  --s-keyword: #f7608a;
+  --s-type: #5cd3e8;
+  --s-name: #a9d85a;
+  --s-string: #e4d27a;
+  --s-number: #b493ff;
+  --s-comment: #76859a;
+  --s-parameter: #f5a04a;
   color-scheme: dark;
 }
 .m-console, .m-code, .m-dockview {

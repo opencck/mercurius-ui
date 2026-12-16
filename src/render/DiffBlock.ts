@@ -3,13 +3,14 @@
 // beginning. Where the lines come from does not matter here: a ```diff block of an answer, or a step of the agent.
 // spec: brief/client-app.md#код-и-diff (main repository)
 // ref: references/hermes-agent/apps/desktop/src/components/chat/syntax-diff.tsx@e96221fa:L15-L27 — подсветка языком файла под подложкой строки
-import { computed, defineComponent, h, ref } from 'vue';
+import { computed, defineComponent, h, inject, ref } from 'vue';
 import type { PropType } from 'vue';
 import { LINES_SHOWN, moreButton, pieces, shownOf } from './CodeBlock.js';
 import CopyCode from './CopyCode.js';
 import type { DiffFile } from './diff.js';
 import { languageOfFile } from './languages.js';
 import { useTokens } from './use-tokens.js';
+import { OPEN_WHOLE } from './whole.js';
 
 const SIGN = { add: '+', remove: '-', context: ' ', gap: ' ' } as const;
 
@@ -25,6 +26,7 @@ export default defineComponent({
   setup(props) {
     const root = ref<HTMLElement | null>(null);
     const opened = ref(false);
+    const whole = inject(OPEN_WHOLE, null);
     const lines = computed(() => props.file.lines);
     const tokens = useTokens(root, () => ({
       code: lines.value.map(l => l.text).join('\n'), language: props.file.path === null ? '' : languageOfFile(props.file.path), waiting: props.waiting,
@@ -42,7 +44,7 @@ export default defineComponent({
             key: i, class: ['m-code-line', 'm-diff-' + l.kind], 'data-no': (l.kind === 'remove' ? l.oldNo : l.newNo) ?? '', 'data-sign': SIGN[l.kind],
           }, [...pieces(l.kind === 'gap' ? undefined : tokens.value?.[i], l.text), i < shown - 1 ? '\n' : '']))),
         ]),
-        moreButton(lines.value.length, shown, opened, props.limit),
+        moreButton(lines.value.length, shown, opened, props.limit, whole === null ? null : { ...whole, open: () => whole.open({ kind: 'diff', file: props.file }) }),
         h('div', { class: 'm-code-tools' }, [h(CopyCode, { text: lines.value.filter(l => l.kind !== 'gap').map(l => SIGN[l.kind] + l.text).join('\n') })]),
       ]);
     };

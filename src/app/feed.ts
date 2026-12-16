@@ -12,6 +12,22 @@ import type { Session } from './session.js';
 /** closer than this to the bottom, new messages keep the view at the bottom; closer to the top, older ones load */
 const STICK = 80;
 
+/** The steps of each finished turn of a conversation, by the message its answer became. */
+export function stepsByMessage(c: Conversation): Map<string, Step[]> {
+  const out = new Map<string, Step[]>();
+  for (const m of c.messages) {
+    if (m.steps !== undefined) {
+      out.set(m.id, m.steps);
+    }
+  }
+  for (const s of c.streams) {
+    if (s.done && s.message !== null && s.steps.length > 0 && !out.has(s.message)) {
+      out.set(s.message, s.steps);
+    }
+  }
+  return out;
+}
+
 export type FeedOptions = { session: Session; chat: () => string; guess: number };
 
 export function useFeed(o: FeedOptions) {
@@ -43,20 +59,7 @@ export function useFeed(o: FeedOptions) {
     }
   };
   /** the steps of each finished turn, by the message its answer became */
-  const stepsOf = computed(() => {
-    const out = new Map<string, Step[]>();
-    for (const m of messages.value) {
-      if (m.steps !== undefined) {
-        out.set(m.id, m.steps);
-      }
-    }
-    for (const s of conversation.value.streams) {
-      if (s.done && s.message !== null && s.steps.length > 0 && !out.has(s.message)) {
-        out.set(s.message, s.steps);
-      }
-    }
-    return out;
-  });
+  const stepsOf = computed(() => stepsByMessage(conversation.value));
   const byId = computed(() => new Map(messages.value.map(m => [m.id, m] as const)));
 
   const stickToEnd = (): void => {

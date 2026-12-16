@@ -13,3 +13,4 @@ export * from './offline.js';
 export * from './session.js';
 export * from './sidebar.js';
 export * from './type-focus.js';
+export * from './viewer.js';

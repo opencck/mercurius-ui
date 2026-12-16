@@ -5,7 +5,7 @@ import { t } from '../i18n.js';
 import type { SettingsStore } from '../settings/index.js';
 import SettingsPanel from './SettingsPanel.vue';
 
-// The settings button of the header: a popover with the language, the theme and the view at start.
+// The settings button of the header: a popover with the language, the theme and the palette of the console.
 defineProps<{ store?: SettingsStore }>();
 </script>
 

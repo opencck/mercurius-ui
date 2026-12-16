@@ -1,0 +1,138 @@
+<script setup lang="ts">
+import UButton from '@nuxt/ui/components/Button.vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { stepsByMessage } from '../app/feed.js';
+import { useBack } from '../app/guards.js';
+import type { Images } from '../app/images.js';
+import type { Session } from '../app/session.js';
+import type { Viewer } from '../app/viewer.js';
+import { t } from '../i18n.js';
+import type { FileRef } from '../protocol/index.js';
+import CodeBlock from '../render/CodeBlock.js';
+import DiffBlock from '../render/DiffBlock.js';
+import { own, personalChat, type Step } from '../state/index.js';
+import ViewerFile from './ViewerFile.vue';
+import ViewerSteps from './ViewerSteps.vue';
+import './words.js';
+
+// What a feed only names, whole: the steps of a turn, code, changes, a file. One panel for both views; the view says
+// where it stands — a column at the side of a chat, over the consoles, the whole window where there is no room. Esc and
+// the step back close it, and the keyboard returns to where it was opened from.
+// spec: brief/client-app.md#панель-просмотра (main repository)
+const props = defineProps<{
+  viewer: Viewer;
+  session: Session;
+  images: Images;
+  mode: 'side' | 'over' | 'full';
+  download?: ((chat: string, file: FileRef) => void) | null | undefined;
+}>();
+
+const root = ref<HTMLElement | null>(null);
+const stepsView = ref<InstanceType<typeof ViewerSteps> | null>(null);
+const target = computed(() => props.viewer.target.value);
+const large = ref(false);
+const at = computed(() => (large.value ? 'full' : props.mode));
+/** it covers what lies under it: the keyboard stays inside */
+const covers = computed(() => at.value !== 'side');
+
+const steps = computed<Step[]>(() => {
+  const v = target.value;
+  if (v?.kind !== 'steps') {
+    return [];
+  }
+  const c = own(props.session.agent.value.conversations, v.chat);
+  if (c === undefined) {
+    return [];
+  }
+  const stream = v.stream === null ? undefined : c.streams.find(s => s.id === v.stream);
+  const message = v.message ?? stream?.message ?? null;
+  return (message === null ? undefined : stepsByMessage(c).get(message)) ?? stream?.steps ?? [];
+});
+const title = computed(() => {
+  const v = target.value;
+  return v === null ? '' : v.kind === 'steps' ? t('viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
+});
+const detailOf = (step: number) => (target.value === null ? Promise.resolve(null) : props.session.stepDetail(target.value.chat, step, true));
+
+// what belongs to a chat goes with it: left, deleted, taken away; so does what belongs to another member or agent
+watch(() => props.session.agent.value, (agent) => {
+  const v = target.value;
+  if (v === null) {
+    return;
+  }
+  if (agent.member === null || (v.chat !== personalChat(agent.member.id) && agent.connection === 'online' && !Object.hasOwn(agent.chats, v.chat))) {
+    props.viewer.keep(null);
+  }
+});
+watch(target, (v, before) => {
+  if (v === null) {
+    large.value = false;
+  } else if (before === null || !(v.kind === 'steps' && v.focus !== null)) {
+    // the steps take the keyboard to the step named themselves
+    void nextTick(() => {
+      if (root.value !== null && !root.value.contains(document.activeElement)) {
+        root.value.focus({ preventScroll: true });
+      }
+    });
+  }
+});
+useBack(() => target.value !== null, () => props.viewer.close());
+
+/** Something opened over the panel, or a line being edited, takes Esc first. */
+const busy = (e: KeyboardEvent): boolean => e.target instanceof HTMLInputElement
+  || document.querySelector('[role="dialog"][data-state="open"], [role="menu"][data-state="open"], [data-composer] [role="listbox"], [data-console] [role="listbox"]') !== null;
+function onEsc(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && target.value !== null && !busy(e)) {
+    // the same key stops a turn: not while there is a panel to close
+    e.preventDefault();
+    e.stopPropagation();
+    props.viewer.close();
+  }
+}
+onMounted(() => window.addEventListener('keydown', onEsc, true));
+onUnmounted(() => {
+  window.removeEventListener('keydown', onEsc, true);
+  props.viewer.keep(null);
+});
+
+function onKey(e: KeyboardEvent): void {
+  if (e.key === 'Tab' && covers.value) {
+    const all = [...root.value!.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], audio, video, [tabindex="0"]')];
+    const edge = e.shiftKey ? all[0] : all.at(-1);
+    if (all.length > 0 && (document.activeElement === edge || document.activeElement === root.value)) {
+      e.preventDefault();
+      (e.shiftKey ? all.at(-1) : all[0])!.focus();
+    }
+    return;
+  }
+  stepsView.value?.onKey(e);
+}
+</script>
+
+<template>
+  <aside
+    v-if="target !== null" ref="root" tabindex="-1" :role="covers ? 'dialog' : 'complementary'" :aria-modal="covers ? true : undefined" :aria-label="title" data-viewer :data-viewer-mode="at"
+    class="flex min-h-0 min-w-0 flex-col border-default bg-default outline-none"
+    :class="at === 'full' ? 'fixed inset-0 z-50' : at === 'over' ? 'absolute inset-y-0 end-0 z-40 w-[min(720px,90%)] border-s shadow-xl' : 'w-[clamp(360px,40%,640px)] shrink-0 border-s'"
+    @keydown="onKey"
+  >
+    <header class="flex shrink-0 items-center gap-1 border-b border-default px-3 py-1.5">
+      <h2 class="min-w-0 flex-1 truncate text-sm font-medium text-highlighted" :title="title" data-viewer-title>{{ title }}</h2>
+      <UButton
+        v-if="target.kind === 'file' && download != null && target.file.file !== null" size="xs" color="neutral" variant="ghost" icon="i-lucide-download" :aria-label="t('download')" :title="t('download')"
+        data-viewer-download @click="download(target.chat, target.file)"
+      />
+      <UButton
+        v-if="mode !== 'full'" size="xs" color="neutral" variant="ghost" :icon="large ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'" :aria-label="t(large ? 'viewer.restore' : 'viewer.expand')"
+        :title="t(large ? 'viewer.restore' : 'viewer.expand')" data-viewer-large @click="large = !large"
+      />
+      <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="t('viewer.close')" :title="t('viewer.close')" data-viewer-close @click="viewer.close()" />
+    </header>
+    <div class="m-console min-h-0 flex-1 overflow-auto overscroll-contain">
+      <ViewerSteps v-if="target.kind === 'steps'" :key="target.chat + (target.message ?? target.stream ?? '')" ref="stepsView" :steps="steps" :focus="target.focus" :detail-of="detailOf" />
+      <div v-else-if="target.kind === 'code'" class="p-3"><CodeBlock :text="target.text" :lang="target.lang" :limit="Infinity" /></div>
+      <div v-else-if="target.kind === 'diff'" class="p-3"><DiffBlock :file="target.file" :limit="Infinity" /></div>
+      <ViewerFile v-else :chat="target.chat" :file="target.file" :images="images" />
+    </div>
+  </aside>
+</template>

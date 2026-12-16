@@ -88,7 +88,8 @@ export type ChatInfo = {
 export type DiffLineOf = { kind: 'add' | 'remove' | 'context' | 'gap'; text: string; oldNo?: number; newNo?: number };
 export type StepFile = { path: string; isNew: boolean; added: number | null; removed: number | null; lines: DiffLineOf[]; more: number };
 /** What is behind the line of a step (`chat.step`): the files it changed, the beginning of what a command printed. */
-export type StepDetail = { files: StepFile[]; command: string | null; exit: number | null; output: string[]; total: number };
+/** `tail` — the last lines of an output, told when the whole was asked for; none of them is in `output` */
+export type StepDetail = { files: StepFile[]; command: string | null; exit: number | null; output: string[]; total: number; tail?: string[] };
 
 const LINE_KINDS: ReadonlySet<string> = new Set(['add', 'remove', 'context', 'gap']);
 
@@ -117,6 +118,7 @@ export function decodeStepDetail(v: unknown): StepDetail | null {
   return {
     files, command: optStr(v.command, 4000) ?? null, exit: typeof v.exit === 'number' && Number.isInteger(v.exit) ? v.exit : null,
     output: (v.output.slice(0, 100) as unknown[]).flatMap(l => str(l, 4000) ?? []), total: int(v.total, 0) ?? 0,
+    ...(Array.isArray(v.tail) ? { tail: (v.tail.slice(0, 400) as unknown[]).flatMap(l => str(l, 4000) ?? []) } : {}),
   };
 }
 

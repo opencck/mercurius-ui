@@ -111,7 +111,7 @@ export interface Session {
   projectFiles(project: number, path: string): Promise<ProjectFiles | null>;
   chatInfo(chat: string): Promise<ChatInfo | null>;
   /** What is behind the line of a step; null — nothing to show (no right, let go by its age, an older server). */
-  stepDetail(chat: string, step: number): Promise<StepDetail | null>;
+  stepDetail(chat: string, step: number, full?: boolean): Promise<StepDetail | null>;
   /** What the model of a chat can be (`chat.models`); null — not served, not this member's to choose, or refused. */
   chatModels(chat: string): Promise<ChatModels | null>;
   /** Gives the chat a model, null — back to the roles; false — not done (the error is told). */
@@ -432,8 +432,8 @@ export function createSession(options: SessionOptions): Session {
   // see is kept like an answer; any other failure is not: it is asked again
   const known = new Map<string, StepDetail | null>();
   let turn: Promise<unknown> = Promise.resolve();
-  function details(chat: string, step: number): Promise<StepDetail | null> {
-    const key = `${chat}\n${String(step)}`;
+  function details(chat: string, step: number, full: boolean): Promise<StepDetail | null> {
+    const key = `${chat}\n${String(step)}${full ? ' full' : ''}`;
     if (known.has(key)) {
       return Promise.resolve(known.get(key) ?? null);
     }
@@ -442,7 +442,7 @@ export function createSession(options: SessionOptions): Session {
         return known.get(key) ?? null;
       }
       try {
-        known.set(key, await client.stepDetail(chat, step));
+        known.set(key, await client.stepDetail(chat, step, full));
       } catch (e) {
         // only «there is none for you» is an answer; too many questions at once and a lost link pass
         if (!(e instanceof RpcError) || e.message !== NO_STEP) {
@@ -614,7 +614,7 @@ export function createSession(options: SessionOptions): Session {
     members: (chat) => (has('members') ? ask(() => client.chatMembers(chat)) : Promise.resolve(null)),
     project: (project) => (has('project') ? ask(() => client.project(project)) : Promise.resolve(null)),
     projectFiles: (project, path) => (has('project') ? ask(() => client.projectFiles(project, path)) : Promise.resolve(null)),
-    stepDetail: (chat, step) => (has('steps') ? details(chat, step) : Promise.resolve(null)),
+    stepDetail: (chat, step, full = false) => (has('steps') ? details(chat, step, full) : Promise.resolve(null)),
     chatInfo: (chat) => (has('info') ? client.chatInfo(chat).catch(() => null) : Promise.resolve(null)),
     chatModels: (chat) => (has('model') ? ask(() => client.chatModels(chat)) : Promise.resolve(null)),
     setChatModel: (chat, model) => (has('model') ? ask(async () => {

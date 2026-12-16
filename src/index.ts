@@ -4,10 +4,10 @@ export { addWords, currentLang, LANGS, t, useLang } from './i18n.js';
 export type { Lang } from './i18n.js';
 export type { ConnectionState } from './types.js';
 export {
-  applyTheme, createSettings, DEFAULT_SETTINGS, defaultStorage, loadSettings, memoryStorage, provideSettings, SETTINGS,
+  applyPalette, applyTheme, createSettings, DEFAULT_SETTINGS, defaultStorage, loadSettings, memoryStorage, PALETTES, paletteOf, provideSettings, SETTINGS,
   SETTINGS_KEYS, THEMES, useSettings, VIEW_KINDS,
 } from './settings/index.js';
-export type { Settings, SettingsStorage, SettingsStore, ShellMode, Theme, ViewKind } from './settings/index.js';
+export type { Palette, PaletteChoice, Settings, SettingsStorage, SettingsStore, ShellMode, Theme, ViewKind } from './settings/index.js';
 export { default as ManageScreen } from './manage/ManageScreen.vue';
 export {
   languageOf, MAX_HIGHLIGHT, MAX_MARKDOWN, parseDiff, parseBlock, parseBlocks, parseMarkdown, provideRender,
@@ -33,6 +33,7 @@ export { default as ChatScreen } from './chat/ChatScreen.vue';
 export { default as ChatPane } from './chat/ChatPane.vue';
 export { default as ChatSidebar } from './chat/ChatSidebar.vue';
 export { default as ConfirmDialog } from './chat/ConfirmDialog.vue';
+export { default as ViewerPanel } from './viewer/ViewerPanel.vue';
 export { default as ConsoleScreen } from './console/ConsoleScreen.vue';
 export { default as ConsolePane } from './console/ConsolePane.vue';
 export * from './console/layout.js';

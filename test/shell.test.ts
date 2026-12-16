@@ -64,17 +64,19 @@ describe('AppShell header', () => {
 });
 
 describe('SettingsPanel', () => {
-  it('marks the chosen values and remembers a new theme and view at start', async () => {
+  it('marks the chosen values and remembers a new theme and palette; the view is not asked about', async () => {
     const storage = memoryStorage();
     const store = createSettings(storage);
     const view = mount(SettingsPanel, { props: { store }, global });
 
     expect(view.get('[data-setting="theme"][data-value="dark"]').attributes('aria-pressed')).toBe('true');
     await view.get('[data-setting="theme"][data-value="light"]').trigger('click');
-    await view.get('[data-setting="view"][data-value="console"]').trigger('click');
+    await view.get('[data-setting="palette"][data-value="black"]').trigger('click');
+    expect(view.find('[data-setting="view"]').exists(), 'the last one is remembered by itself').toBe(false);
 
     expect(storage.get(SETTINGS_KEYS.theme)).toBe('light');
-    expect(storage.get(SETTINGS_KEYS.view)).toBe('console');
+    expect(storage.get(SETTINGS_KEYS.palette)).toBe('black');
+    expect(document.documentElement.dataset.palette).toBe('black');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(view.get('[data-setting="theme"][data-value="light"]').attributes('aria-pressed')).toBe('true');
   });

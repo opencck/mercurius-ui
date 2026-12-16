@@ -278,8 +278,8 @@ export class AppClient {
   }
 
   /** What is behind a step of a chat; refused alike when there is none and when it is not this member's to see. */
-  async stepDetail(chat: string, step: number): Promise<StepDetail> {
-    return this.typed('chat.step', { chat, step }, decodeStepDetail);
+  async stepDetail(chat: string, step: number, full = false): Promise<StepDetail> {
+    return this.typed('chat.step', { chat, step, ...(full ? { full } : {}) }, decodeStepDetail);
   }
 
   async chatInfo(chat: string): Promise<ChatInfo> {

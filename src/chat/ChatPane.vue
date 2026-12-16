@@ -6,6 +6,7 @@ import { useFileDrop } from '../app/drop.js';
 import { useTextDrop } from '../app/text-drop.js';
 import type { Images } from '../app/images.js';
 import type { Session } from '../app/session.js';
+import type { Viewer } from '../app/viewer.js';
 import { t } from '../i18n.js';
 import type { ChatMessage, FileRef } from '../protocol/index.js';
 import { own, personalChat } from '../state/index.js';
@@ -20,6 +21,7 @@ const props = defineProps<{
   session: Session;
   chat: string;
   images: Images;
+  viewer: Viewer;
   drafts: Drafts;
   openLink: (url: string) => void;
   download: ((chat: string, file: FileRef) => void) | null;
@@ -104,6 +106,7 @@ watch(() => props.chat, (chat, before) => {
       :can-write="canWrite"
       :buttons="personal"
       :images="images"
+      :viewer="viewer"
       :open-link="openLink"
       :download="download"
       @reply="reply"

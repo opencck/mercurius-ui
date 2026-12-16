@@ -1,0 +1,140 @@
+import ui from '@nuxt/ui/vue-plugin';
+import { flushPromises, mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
+import { createImages, isTextFile, MAX_TEXT, mediaBound, textOf } from '../../src/app/images.js';
+import { createViewer } from '../../src/app/viewer.js';
+import type { FileRef, StepDetail } from '../../src/protocol/index.js';
+import ViewerPanel from '../../src/viewer/ViewerPanel.vue';
+import { chat, fakeSession, message } from '../chat/fake-session.js';
+
+const global = { plugins: [ui], stubs: { UIcon: true } };
+const info = (over: object = {}) => ({ tool: 'run_command', kind: 'command', target: 'make', note: 'exit 1', reason: '', group: 'command', fold: false, approved: false, detail: 7, ...over });
+const steps = [{ id: 'a', title: 'a', state: 'done', info: info({ tool: 'read_file', fold: true, detail: 5 }) }, { id: 'b', title: 'b', state: 'failed', info: info() }];
+const file = (name: string, over: object = {}): FileRef => ({ name, mime: null, size: 10, file: 'f1', ...over });
+const bytes = (text: string | Uint8Array): Promise<Blob> => Promise.resolve(new Blob([text as never]));
+
+function panel(o: { detail?: StepDetail | null; text?: string | Uint8Array; mode?: 'side' | 'over' | 'full' } = {}) {
+  const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { steps } as never)] } });
+  session.calls.stepDetail.mockResolvedValue(o.detail ?? null);
+  const viewer = createViewer();
+  const images = createImages(() => Promise.resolve('/t'), () => bytes(o.text ?? 'x'), { make: () => 'blob:x', revoke: () => undefined });
+  const download = vi.fn();
+  const view = mount(ViewerPanel, { props: { viewer, session, images, mode: o.mode ?? 'side', download }, global, attachTo: document.body });
+  return { session, viewer, view, download };
+}
+const ofSteps = (focus: string | null = null) => ({ kind: 'steps', chat: 'ws:c1', message: 'm1', stream: null, focus }) as const;
+const key = (k: string): KeyboardEvent => new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+// spec: brief/client-app.md#панель-просмотра (main repository)
+describe('what the panel shows', () => {
+  it('gives the keyboard back to where it was opened from, and goes with its chat', () => {
+    const button = document.body.appendChild(document.createElement('button'));
+    const viewer = createViewer();
+    button.focus();
+    viewer.open({ kind: 'code', chat: 'a', text: 'x', lang: '' });
+    button.blur();
+    viewer.keep('a');
+    expect(viewer.target.value).not.toBeNull();
+    viewer.close();
+    expect(document.activeElement).toBe(button);
+    viewer.open({ kind: 'code', chat: 'a', text: 'x', lang: '' });
+    viewer.keep('b');
+    expect(viewer.target.value).toBeNull();
+  });
+
+  it('opens the step named with the whole of it: the beginning, what was skipped, the end', async () => {
+    const { session, viewer, view } = panel({ detail: { files: [], command: 'make', exit: 1, output: ['first'], total: 500, tail: ['last but one', 'last'] } });
+    viewer.open(ofSteps('b'));
+    await flushPromises();
+    expect(session.calls.stepDetail.mock.calls).toEqual([['ws:c1', 7, true]]);
+    expect(view.findAll('[data-console-output]').map(l => l.text())).toEqual(['first', 'last but one', 'last']);
+    expect(view.get('[data-console-skipped]').text()).toContain('497');
+    expect(view.get('[data-viewer-step="a"]').attributes('aria-expanded')).toBe('false');
+    view.unmount();
+  });
+
+  it('says in words that there are no details, the same for no right and for nothing kept', async () => {
+    const { viewer, view } = panel({ detail: null });
+    viewer.open(ofSteps());
+    await flushPromises();
+    expect(view.findAll('[data-viewer-step]')).toHaveLength(2);
+    expect(view.findAll('.m-md-code-box')).toHaveLength(0);
+    expect(view.find('[data-viewer-none]').exists()).toBe(true);
+    view.unmount();
+  });
+
+  it('goes over the steps with the arrows and closes on Esc without letting it through', async () => {
+    const { viewer, view } = panel();
+    const through = vi.fn();
+    document.body.addEventListener('keydown', through);
+    viewer.open(ofSteps());
+    await flushPromises();
+    const root = view.get('[data-viewer]').element;
+    expect(document.activeElement).toBe(root);
+    root.dispatchEvent(key('ArrowDown'));
+    expect((document.activeElement as HTMLElement).dataset.viewerStep).toBe('a');
+    document.activeElement!.dispatchEvent(key('j'));
+    expect((document.activeElement as HTMLElement).dataset.viewerStep).toBe('b');
+    through.mockClear();
+    document.body.dispatchEvent(key('Escape'));
+    await nextTick();
+    expect(through).not.toHaveBeenCalled();
+    expect(view.find('[data-viewer]').exists()).toBe(false);
+    document.body.dispatchEvent(key('Escape'));
+    expect(through, 'nothing to close: the key goes on').toHaveBeenCalledTimes(1);
+    document.body.removeEventListener('keydown', through);
+    view.unmount();
+  });
+
+  it('draws all the lines of code and names the language', async () => {
+    const { viewer, view } = panel({ mode: 'over' });
+    viewer.open({ kind: 'code', chat: 'ws:c1', text: 'a\n'.repeat(300), lang: 'ts' });
+    await nextTick();
+    expect(view.findAll('.m-code-line')).toHaveLength(300);
+    expect(view.find('.m-code-more').exists()).toBe(false);
+    expect(view.get('[data-viewer]').attributes('role')).toBe('dialog');
+    view.unmount();
+  });
+
+  it('draws a text as text, and gives a card to what is none', async () => {
+    const a = panel({ text: '<b onclick="x()">hi</b>' });
+    a.viewer.open({ kind: 'file', chat: 'ws:c1', file: file('a.html') });
+    await flushPromises();
+    expect(a.view.get('.m-md-code').text()).toContain('<b onclick="x()">hi</b>');
+    expect(a.view.find('.m-md-code b').exists()).toBe(false);
+    a.view.unmount();
+    const b = panel({ text: new Uint8Array([1, 0, 2]) });
+    b.viewer.open({ kind: 'file', chat: 'ws:c1', file: file('data.json') });
+    await flushPromises();
+    expect(b.view.get('[data-viewer-card]').text()).toContain('data.json');
+    await b.view.get('[data-viewer-download]').trigger('click');
+    expect(b.download).toHaveBeenCalledTimes(1);
+    b.view.unmount();
+  });
+
+  it('closes when its chat is taken away', async () => {
+    const { session, viewer, view } = panel();
+    viewer.open(ofSteps());
+    await flushPromises();
+    session.set(s => ({ ...s, agents: { ...s.agents, main: { ...s.agents.main!, chats: {} } } }));
+    await nextTick();
+    expect(viewer.target.value).toBeNull();
+    view.unmount();
+  });
+});
+
+describe('a file as text', () => {
+  it('is known by its name or type, bounded, and never bytes', () => {
+    expect([['a.ts', null], ['a.log', null], ['x', 'application/json'], ['x', 'text/plain; charset=utf-8']].every(([n, m]) => isTextFile(n!, m!))).toBe(true);
+    expect([['a.pdf', 'application/pdf'], ['a.png', 'image/png'], ['a.exe', null]].some(([n, m]) => isTextFile(n!, m!))).toBe(false);
+    expect(textOf(new Uint8Array(MAX_TEXT + 1).fill(65))).toBeNull();
+    expect(textOf(new Uint8Array([65, 0]))).toBeNull();
+    expect(textOf(new Uint8Array([65, 0xff]))).toBe('A\ufffd');
+    expect(['video/mp4', 'video/x-matroska', 'text/html', 'image/svg+xml'].map(t => mediaBound(t) > 0)).toEqual([true, false, false, false]);
+  });
+});

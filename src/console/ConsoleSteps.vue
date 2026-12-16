@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { t } from '../i18n.js';
 import type { StepDetail } from '../protocol/index.js';
 import type { Step } from '../state/index.js';
 import ConsoleStepDetail from './ConsoleStepDetail.vue';
-import { callOf, stepRows, summaryOf } from './steps.js';
+import { namedOf, outcomeOf, stepRows, summaryOf } from './steps.js';
 import './words.js';
 
 // The steps of a turn as lines `● name(target)`, the dot telling how a step went, under it `⎿` with the outcome and
@@ -20,13 +19,13 @@ const props = defineProps<{
   opened: ReadonlySet<string>;
   detailOf: (step: number) => Promise<StepDetail | null>;
 }>();
-const emit = defineEmits<{ toggle: [id: string] }>();
+/** `whole` — the rest of what is behind a step is asked for */
+const emit = defineEmits<{ toggle: [id: string]; whole: [step: string] }>();
 
 const rows = computed(() => stepRows(props.steps, props.live === true));
 const dot = (s: Step): string => (s.state === 'running' ? 'm-dot-running m-star' : s.state === 'failed' ? 'm-dot-failed' : 'm-dot-ok');
-/** The name and the target of a step: as the server tells them, else read out of the title. */
-const call = (s: Step): { name: string; target: string } | null => (s.info !== undefined ? { name: s.info.tool, target: s.info.target } : callOf(s.title));
-const outcome = (s: Step): string => [s.info?.note, s.state === 'failed' ? s.info?.reason : '', s.info?.approved === true ? t('console.allowed') : ''].filter(Boolean).join(' · ');
+const call = namedOf;
+const outcome = outcomeOf;
 </script>
 
 <template>
@@ -46,7 +45,7 @@ const outcome = (s: Step): string => [s.info?.note, s.state === 'failed' ? s.inf
           </span>
         </p>
         <p v-if="outcome(s) !== ''" class="m-line" :class="s.state === 'failed' ? 'm-failed' : 'm-quiet'" data-console-outcome><span class="m-dim">⎿</span><span class="break-words">{{ outcome(s) }}</span></p>
-        <ConsoleStepDetail v-if="s.info?.detail != null" :key="s.info.detail" :number="s.info.detail" :detail-of="detailOf" />
+        <ConsoleStepDetail v-if="s.info?.detail != null" :key="s.info.detail" :number="s.info.detail" :detail-of="detailOf" @whole="emit('whole', s.id)" />
       </template>
     </template>
   </div>

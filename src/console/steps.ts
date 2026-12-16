@@ -3,6 +3,7 @@
 // turn goes on the last two of them stay lines, so the feed does not jump under the eyes.
 // spec: brief/client-app.md#шаги-в-консоли (main repository)
 import { fill } from '../chat/words.js';
+import { t } from '../i18n.js';
 import type { Step } from '../state/index.js';
 import './words.js';
 
@@ -57,6 +58,12 @@ export function summaryOf(steps: Step[]): string {
   }).join(' · ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** The name and the target of a step: as the server tells them, else read out of the title; null — a title in words. */
+export const namedOf = (s: Step): { name: string; target: string } | null => (s.info !== undefined ? { name: s.info.tool, target: s.info.target } : callOf(s.title));
+
+/** How a step ended, in a few words: the counts, why it failed, that somebody allowed it. */
+export const outcomeOf = (s: Step): string => [s.info?.note, s.state === 'failed' ? s.info?.reason : '', s.info?.approved === true ? t('console.allowed') : ''].filter(Boolean).join(' · ');
 
 /** How long a turn goes on: `42s`, `3m 05s`. */
 export function spentOf(ms: number): string {

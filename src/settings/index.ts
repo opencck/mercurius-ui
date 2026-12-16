@@ -8,6 +8,10 @@ import { LANGS, useLang } from '../i18n.js';
 import type { Lang } from '../i18n.js';
 
 export type Theme = 'dark' | 'light';
+/** The colours of the console, of code and of changes: black as Claude Code, the dark ones of the app, light. */
+export type Palette = 'black' | 'dark' | 'light';
+/** `theme` — by the theme of the app: black in the dark one, light in the light one */
+export type PaletteChoice = 'theme' | Palette;
 /** The two views of the same chats: chat view and console view. */
 export type ViewKind = 'chat' | 'console';
 /** what the header switches between: the two views of the chats and the management (never the view at start) */
@@ -16,7 +20,8 @@ export type ShellMode = ViewKind | 'manage';
 export interface Settings {
   lang: Lang;
   theme: Theme;
-  /** the view the app opens in */
+  palette: PaletteChoice;
+  /** the view last chosen: the app opens in it */
   view: ViewKind;
   /** holding the space bar dictates into the input (spec: brief/client-app.md#диктовка-удержанием-пробела) */
   voiceInput: 'on' | 'off';
@@ -29,16 +34,18 @@ export interface SettingsStorage {
 }
 
 export const THEMES: readonly Theme[] = ['dark', 'light'];
+export const PALETTES: readonly PaletteChoice[] = ['theme', 'black', 'dark', 'light'];
 export const VIEW_KINDS: readonly ViewKind[] = ['chat', 'console'];
-export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', view: 'chat', voiceInput: 'off' });
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off' });
 export const SETTINGS_KEYS: Readonly<Record<keyof Settings, string>> = Object.freeze({
   lang: 'mercurius.lang',
   theme: 'mercurius.theme',
+  palette: 'mercurius.palette',
   view: 'mercurius.view',
   voiceInput: 'mercurius.voiceInput',
 });
 
-const ALLOWED: { [K in keyof Settings]: readonly Settings[K][] } = { lang: LANGS, theme: THEMES, view: VIEW_KINDS, voiceInput: ['on', 'off'] };
+const ALLOWED: { [K in keyof Settings]: readonly Settings[K][] } = { lang: LANGS, theme: THEMES, palette: PALETTES, view: VIEW_KINDS, voiceInput: ['on', 'off'] };
 
 /** Settings in memory only; `initial` — values by storage key. */
 export function memoryStorage(initial: Record<string, string> = {}): SettingsStorage {
@@ -84,6 +91,7 @@ export function loadSettings(storage: SettingsStorage): Settings {
   return {
     lang: pick('lang', storage.get(SETTINGS_KEYS.lang)),
     theme: pick('theme', storage.get(SETTINGS_KEYS.theme)),
+    palette: pick('palette', storage.get(SETTINGS_KEYS.palette)),
     view: pick('view', storage.get(SETTINGS_KEYS.view)),
     voiceInput: pick('voiceInput', storage.get(SETTINGS_KEYS.voiceInput)),
   };
@@ -101,6 +109,16 @@ export function applyTheme(theme: Theme, root: HTMLElement | null = typeof docum
   root.dataset.theme = theme;
 }
 
+/** The palette a choice means under a theme. */
+export const paletteOf = (choice: PaletteChoice, theme: Theme): Palette => (choice !== 'theme' ? choice : theme === 'dark' ? 'black' : 'light');
+
+/** Names the palette on the root element: console.css follows `data-palette`. */
+export function applyPalette(palette: Palette, root: HTMLElement | null = typeof document === 'undefined' ? null : document.documentElement): void {
+  if (root !== null) {
+    root.dataset.palette = palette;
+  }
+}
+
 export interface SettingsStore {
   /** the current values; change them through set */
   readonly state: DeepReadonly<Settings>;
@@ -113,6 +131,7 @@ export function createSettings(storage: SettingsStorage = defaultStorage()): Set
   const state = reactive(loadSettings(storage));
   useLang(state.lang);
   applyTheme(state.theme);
+  applyPalette(paletteOf(state.palette, state.theme));
   return {
     state: readonly(state),
     set(key, value) {
@@ -125,6 +144,9 @@ export function createSettings(storage: SettingsStorage = defaultStorage()): Set
         useLang(value as Lang);
       } else if (key === 'theme') {
         applyTheme(value as Theme);
+      }
+      if (key === 'theme' || key === 'palette') {
+        applyPalette(paletteOf(state.palette, state.theme));
       }
     },
   };

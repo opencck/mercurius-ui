@@ -432,9 +432,10 @@ console:
 ```
 
 The console view of the client app: the chats of a project as terminal sessions in the manner of Claude Code. The
-palette follows the theme of the app: in the dark theme it is the one the agent owner gave, on black; in the light
-theme it has colours of its own, on white (`console.css` holds both sets). Every block of code and every diff of the
-chat view takes the same palette. JetBrains Mono ships with the app, SF Mono is taken from the device where it is (its
+palette is the member's choice in the settings: **black** — the one the agent owner gave (the values above), **dark** —
+on the colours of the dark theme of the app, **light** — on white; until one is chosen it goes by the theme (black in
+the dark one, light in the light one). `console.css` holds the three sets. Every block of code, every diff and the
+viewer panel take the same palette in both views. JetBrains Mono ships with the app, SF Mono is taken from the device where it is (its
 licence does not allow shipping it). Ligatures are off: `--` is two signs.
 
 - **strong** — what stands out in a text: bold, headings (bold, not larger), what the person typed, the name of a tool.
@@ -450,7 +451,7 @@ licence does not allow shipping it). Ligatures are off: `--` is two signs.
   the chat. A diff: the path and the counts, then lines on `diff-removed` and `diff-added` with the number and the sign.
 - Text passes WCAG AA (4.5:1) on what it lies on. Quieter on purpose, not for anything that must be read: `dim` 3.3:1,
   `syntax-comment` 4.3:1, the sign of a removed line 4.4:1. `test/console/palette.test.ts` keeps these numbers.
-- `src/theme/console.css` implements the palette as `--c-*` on `.m-console`, `.m-code` and `.m-dockview` (the dark set under `.dark`) and sets
+- `src/theme/console.css` implements the palette as `--c-*` on `.m-console`, `.m-code` and `.m-dockview` (by `data-palette` of the root) and sets
   the `--ui-*` tokens anew there; a piece of code carries its role (`m-s-keyword`, …), the colours of the roles are `--s-*` there and, the same values, in `src/render/shiki-theme.ts`. The site has no console.
 
 ## Do's and Don'ts

@@ -1,13 +1,14 @@
-// The colours of code, the same in both views: in the dark theme the palette the agent owner gave (Monokai, as Claude
-// Code draws it), in the light one its own. A piece of code is given a role, never a colour: the theme of the app
-// colours the role (`--s-*` in console.css, kept equal to these by a test), so a change of theme recounts nothing.
+// The colours of code, the same in both views, by the palette of the console: black — the one the agent owner gave
+// (Monokai, as Claude Code draws it), dark — for the ground of the dark theme, light. A piece of code is given a role,
+// never a colour: the palette colours the role (`--s-*` in console.css, kept equal to these by a test), so a change of
+// it recounts nothing.
 // spec: brief/client-app.md#код-и-diff (main repository)
 import type { ThemeRegistrationRaw } from 'shiki/core';
 
 export type TokenRole = 'keyword' | 'type' | 'name' | 'string' | 'number' | 'comment' | 'parameter';
 
-export const CODE_COLORS: Readonly<Record<'dark' | 'light', Readonly<Record<TokenRole | 'text', string>>>> = {
-  dark: {
+export const CODE_COLORS: Readonly<Record<'black' | 'dark' | 'light', Readonly<Record<TokenRole | 'text', string>>>> = {
+  black: {
     text: '#bfbfbf',
     keyword: '#f92662',
     type: '#49d9ef',
@@ -16,6 +17,16 @@ export const CODE_COLORS: Readonly<Record<'dark' | 'light', Readonly<Record<Toke
     number: '#ae81ff',
     comment: '#75715e',
     parameter: '#fd971f',
+  },
+  dark: {
+    text: '#c3cfdb',
+    keyword: '#f7608a',
+    type: '#5cd3e8',
+    name: '#a9d85a',
+    string: '#e4d27a',
+    number: '#b493ff',
+    comment: '#76859a',
+    parameter: '#f5a04a',
   },
   light: {
     text: '#3b3b3b',
@@ -30,7 +41,7 @@ export const CODE_COLORS: Readonly<Record<'dark' | 'light', Readonly<Record<Toke
 };
 
 /** the colours the grammar is asked with: only a way to tell the roles apart */
-const ASKED = CODE_COLORS.dark;
+const ASKED = CODE_COLORS.black;
 
 /** The role a colour of the theme stands for; a colour that is none of them — plain text. */
 export const ROLE_OF: ReadonlyMap<string, TokenRole> = new Map(

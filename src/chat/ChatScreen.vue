@@ -6,12 +6,15 @@ import { useBack } from '../app/guards.js';
 import type { Images } from '../app/images.js';
 import { createPlace, type PlaceStore, type Shown } from '../app/place.js';
 import type { Session } from '../app/session.js';
+import { useMedia } from '../app/media.js';
+import { createViewer } from '../app/viewer.js';
 import { t } from '../i18n.js';
 import type { FileRef } from '../protocol/index.js';
 import { own, personalChat } from '../state/index.js';
 import ChatMembers from './ChatMembers.vue';
 import ChatPane from './ChatPane.vue';
 import ChatSidebar from './ChatSidebar.vue';
+import ViewerPanel from '../viewer/ViewerPanel.vue';
 import ProjectPage from './ProjectPage.vue';
 import './words.js';
 
@@ -56,6 +59,11 @@ const shown = computed<Shown>(() => picked.value ?? (personal.value === null ? n
 const activeChat = computed(() => (shown.value?.kind === 'chat' ? shown.value.id : null));
 const activeProject = computed(() => (shown.value?.kind === 'project' ? shown.value.id : null));
 const membersItem = computed(() => (membersOf.value === null ? null : own(agent.value.chats, membersOf.value) ?? null));
+
+// the panel beside the chat: what it shows goes when another chat is opened
+const viewer = createViewer();
+const wide = useMedia('(min-width: 1280px)');
+watch(activeChat, chat => viewer.keep(chat));
 
 function openChat(id: string): void {
   pick({ kind: 'chat', id });
@@ -138,6 +146,7 @@ watch(() => agent.value.connection === 'online', (online) => {
       :session="session"
       :chat="shown.id"
       :images="images"
+      :viewer="viewer"
       :drafts="drafts"
       :open-link="openLink"
       :download="download"
@@ -148,6 +157,7 @@ watch(() => agent.value.connection === 'online', (online) => {
     />
     <ProjectPage v-else-if="shown?.kind === 'project'" :session="session" :project="shown.id" @open="openChat" @sidebar="narrowOpen = true" @members="membersOf = $event" />
     <p v-else class="flex flex-1 items-center justify-center text-sm text-muted">{{ t('state.' + agent.connection) }}</p>
+    <ViewerPanel :viewer="viewer" :session="session" :images="images" :download="download" :mode="wide ? 'side' : 'full'" />
     <ChatMembers v-if="membersItem !== null && membersItem.kind === 'shared'" :open="true" :session="session" :chat="membersItem" @close="membersOf = null" />
   </div>
 </template>

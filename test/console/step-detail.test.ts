@@ -90,6 +90,11 @@ describe('a step in the console', () => {
     expect(view.findAll('[data-console-change]')[1]!.text()).toBe('.env +1 −1the content is not shown');
     expect(view.findAll('[data-console-output]')).toHaveLength(2);
     expect(view.text()).toContain('… +10 lines');
+    // the rest of both opens in the viewer panel: the feed keeps its height
+    await view.get('[data-code-whole]').trigger('click');
+    await view.get('[data-console-whole]').trigger('click');
+    expect(view.emitted('whole')).toEqual([['1'], ['1']]);
+    expect(view.findAll('.m-code-line')).toHaveLength(10);
   });
 
   it('says why a step failed, and nothing when there is no right to see more', async () => {

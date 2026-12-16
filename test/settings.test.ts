@@ -10,13 +10,13 @@ afterEach(() => {
 
 describe('settings', () => {
   it('defaults to English, the dark theme and the chat view — not the language of the browser', () => {
-    expect(loadSettings(memoryStorage())).toEqual({ lang: 'en', theme: 'dark', view: 'chat', voiceInput: 'off' });
+    expect(loadSettings(memoryStorage())).toEqual({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off' });
   });
 
   it('ignores stored values it does not know', () => {
     const storage = memoryStorage({ [SETTINGS_KEYS.lang]: 'de', [SETTINGS_KEYS.theme]: '<x>', [SETTINGS_KEYS.view]: 'console' });
 
-    expect(loadSettings(storage)).toEqual({ lang: 'en', theme: 'dark', view: 'console', voiceInput: 'off' });
+    expect(loadSettings(storage)).toEqual({ lang: 'en', theme: 'dark', palette: 'theme', view: 'console', voiceInput: 'off' });
   });
 
   it('remembers a choice and applies the stored ones at start, before sign-in', () => {
@@ -31,11 +31,25 @@ describe('settings', () => {
     applyTheme('dark');
     const second = createSettings(storage);
 
-    expect(second.state).toEqual({ lang: 'ru', theme: 'light', view: 'console', voiceInput: 'off' });
+    expect(second.state).toEqual({ lang: 'ru', theme: 'light', palette: 'theme', view: 'console', voiceInput: 'off' });
     expect(currentLang()).toBe('ru');
     expect(t('signOut')).toBe('Выйти');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(document.documentElement.dataset.theme).toBe('light');
+  });
+
+  it('names the palette of the console on the root: by the theme until one is chosen', () => {
+    const store = createSettings(memoryStorage());
+    const palette = () => document.documentElement.dataset.palette;
+    expect(palette()).toBe('black');
+    store.set('theme', 'light');
+    expect(palette()).toBe('light');
+    store.set('palette', 'dark');
+    expect(palette()).toBe('dark');
+    store.set('theme', 'dark');
+    expect(palette(), 'a chosen one does not go by the theme').toBe('dark');
+    store.set('palette', 'theme');
+    expect(palette()).toBe('black');
   });
 
   it('switches the theme by a class and an attribute of the root, never an inline style', () => {

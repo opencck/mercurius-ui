@@ -15,8 +15,8 @@ import type { Images } from '../app/images.js';
 import ContextSelect from '../chat/ContextSelect.vue';
 import ModelMenu from '../chat/ModelMenu.vue';
 import type { Session } from '../app/session.js';
+import type { Viewer } from '../app/viewer.js';
 import { projectName } from '../app/sidebar.js';
-import ImageView from '../components/ImageView.vue';
 import MessageText from '../components/MessageText.js';
 import { copyText } from '../app/copy.js';
 import { t } from '../i18n.js';
@@ -47,6 +47,8 @@ const props = defineProps<{
   resolveImage: (src: string) => string | null;
   /** the sounds of the chat (voice messages); without it a sound is named only */
   images?: Images;
+  /** where a step, a file and the rest of an output open */
+  viewer?: Viewer | undefined;
   /** saves a file of the chat; without it a file is named only */
   download?: ((chat: string, file: FileRef) => void) | null | undefined;
   drafts: Drafts;
@@ -102,7 +104,7 @@ const turn = computed(() => [
   ...(info.value?.turn == null || info.value.turn.tokens === 0 ? [] : [fill('console.tokens', { n: info.value.turn.tokens.toLocaleString('en').replaceAll(',', ' ') })]),
 ]);
 const openedOf = (id: string): ReadonlySet<string> => (Object.hasOwn(opened.value, id) ? opened.value[id]! : NONE);
-const viewed = ref<{ url: string; file: FileRef } | null>(null);
+const openSteps = (message: string | null, stream: string | null, focus: string): void => props.viewer?.open({ kind: 'steps', chat: props.chat, message, stream, focus });
 const walker = historyWalker(() => props.history.of(props.chat));
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
 
@@ -401,13 +403,13 @@ function onKey(e: KeyboardEvent): void {
             :follows="m.replyTo !== null && messages[row.index - 1]?.id === m.replyTo"
             :detail-of="detailOf" :cards="buttons" :can-press="online" :picked="m.id === messages.at(-1)!.id ? picked : null" :opened="openedOf(m.id)"
             :images="images" :open-link="openLink" :resolve-image="resolveImage" :download="download"
-            @toggle="toggle(m.id, $event)" @press="session.press(m.id, $event)" @view="(url, file) => viewed = { url, file }"
+            @toggle="toggle(m.id, $event)" @press="session.press(m.id, $event)" @view="viewer?.open({ kind: 'file', chat, file: $event })" @whole="openSteps(m.id, null, $event)"
           />
         </template>
       </div>
       <div :style="{ height: after + 'px' }" aria-hidden="true" />
       <div v-if="draft !== null" class="space-y-1 pb-[1lh]" data-console-draft>
-        <ConsoleSteps v-if="draft.steps.length > 0" :steps="draft.steps" live :detail-of="detailOf" :opened="openedOf(LIVE)" @toggle="toggle(LIVE, $event)" />
+        <ConsoleSteps v-if="draft.steps.length > 0" :steps="draft.steps" live :detail-of="detailOf" :opened="openedOf(LIVE)" @toggle="toggle(LIVE, $event)" @whole="openSteps(null, draft.id, $event)" />
         <div v-if="draft.text !== ''" class="m-line">
           <span class="m-dot">●</span><MessageText :text="draft.text" streaming :open-link="openLink" :resolve-image="resolveImage" class="min-w-0" />
         </div>
@@ -468,6 +470,5 @@ function onKey(e: KeyboardEvent): void {
       <button v-if="(zoom ?? 100) !== 100" type="button" class="hover:text-default" :title="t('console.zoomReset')" data-console-zoom @click="emit('zoom')">{{ zoom }}%</button>
       <span class="ms-auto" :class="status === 'working' ? 'm-status' : ''" data-console-state>● {{ t('status.' + (status === 'working' || status === 'waiting' ? status : 'idle')) }}</span>
     </div>
-    <ImageView :url="viewed?.url ?? null" :name="viewed?.file.name ?? ''" :can-save="download != null" @save="viewed !== null && download?.(chat, viewed.file)" @close="viewed = null" />
   </div>
 </template>

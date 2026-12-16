@@ -131,7 +131,7 @@ describe('a file in the console', () => {
     await flushPromises();
     expect(view.find('img[data-console-image]').exists()).toBe(true);
     await line.trigger('click');
-    expect(view.emitted('view')?.[0]?.[1]).toMatchObject({ name: 'a.png' });
+    expect(view.emitted('view')?.[0]?.[0]).toMatchObject({ name: 'a.png' });
     await view.get('[data-console-unpin]').trigger('click');
     expect(view.emitted('toggle')).toHaveLength(2);
     view.unmount();

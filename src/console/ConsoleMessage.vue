@@ -40,7 +40,7 @@ const props = defineProps<{
   resolveImage: (src: string) => string | null;
   download?: ((chat: string, file: FileRef) => void) | null | undefined;
 }>();
-const emit = defineEmits<{ toggle: [key: string]; press: [data: string]; view: [url: string, file: FileRef] }>();
+const emit = defineEmits<{ toggle: [key: string]; press: [data: string]; view: [file: FileRef]; whole: [step: string] }>();
 
 /** lines of an answer beyond this fold */
 const LINES_SHOWN = 60;
@@ -60,7 +60,7 @@ const number = (rows: { text: string }[][], r: number, j: number): number => row
 
 <template>
   <div class="space-y-1">
-    <ConsoleSteps v-if="steps.length > 0" :steps="steps" :opened="opened" :detail-of="detailOf" @toggle="emit('toggle', $event)" />
+    <ConsoleSteps v-if="steps.length > 0" :steps="steps" :opened="opened" :detail-of="detailOf" @toggle="emit('toggle', $event)" @whole="emit('whole', $event)" />
     <template v-for="(p, i) in parts" :key="i">
       <p v-if="p.kind === 'reply' && (!follows || p.quote !== null)" class="m-line m-quiet" data-console-reply><span>↳</span><span class="truncate">{{ short(p.quote ?? replied?.text ?? '…') }}</span></p>
       <p v-else-if="p.kind === 'text' && person" class="m-request flex gap-2 px-1" :class="mine ? '' : 'm-request-other'" data-console-request>
@@ -80,7 +80,7 @@ const number = (rows: { text: string }[][], r: number, j: number): number => row
       </div>
       <ConsoleAttachment
         v-else-if="p.kind === 'media'" :chat="chat" :file="p.file" :media="p.media" :images="images" :download="download" :pinned="opened.has('file' + p.index)"
-        @toggle="emit('toggle', 'file' + p.index)" @view="(url, file) => emit('view', url, file)"
+        @toggle="emit('toggle', 'file' + p.index)" @view="emit('view', $event)"
       />
       <div v-else-if="p.kind === 'buttons' && cards" class="m-line m-system" data-console-card>
         <span />

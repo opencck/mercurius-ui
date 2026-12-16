@@ -3,6 +3,8 @@ import ChatFeed from '../src/chat/ChatFeed.vue';
 import ConsoleMessage from '../src/console/ConsoleMessage.vue';
 import ConsoleSteps from '../src/console/ConsoleSteps.vue';
 import { createImages } from '../src/app/images.js';
+import { createViewer } from '../src/app/viewer.js';
+import ViewerPanel from '../src/viewer/ViewerPanel.vue';
 import type { ChatMessage, FileRef, StepDetail, StepInfo } from '../src/protocol/index.js';
 import type { Step } from '../src/state/index.js';
 import { storySession } from './chat-session.js';
@@ -24,7 +26,8 @@ const details: Record<number, StepDetail> = {
   command: null, exit: null, output: [], total: 0 },
   2: { files: [{ path: 'test/layout.test.ts', isNew: true, added: 24, removed: 0, more: 0, lines: Array.from({ length: 24 }, (_, i) => ({ kind: 'add' as const, text: i === 0 ? "import { expect, it } from 'vitest';" : `it('case ${String(i)}', () => expect(zoomStep(100, 1)).toBe(110));`, newNo: i + 1 })) }],
     command: null, exit: null, output: [], total: 0 },
-  3: { files: [], command: 'npm test', exit: 1, output: ['Tests  1 failed | 40 passed (41)', 'AssertionError: expected 110 to be 125'], total: 48 },
+  3: { files: [], command: 'npm test', exit: 1, output: ['Tests  1 failed | 40 passed (41)', 'AssertionError: expected 110 to be 125'], total: 480,
+    tail: ['  at zoomStep (src/console/layout.ts:19:3)', '', 'Test Files  1 failed | 5 passed (6)', '     Tests  1 failed | 40 passed (41)'] },
 };
 
 const answer = `# The zoom of a pane
@@ -64,30 +67,30 @@ export function zoomStep(zoom: number, by: 1 | -1): number {
 docker compose up -d --build
 \`\`\``;
 
+const steps: Step[] = [
+  step('1', 'read_file(src/console/layout.ts)'), step('2', 'search_files(zoom)'), step('3', 'edit_file(src/console/layout.ts)', 'done', { note: '+2 −1', detail: 1 }),
+  step('4', 'terminal(npm test)', 'failed', { note: 'exit 1', detail: 3 }), step('5', 'edit_file(test/layout.test.ts)', 'done', { note: '+24 −0', detail: 2, approved: true }), step('6', 'terminal(npm test)'), step('7', 'terminal(npm run build)', 'running'),
+];
 const messages: ChatMessage[] = [
   msg('m1', { author: 'person', member: 1, name: 'Ann', text: 'Keep the size of each console, please.' }),
-  msg('m2', { text: answer }),
+  msg('m2', { text: answer, steps: steps.slice(0, 6) }),
   msg('m3', { author: 'person', member: 2, name: 'Bob', text: 'And the files?', replyTo: 'm1', editedAt: '2026-12-16T10:00:00Z' }),
   msg('m4', { text: 'Here they are.', files: [
     file('layout.png'), file('voice.ogg', { kind: 'voice', duration: 42, transcript: 'Send me the layout when it is ready.' }), file('clip.mp4', { kind: 'video', duration: 102 }), file('report.pdf'),
   ] }),
   msg('m5', { text: 'Run `docker compose up -d` on the server?', buttons: [[{ text: 'Allow', data: 'a' }, { text: 'Always', data: 'b' }], [{ text: 'Deny', data: 'd' }]] }),
 ];
-const steps: Step[] = [
-  step('1', 'read_file(src/console/layout.ts)'), step('2', 'search_files(zoom)'), step('3', 'edit_file(src/console/layout.ts)', 'done', { note: '+2 −1', detail: 1 }),
-  step('4', 'terminal(npm test)', 'failed', { note: 'exit 1', detail: 3 }), step('5', 'edit_file(test/layout.test.ts)', 'done', { note: '+24 −0', detail: 2, approved: true }), step('6', 'terminal(npm test)'), step('7', 'terminal(npm run build)', 'running'),
-];
-
 const setup = () => ({
+  viewer: createViewer(),
   detailOf: (n: number) => Promise.resolve(details[n] ?? null),
-  messages, steps, none: new Set<string>(), images: createImages(() => Promise.resolve('/x'), () => Promise.resolve(null)), session: storySession({ items: messages }),
+  messages, steps, none: new Set<string>(), images: createImages(() => Promise.resolve('/x'), () => Promise.resolve(null)), session: { ...storySession({ items: messages }), stepDetail: (_: string, n: number) => Promise.resolve(details[n] ?? null) },
   byId: new Map(messages.map(m => [m.id, m])), stepsOf: new Map([['m2', steps.slice(0, 6)]]), open: () => undefined, resolve: () => null, nothing: () => undefined,
 });
 
 const meta: Meta = { title: 'Console/Look' };
 export default meta;
 
-/** The feed of a console: the same in both themes of the app. */
+/** The feed of a console in its palette. */
 export const Feed: StoryObj = {
   render: () => ({
     components: { ConsoleMessage, ConsoleSteps },
@@ -107,7 +110,24 @@ export const SameInChat: StoryObj = {
   render: () => ({
     components: { ChatFeed },
     setup,
-    template: `<div class="flex h-screen flex-col"><ChatFeed :session="session" chat="ws:p1" group can-write buttons :images="images" :open-link="open" :download="nothing" /></div>`,
+    template: `<div class="flex h-screen flex-col"><ChatFeed :session="session" :viewer="viewer" chat="ws:p1" group can-write buttons :images="images" :open-link="open" :download="nothing" /></div>`,
   }),
 };
 export const SameInChatLight: StoryObj = { ...SameInChat, globals: { theme: 'light' } };
+
+/** The viewer panel at the side of a chat: the steps of a turn with what is behind them. */
+export const ViewerAtTheSide: StoryObj = {
+  render: () => ({
+    components: { ChatFeed, ViewerPanel },
+    setup: () => {
+      const all = setup();
+      all.viewer.open({ kind: 'steps', chat: 'ws:p1', message: 'm2', stream: null, focus: null });
+      return all;
+    },
+    template: `<div class="flex h-screen"><div class="flex min-w-0 flex-1 flex-col"><ChatFeed :session="session" :viewer="viewer" chat="ws:p1" group can-write buttons :images="images" :open-link="open" :download="nothing" /></div>
+      <ViewerPanel :viewer="viewer" :session="session" :images="images" mode="side" :download="nothing" /></div>`,
+  }),
+};
+export const ViewerAtTheSideLight: StoryObj = { ...ViewerAtTheSide, globals: { theme: 'light' } };
+/** The palette of the dark theme of the app, chosen for the console. */
+export const FeedInDarkPalette: StoryObj = { ...Feed, globals: { palette: 'dark' } };

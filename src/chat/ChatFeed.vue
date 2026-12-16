@@ -1,21 +1,22 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
-import { computed, ref } from 'vue';
+import { computed, provide, ref } from 'vue';
 import { useMenu } from '../app/context-menu.js';
 import { ownMessage, useFeed } from '../app/feed.js';
-import { isAudio, isImage, type Images } from '../app/images.js';
+import { isAudio, isImage, isTextFile, type Images } from '../app/images.js';
+import type { Viewer } from '../app/viewer.js';
+import { OPEN_WHOLE } from '../render/whole.js';
+import ChatSteps from './ChatSteps.vue';
 import VoiceMessage from './VoiceMessage.vue';
 import { AGENT_NAME, type Session } from '../app/session.js';
-import { factsOf } from '../app/parts.js';
-import ImageView from '../components/ImageView.vue';
+import { factsOf, mediaOf } from '../app/parts.js';
 import MessageText from '../components/MessageText.js';
 import { copyText } from '../app/copy.js';
 import { t } from '../i18n.js';
 import type { ChatMessage, FileRef } from '../protocol/index.js';
-import type { Step } from '../state/index.js';
-import { fill } from './words.js';
 import '../console/words.js';
+import '../viewer/words.js';
 
 // The messages of one chat: the loaded history with the older pages coming as the person scrolls up (the place on
 // screen stays), the answer being written, the steps of a turn folded into one line, files and pictures, buttons of
@@ -32,6 +33,8 @@ const props = defineProps<{
   /** buttons of cards work in the member's own chat only */
   buttons: boolean;
   images: Images;
+  /** where the steps of a turn, long code and files open */
+  viewer: Viewer;
   openLink: (url: string) => void;
   /** null — files are named only (the carrier cannot save one) */
   download: ((chat: string, file: FileRef) => void) | null;
@@ -48,7 +51,12 @@ const me = computed(() => agent.value.member?.id ?? null);
 const online = computed(() => agent.value.connection === 'online');
 const resolve = computed(() => props.images.resolver(props.chat));
 const copied = ref<string | null>(null);
-const viewed = ref<{ url: string; file: FileRef } | null>(null);
+const view = (file: FileRef): void => props.viewer.open({ kind: 'file', chat: props.chat, file });
+/** a file the panel shows: a video, a text */
+const opens = (f: FileRef): boolean => f.file !== null && (mediaOf(f) === 'video' || isTextFile(f.name, f.mime));
+const openSteps = (message: string | null, stream: string | null, focus: string | null): void => props.viewer.open({ kind: 'steps', chat: props.chat, message, stream, focus });
+// a long block shows its beginning here and opens whole in the panel: the feed keeps its height
+provide(OPEN_WHOLE, { open: whole => props.viewer.open({ ...whole, chat: props.chat }), word: 'code.whole', all: true });
 const mine = (m: ChatMessage): boolean => ownMessage(m, me.value, props.group);
 const nameOf = (m: ChatMessage): string => (m.author === 'bot' ? m.name || AGENT_NAME : m.name);
 
@@ -80,7 +88,6 @@ useMenu(list, (target) => {
   ]];
 });
 
-const stepIcon = (s: Step): string => (s.state === 'running' ? 'i-lucide-loader-circle' : s.state === 'done' ? 'i-lucide-check' : 'i-lucide-x');
 const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) + '…' : text);
 </script>
 
@@ -117,15 +124,7 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
               <span v-else-if="m.quote" class="italic" data-quote-piece>«{{ short(m.quote) }}»</span>
               <template v-else>…</template>
             </button>
-            <details v-if="stepsOf.get(m.id) !== undefined" class="mb-2 text-xs text-muted" data-steps>
-              <summary class="cursor-pointer select-none">{{ fill('steps', { n: stepsOf.get(m.id)!.length }) }}</summary>
-              <ul class="mt-1 space-y-1">
-                <li v-for="s in stepsOf.get(m.id)" :key="s.id" class="flex items-center gap-1">
-                  <UIcon :name="stepIcon(s)" :class="s.state === 'failed' ? 'text-error' : ''" />
-                  <span class="truncate">{{ s.title }}</span>
-                </li>
-              </ul>
-            </details>
+            <ChatSteps v-if="stepsOf.get(m.id) !== undefined" :steps="stepsOf.get(m.id)!" @open="openSteps(m.id, null, $event)" />
             <MessageText v-if="m.author === 'bot'" :text="m.text" :open-link="openLink" :resolve-image="resolve" />
             <p v-else class="whitespace-pre-wrap break-words text-sm">{{ m.text }}</p>
             <div v-for="(f, i) in m.files" :key="i" class="mt-2 text-sm">
@@ -133,7 +132,7 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
               <div v-else-if="imageOf(f) !== null">
                 <img
                   :src="imageOf(f)!" :alt="f.name" class="max-h-80 max-w-full cursor-zoom-in rounded" role="button" tabindex="0" :title="t('console.openImage')" data-chat-image
-                  @click="viewed = { url: imageOf(f)!, file: f }" @keydown.enter="viewed = { url: imageOf(f)!, file: f }"
+                  @click="view(f)" @keydown.enter="view(f)"
                 >
                 <p class="flex min-w-0 items-center gap-2 text-xs text-dimmed">
                   <span class="truncate">{{ f.name }}</span>
@@ -142,7 +141,9 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
               </div>
               <span v-else class="inline-flex max-w-full items-center gap-1 text-muted">
                 <UIcon name="i-lucide-paperclip" class="shrink-0" />
-                <span class="truncate">{{ f.name }}</span>
+                <button v-if="opens(f)" type="button" class="truncate underline underline-offset-2 hover:text-highlighted" :title="t('viewer.open')" data-chat-file @click="view(f)">{{ f.name }}</button>
+                <span v-else class="truncate">{{ f.name }}</span>
+                <span v-if="mediaOf(f) === 'unknown'" class="shrink-0 text-xs text-dimmed">{{ t('chat.attachment') }}: {{ f.kind }}</span>
                 <span v-if="f.size > 0" class="shrink-0 text-xs text-dimmed">{{ factsOf(f, t('console.units')).join(' · ') }}</span>
                 <UButton v-if="download !== null && f.file !== null" size="xs" variant="link" icon="i-lucide-download" data-chat-download @click="download(chat, f)">{{ t('download') }}</UButton>
               </span>
@@ -164,19 +165,7 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
       <div v-if="draft !== null" class="mb-3 flex justify-start" data-draft>
         <div class="max-w-[85%] min-w-0 rounded-lg bg-elevated px-3 py-2">
           <p class="mb-1 text-xs font-medium text-primary">{{ AGENT_NAME }}</p>
-          <details v-if="draft.steps.length > 0" class="mb-2 text-xs text-muted" data-steps>
-            <summary class="flex cursor-pointer select-none items-center gap-1">
-              <UIcon :name="stepIcon(draft.steps.at(-1)!)" :class="draft.steps.at(-1)!.state === 'running' ? 'animate-spin' : ''" />
-              <span class="truncate">{{ draft.steps.at(-1)!.title }}</span>
-              <span class="shrink-0">· {{ fill('steps', { n: draft.steps.length }) }}</span>
-            </summary>
-            <ul class="mt-1 space-y-1">
-              <li v-for="s in draft.steps" :key="s.id" class="flex items-center gap-1">
-                <UIcon :name="stepIcon(s)" :class="s.state === 'running' ? 'animate-spin' : s.state === 'failed' ? 'text-error' : ''" />
-                <span class="truncate">{{ s.title }}</span>
-              </li>
-            </ul>
-          </details>
+          <ChatSteps v-if="draft.steps.length > 0" :steps="draft.steps" live @open="openSteps(null, draft.id, $event)" />
           <MessageText v-if="draft.text !== ''" :text="draft.text" streaming :open-link="openLink" :resolve-image="resolve" />
           <p v-else class="text-sm text-muted">{{ t('working') }}</p>
         </div>
@@ -196,7 +185,6 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
       </div>
       <p v-if="conversation.answer !== null" class="text-center text-sm" :class="conversation.answer.alert ? 'text-warning' : 'text-muted'">{{ conversation.answer.text }}</p>
     </div>
-    <ImageView :url="viewed?.url ?? null" :name="viewed?.file.name ?? ''" :can-save="download !== null" @save="viewed !== null && download?.(chat, viewed.file)" @close="viewed = null" />
   </div>
 </template>
 

@@ -2,6 +2,7 @@
 // carrier (from the page's origin, through the main process), a blob: address the page made itself. Any other address of an image is shown as text.
 // spec: brief/client-app.md#файлы-клиентского-приложения (main repository) — pictures through blob:
 import { shallowRef, type ShallowRef } from 'vue';
+import { languageOfFile } from '../render/languages.js';
 
 /** a picture bigger than this is named, not shown */
 export const MAX_IMAGE = 10 * 1024 * 1024;
@@ -27,14 +28,43 @@ export function isAudio(f: { name: string; mime: string | null; kind?: string })
   return f.mime !== null ? AUDIO.test(f.mime) : AUDIO_NAME.test(f.name);
 }
 
-/** The bytes behind a ticket path, or null when there are none to show (an error, too big, not a picture). */
-export type FetchImage = (path: string) => Promise<Blob | null>;
+
+const VIDEO = /^video\/(mp4|webm)$/;
+
+/** Whether bytes of this type are a video the page may play. */
+export const isVideoType = (type: string): boolean => VIDEO.test(type);
+
+/** The most bytes of a type a carrier may hand to the page; 0 — it shows none of this type. */
+export const mediaBound = (type: string): number => (isImageType(type) ? MAX_IMAGE : isAudioType(type) || isVideoType(type) ? MAX_AUDIO : 0);
+
+/** a text longer than this is saved, not shown */
+export const MAX_TEXT = 512 * 1024;
+const SNIFFED = 8192;
+const TEXT_MIME = /^(text\/.+|application\/(json|xml|yaml|x-yaml|toml|javascript|typescript|sql|x-sh|x-httpd-php|[a-z.-]+\+(json|xml)))(;.*)?$/;
+const TEXT_NAME = /\.(txt|text|log|csv|tsv|env|cfg|conf|properties|gitignore|lock|rst|srt|vtt)$/i;
+
+/** Whether a file of a message is read as text: by its name, or by its type when the name tells nothing. */
+export const isTextFile = (name: string, mime: string | null): boolean =>
+  languageOfFile(name) !== '' || TEXT_NAME.test(name) || (mime !== null && TEXT_MIME.test(mime));
+
+/** The text of a file, or null when its bytes are no text a person reads. */
+export function textOf(bytes: Uint8Array): string | null {
+  return bytes.length > MAX_TEXT || bytes.subarray(0, SNIFFED).includes(0) ? null : new TextDecoder('utf-8').decode(bytes);
+}
+
+/**
+ * The bytes behind a ticket path, or null when there are none to show (an error, too big, of no shown type). Asked for
+ * `text`, the carrier gives bytes of any type up to MAX_TEXT: the page shows them as text only.
+ */
+export type FetchImage = (path: string, want?: 'media' | 'text') => Promise<Blob | null>;
 
 export interface Images {
   /** a blob: address of the file, or null while it loads or when it cannot be shown; asking starts the load */
   url(chat: string, file: string): string | null;
   /** the file was asked and cannot be shown (an error, too big, not a picture or a sound) */
   failed(chat: string, file: string): boolean;
+  /** the text of a file, read anew each time; null — it cannot be shown as text */
+  text(chat: string, file: string): Promise<string | null>;
   /** an `attachment:<file>` source of an answer, resolved in its chat */
   resolver(chat: string): (src: string) => string | null;
   clear(): void;
@@ -105,6 +135,14 @@ export function createImages(ticket: (chat: string, file: string) => Promise<str
     url,
     failed: (chat, file) => known.get(`${chat}
 ${file}`) === false,
+    async text(chat, file) {
+      try {
+        const blob = await fetchImage(await ticket(chat, file), 'text');
+        return blob === null || blob.size > MAX_TEXT ? null : textOf(new Uint8Array(await blob.arrayBuffer()));
+      } catch {
+        return null;
+      }
+    },
     resolver: (chat) => (src) => {
       const m = ATTACHMENT.exec(src);
       return m === null ? null : url(chat, m[1]!);

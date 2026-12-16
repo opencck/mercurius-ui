@@ -21,21 +21,25 @@ const preview: Preview = {
       description: 'Theme',
       toolbar: { title: 'Theme', items: ['dark', 'light'], dynamicTitle: true },
     },
+    palette: {
+      description: 'Console palette',
+      toolbar: { title: 'Console palette', items: ['theme', 'black', 'dark', 'light'], dynamicTitle: true },
+    },
     lang: {
       description: 'Language',
       toolbar: { title: 'Language', items: ['en', 'ru', 'zh'], dynamicTitle: true },
     },
   },
-  initialGlobals: { theme: 'dark', lang: 'en' },
+  initialGlobals: { theme: 'dark', lang: 'en', palette: 'theme' },
   decorators: [
     (story, context) => {
-      const globals = context.globals as { theme?: string; lang?: string };
+      const globals = context.globals as { theme?: string; lang?: string; palette?: string };
       const theme = globals.theme === 'light' ? 'light' : 'dark';
       const lang = globals.lang === 'ru' || globals.lang === 'zh' ? globals.lang : 'en';
       return {
         components: { UApp, story },
         setup() {
-          provideSettings(createSettings(memoryStorage({ [SETTINGS_KEYS.theme]: theme, [SETTINGS_KEYS.lang]: lang })));
+          provideSettings(createSettings(memoryStorage({ [SETTINGS_KEYS.theme]: theme, [SETTINGS_KEYS.lang]: lang, [SETTINGS_KEYS.palette]: globals.palette ?? 'theme' })));
         },
         template: '<UApp><story /></UApp>',
       };

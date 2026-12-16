@@ -1,0 +1,58 @@
+// What the viewer panel shows: one thing at a time for a screen — the steps of a turn, a piece of code, the changes of
+// a file, a file of a chat. The views open it, the panel reads it; everything in it belongs to a chat, so it goes when
+// the chat does. Closing gives the keyboard back to where it was.
+// spec: brief/client-app.md#панель-просмотра (main repository)
+// ref: references/hermes-agent/apps/desktop/src/store/preview.ts@e96221fa:L643-L647 ($previewTarget) — одна цель
+//      предпросмотра, панель её читает; отступление: без вкладок, без запуска HTML и без браузера
+import { shallowRef, type ShallowRef } from 'vue';
+import type { FileRef } from '../protocol/index.js';
+import type { DiffFile } from '../render/diff.js';
+
+export type ViewTarget =
+  /** the steps of the turn behind a message, or of the stream that goes on; `focus` — the step to open */
+  | { kind: 'steps'; chat: string; message: string | null; stream: string | null; focus: string | null }
+  | { kind: 'code'; chat: string; text: string; lang: string }
+  | { kind: 'diff'; chat: string; file: DiffFile }
+  | { kind: 'file'; chat: string; file: FileRef };
+
+export interface Viewer {
+  readonly target: Readonly<ShallowRef<ViewTarget | null>>;
+  open(target: ViewTarget): void;
+  close(): void;
+  /** closes what is open unless it belongs to this chat (null — to none) */
+  keep(chat: string | null): void;
+}
+
+export function createViewer(): Viewer {
+  const target = shallowRef<ViewTarget | null>(null);
+  let from: HTMLElement | null = null;
+  function close(): void {
+    if (target.value === null) {
+      return;
+    }
+    target.value = null;
+    const back = from;
+    from = null;
+    if (back !== null && back.isConnected) {
+      back.focus({ preventScroll: true });
+    }
+  }
+  return {
+    target,
+    open(next) {
+      const active = typeof document === 'undefined' ? null : document.activeElement;
+      // opened from inside the panel: the way back stays the first one
+      if (active instanceof HTMLElement && active !== document.body && active.closest('[data-viewer]') === null) {
+        from = active;
+      }
+      target.value = next;
+    },
+    close,
+    keep(chat) {
+      if (target.value !== null && target.value.chat !== chat) {
+        from = null;
+        close();
+      }
+    },
+  };
+}

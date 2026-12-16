@@ -2,10 +2,10 @@
 import UButton from '@nuxt/ui/components/Button.vue';
 import UFieldGroup from '@nuxt/ui/components/FieldGroup.vue';
 import { LANGS, t } from '../i18n.js';
-import { THEMES, useSettings, VIEW_KINDS } from '../settings/index.js';
+import { PALETTES, THEMES, useSettings } from '../settings/index.js';
 import type { Settings, SettingsStore } from '../settings/index.js';
 
-// Language, theme and the view at start: each choice applies at once and is remembered on the device.
+// Language, theme and the palette of the console: each choice applies at once and is remembered on the device.
 // spec: brief/client-app.md#язык-тема-и-вид
 const props = defineProps<{ store?: SettingsStore }>();
 const settings = props.store ?? useSettings();
@@ -15,7 +15,7 @@ type Row = { [K in keyof Settings]: { key: K; label: string; options: readonly S
 const rows: Row[] = [
   { key: 'lang', label: 'settings.lang', options: LANGS, word: v => t('lang.' + v) },
   { key: 'theme', label: 'settings.theme', options: THEMES, word: v => t('theme.' + v) },
-  { key: 'view', label: 'settings.view', options: VIEW_KINDS, word: v => t('view.' + v) },
+  { key: 'palette', label: 'settings.palette', options: PALETTES, word: v => t('palette.' + v) },
 ];
 
 function choose(row: Row, value: string): void {

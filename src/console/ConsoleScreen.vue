@@ -22,6 +22,8 @@ import type { FileRef } from '../protocol/index.js';
 import { layoutKey, own, personalChat } from '../state/index.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import ChatMenu from './ChatMenu.vue';
+import { createViewer } from '../app/viewer.js';
+import ViewerPanel from '../viewer/ViewerPanel.vue';
 import ConsolePane from './ConsolePane.vue';
 import ConsoleTab from './ConsoleTab.vue';
 import ProjectMenu from './ProjectMenu.vue';
@@ -68,6 +70,8 @@ const env = ref<Envelope | null>(null);
 const dropped = ref(false);
 const narrow = ref(typeof window !== 'undefined' && window.matchMedia(NARROW).matches);
 const tab = ref<string | null>(null);
+// one panel over the consoles: what is opened from any of them
+const viewer = createViewer();
 const paletteOpen = ref(false);
 const query = ref('');
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -618,7 +622,7 @@ const presetItems = computed(() => [[
 </script>
 
 <template>
-  <div ref="screen" class="flex min-h-0 min-w-0 flex-1 flex-col" data-console-screen>
+  <div ref="screen" class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-console-screen>
     <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default px-3 py-1.5">
       <ProjectMenu :session="session" :project="projectId" @pick="projectId = $event" />
       <ChatMenu :session="session" :project="projectId" :opened="opened" @pick="openChat($event)" />
@@ -664,6 +668,7 @@ const presetItems = computed(() => [[
           :open-link="openLink"
           :resolve-image="images.resolver(p.chat)"
           :images="images"
+          :viewer="viewer"
           :download="download"
           :drafts="drafts"
           :history="history"
@@ -683,6 +688,7 @@ const presetItems = computed(() => [[
           :open-link="openLink"
           :resolve-image="images.resolver(params.chat)"
           :images="images"
+          :viewer="viewer"
           :download="download"
           :drafts="drafts"
           :history="history"
@@ -710,6 +716,7 @@ const presetItems = computed(() => [[
       </template>
     </DockviewVue>
 
+    <ViewerPanel :viewer="viewer" :session="session" :images="images" :download="download" :mode="narrow ? 'full' : 'over'" />
     <ChatAsk :session="session" :chat="deedChat" :deed="deed?.what ?? null" @close="deed = null" />
     <UModal v-model:open="paletteOpen" :title="t('console.palette')">
       <template #body>
