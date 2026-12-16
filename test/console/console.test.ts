@@ -63,6 +63,28 @@ describe('a console pane', () => {
   });
 
   // spec: brief/models.md#модель-чата (main repository)
+  it('names the project once: the mark of the context stands for it, and another context is named alone', async () => {
+    const projects = [{ id: 8, name: 'News', goal: '', status: 'active', access: 'own' }];
+    const session = fakeSession({ chats: [chat('ws:c1', { project: 8 })], projects, pages: { 'ws:c1': [] }, features: ['info', 'context'] });
+    const told = (id: string, project: number, title: string) => ({ project: 8, model: null, effort: null, usage: null, context: null, choice: null, conversationContext: { id, kind: 'project' as const, project, title } });
+    session.calls.chatInfo.mockResolvedValue(told('project:8', 8, 'News'));
+    const own = pane(session);
+    await flushPromises();
+    expect(own.get('[data-console-status]').text()).not.toContain('News');
+    expect(own.get('[data-context-select]').attributes('title')).toContain('News');
+
+    session.calls.chatInfo.mockResolvedValue(told('project:5', 5, 'Cartoons'));
+    const other = pane(session);
+    await flushPromises();
+    expect(other.get('[data-console-status]').text()).toContain('Cartoons');
+    expect(other.get('[data-console-status]').text()).not.toContain('News');
+
+    // a server that tells no context: the name of the project stays
+    const old = pane(fakeSession({ chats: [chat('ws:c1', { project: 8 })], projects, pages: { 'ws:c1': [] }, features: ['info'] }));
+    await flushPromises();
+    expect(old.get('[data-console-status]').text()).toContain('News');
+  });
+
   it('offers the model of the chat on its status line to who may choose it', async () => {
     const session = fakeSession({ chats: [chat('ws:c1')], features: ['info', 'model'] });
     session.calls.chatInfo.mockResolvedValue({ project: null, model: 'a:main', effort: 'high', usage: null, context: null, choice: { model: null, effort: null } });

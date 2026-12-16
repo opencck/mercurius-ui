@@ -319,7 +319,8 @@ function onKey(e: KeyboardEvent): void {
       </div>
     </div>
     <div class="flex shrink-0 flex-wrap items-center gap-x-3 border-t border-default px-3 py-0.5 text-xs text-muted" data-console-status>
-      <span v-if="project !== null" class="truncate">{{ projectName(agent, project) }}</span>
+      <!-- the mark of the context stands for the project: its name is written only where the server tells no context -->
+      <span v-if="project !== null && !(session.has('context') && info?.conversationContext != null)" class="truncate">{{ projectName(agent, project) }}</span>
       <ContextSelect :session="session" :chat="chat" :info="info" :expected="item?.project == null ? 'personal' : 'project:' + item.project" @changed="reloadInfo" />
       <span v-if="info?.model" class="inline-flex min-w-0 truncate" data-console-model>
         <ModelMenu :session="session" :chat="chat" :info="info" @changed="reloadInfo">
