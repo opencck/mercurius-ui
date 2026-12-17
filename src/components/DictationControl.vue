@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
-import { computed } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useDictation } from '../app/dictation.js';
+import { resolveChoice, useLocalDictation, type DictationModelList } from '../app/dictation-models.js';
 import type { Session } from '../app/session.js';
 import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
@@ -15,13 +16,32 @@ import type { SettingsStore } from '../settings/index.js';
 // microphone — the recording goes whole when the space bar is let go.
 // spec: brief/client-app.md#диктовка-удержанием-пробела (main repository) — переключатель «голосовой ввод»
 // spec: brief/client-app.md#потоковая-диктовка (main repository) — значок по режиму
+// spec: brief/client-app.md#выбор-модели-диктовки (main repository) — режим выбранной модели
 const props = defineProps<{ session: Session; settings: SettingsStore }>();
 
 const on = computed(() => props.settings.state.voiceInput === 'on');
-const dictation = useDictation(props.session, () => on.value);
+const local = useLocalDictation();
+const list = ref<DictationModelList | null>(null);
+const choice = computed(() => resolveChoice(props.settings.state.dictationModel, list.value, local?.models() ?? []));
+const dictation = useDictation(props.session, () => on.value, undefined, undefined, () => choice.value, local);
+// the list follows the agent: a service that came up or fell changes it; asked again with the features
+let asking: ReturnType<typeof setInterval> | null = null;
+const load = async (): Promise<void> => {
+  list.value = await props.session.dictationModels().catch(() => null);
+};
+onMounted(() => {
+  void load();
+  asking = setInterval(() => void load(), 60000);
+});
+onUnmounted(() => {
+  if (asking !== null) {
+    clearInterval(asking);
+  }
+});
 const live = computed(() => on.value && dictation.available.value && dictation.mode.value === 'stream');
 const icon = computed(() => (!on.value || !dictation.available.value ? 'i-lucide-mic-off' : live.value ? 'i-lucide-audio-lines' : 'i-lucide-mic'));
-const hint = computed(() => (!dictation.available.value ? dictation.why.value : !on.value ? t('dictation.offHint') : t(live.value ? 'dictation.onHintStream' : 'dictation.onHint')));
+const hint = computed(() => (!dictation.available.value ? dictation.why.value : !on.value ? t('dictation.offHint')
+  : t(live.value ? 'dictation.onHintStream' : 'dictation.onHint') + (choice.value.kind === 'missing' ? '. ' + t('dictation.model.missing') : '')));
 const clock = computed(() => `${Math.floor(dictation.seconds.value / 60)}:${String(dictation.seconds.value % 60).padStart(2, '0')}`);
 
 function toggle(): void {

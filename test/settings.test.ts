@@ -10,13 +10,13 @@ afterEach(() => {
 
 describe('settings', () => {
   it('defaults to English, the dark theme and the chat view — not the language of the browser', () => {
-    expect(loadSettings(memoryStorage())).toEqual({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off' });
+    expect(loadSettings(memoryStorage())).toEqual({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off', dictationModel: '' });
   });
 
   it('ignores stored values it does not know', () => {
     const storage = memoryStorage({ [SETTINGS_KEYS.lang]: 'de', [SETTINGS_KEYS.theme]: '<x>', [SETTINGS_KEYS.view]: 'console' });
 
-    expect(loadSettings(storage)).toEqual({ lang: 'en', theme: 'dark', palette: 'theme', view: 'console', voiceInput: 'off' });
+    expect(loadSettings(storage)).toEqual({ lang: 'en', theme: 'dark', palette: 'theme', view: 'console', voiceInput: 'off', dictationModel: '' });
   });
 
   it('remembers a choice and applies the stored ones at start, before sign-in', () => {
@@ -31,7 +31,7 @@ describe('settings', () => {
     applyTheme('dark');
     const second = createSettings(storage);
 
-    expect(second.state).toEqual({ lang: 'ru', theme: 'light', palette: 'theme', view: 'console', voiceInput: 'off' });
+    expect(second.state).toEqual({ lang: 'ru', theme: 'light', palette: 'theme', view: 'console', voiceInput: 'off', dictationModel: '' });
     expect(currentLang()).toBe('ru');
     expect(t('signOut')).toBe('Выйти');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
@@ -86,5 +86,16 @@ describe('settings', () => {
 
     expect(localStorage.getItem(SETTINGS_KEYS.theme)).toBe('light');
     localStorage.removeItem(SETTINGS_KEYS.theme);
+  });
+  it('keeps a model of dictation by its reference and nothing else there', () => {
+    const storage = memoryStorage({ 'mercurius.dictationModel': 'bad model <script>' });
+    expect(loadSettings(storage).dictationModel).toBe('');
+    const store = createSettings(storage);
+    store.set('dictationModel', 'parakeet:unified-asr-0.6b');
+    expect(storage.get('mercurius.dictationModel')).toBe('parakeet:unified-asr-0.6b');
+    store.set('dictationModel', 'x y');
+    expect(store.state.dictationModel).toBe('parakeet:unified-asr-0.6b');
+    store.set('dictationModel', '');
+    expect(store.state.dictationModel).toBe('');
   });
 });

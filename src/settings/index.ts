@@ -26,6 +26,8 @@ export interface Settings {
   view: ViewKind;
   /** holding the space bar dictates into the input (spec: brief/client-app.md#диктовка-удержанием-пробела) */
   voiceInput: 'on' | 'off';
+  /** the model of the dictation of this device, '' — the agent's choice (spec: brief/client-app.md#выбор-модели-диктовки) */
+  dictationModel: string;
 }
 
 /** Where settings live; a device store of the carrier fits as is. */
@@ -37,16 +39,25 @@ export interface SettingsStorage {
 export const THEMES: readonly Theme[] = ['black', 'dark', 'light'];
 export const PALETTES: readonly PaletteChoice[] = ['theme', 'black', 'dark', 'light'];
 export const VIEW_KINDS: readonly ViewKind[] = ['chat', 'console'];
-export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off' });
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off', dictationModel: '' });
 export const SETTINGS_KEYS: Readonly<Record<keyof Settings, string>> = Object.freeze({
   lang: 'mercurius.lang',
   theme: 'mercurius.theme',
   palette: 'mercurius.palette',
   view: 'mercurius.view',
   voiceInput: 'mercurius.voiceInput',
+  dictationModel: 'mercurius.dictationModel',
 });
 
-const ALLOWED: { [K in keyof Settings]: readonly Settings[K][] } = { lang: LANGS, theme: THEMES, palette: PALETTES, view: VIEW_KINDS, voiceInput: ['on', 'off'] };
+/** A model reference as the agent names it: provider:model, a local one of the carrier as local:<name>. */
+const MODEL_REF = /^[A-Za-z0-9._:/@-]{1,200}$/;
+
+const ALLOWED: { [K in Exclude<keyof Settings, 'dictationModel'>]: readonly Settings[K][] } = { lang: LANGS, theme: THEMES, palette: PALETTES, view: VIEW_KINDS, voiceInput: ['on', 'off'] };
+
+/** Whether a value fits a setting: one of its options, or a model reference for the model of the dictation. */
+function allowed(key: keyof Settings, value: string): boolean {
+  return key === 'dictationModel' ? value === '' || MODEL_REF.test(value) : (ALLOWED[key] as readonly string[]).includes(value);
+}
 
 /** Settings in memory only; `initial` — values by storage key. */
 export function memoryStorage(initial: Record<string, string> = {}): SettingsStorage {
@@ -83,8 +94,7 @@ export function defaultStorage(): SettingsStorage {
 }
 
 function pick<K extends keyof Settings>(key: K, raw: string | null): Settings[K] {
-  const allowed = ALLOWED[key] as readonly string[];
-  return (raw !== null && allowed.includes(raw) ? raw : DEFAULT_SETTINGS[key]) as Settings[K];
+  return (raw !== null && allowed(key, raw) ? raw : DEFAULT_SETTINGS[key]) as Settings[K];
 }
 
 /** The stored settings; an unknown or missing value gives the default. */
@@ -95,6 +105,7 @@ export function loadSettings(storage: SettingsStorage): Settings {
     palette: pick('palette', storage.get(SETTINGS_KEYS.palette)),
     view: pick('view', storage.get(SETTINGS_KEYS.view)),
     voiceInput: pick('voiceInput', storage.get(SETTINGS_KEYS.voiceInput)),
+    dictationModel: pick('dictationModel', storage.get(SETTINGS_KEYS.dictationModel)),
   };
 }
 
@@ -137,7 +148,7 @@ export function createSettings(storage: SettingsStorage = defaultStorage()): Set
   return {
     state: readonly(state),
     set(key, value) {
-      if (!(ALLOWED[key] as readonly string[]).includes(value)) {
+      if (!allowed(key, value)) {
         return;
       }
       state[key] = value;

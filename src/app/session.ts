@@ -3,6 +3,7 @@
 // reducers return new objects only where something changed.
 // spec: brief/client-app.md#протокол-клиентского-приложения (main repository)
 // spec: brief/client-app.md#досылка-и-квитанции — sends keep their clientId; a retry reuses it
+import { decodeModels, type DictationModelList } from './dictation-models.js';
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
@@ -153,11 +154,13 @@ export interface Session {
    * The text of a dictation (a sound recorded holding the space bar) for an input; null — refused or not recognised,
    * the reason in `error`.
    */
-  dictate(sound: Blob, type: string): Promise<string | null>;
+  dictate(sound: Blob, type: string, model?: string): Promise<string | null>;
+  /** The models the member may dictate with (`dictation.models`); null — the server offers no choice or refused. */
+  dictationModels(): Promise<DictationModelList | null>;
   /** Asks the agent again what it offers (`app.hello` features): a service of the agent may have come up or fallen. */
   refreshFeatures(): Promise<void>;
   /** A stream of a dictation while the agent has a model that takes one (`dictation.stream`); null — none opened. */
-  openSpeechStream(): Promise<SpeechStreamLink | null>;
+  openSpeechStream(model?: string): Promise<SpeechStreamLink | null>;
   /** The open nodes of the list of chats as the server keeps them; null — the server keeps none (no `sidebar`) or refused. */
   sidebarNodes(): Promise<SidebarNodes | null>;
   /** Keeps the open nodes of the list on the server; the new version, or null. */
@@ -683,7 +686,7 @@ export function createSession(options: SessionOptions): Session {
       apply(s => layoutLoaded(s, AGENT, project, got.layout, got.version, got.dropped));
       return got;
     }),
-    async dictate(sound, type) {
+    async dictate(sound, type, model) {
       const put = options.putFile;
       const me = agent.value.member;
       if (put === undefined || me === null || !has('dictation')) {
@@ -696,7 +699,7 @@ export function createSession(options: SessionOptions): Session {
         if (!(await put(ticket.url, file))) {
           throw new Error(t('unavailable'));
         }
-        return client.speechText(ticket.file);
+        return client.speechText(ticket.file, model);
       });
     },
     async refreshFeatures() {
@@ -705,12 +708,18 @@ export function createSession(options: SessionOptions): Session {
         apply(s => helloReceived(s, AGENT, hello));
       }
     },
-    async openSpeechStream() {
-      if (!has('dictation.stream')) {
+    async dictationModels() {
+      if (!has('dictation.models')) {
+        return null;
+      }
+      return decodeModels(await client.speechModels().catch(() => null));
+    },
+    async openSpeechStream(model) {
+      if (model === undefined && !has('dictation.stream')) {
         return null;
       }
       // a stream that fails falls back to the whole recording: quietly, the person sees no error of it
-      const id = await client.speechStreamOpen().catch(() => null);
+      const id = await client.speechStreamOpen(model).catch(() => null);
       if (id === null) {
         return null;
       }

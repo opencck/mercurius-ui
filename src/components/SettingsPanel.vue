@@ -20,7 +20,7 @@ const rows: Row[] = [
 
 function choose(row: Row, value: string): void {
   // the options of a row are its own values; set checks them again
-  settings.set(row.key, value as never);
+  settings.set(row.key, value);
 }
 </script>
 

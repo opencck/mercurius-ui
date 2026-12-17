@@ -7,6 +7,10 @@
 // stream that does not open, breaks or gives no text is made good by the recording, nothing said is lost.
 // spec: brief/client-app.md#потоковая-диктовка (main repository)
 // spec: brief/client-app.md#диктовка-удержанием-пробела (main repository)
+// spec: brief/client-app.md#выбор-модели-диктовки (main repository) — the model the device chose: a stream or a
+//      recording of it; a stream that breaks goes on as a recording of the agent's choice; a model of this computer that
+//      fails is never replaced by the server without the person's word
+import type { DictationChoice, LocalDictation } from './dictation-models.js';
 import { computed, onUnmounted, ref, type ComputedRef, type Ref } from 'vue';
 import { t } from '../i18n.js';
 import { HOLD_MS, holdStep, IDLE, type HoldState } from './hold.js';
@@ -60,12 +64,34 @@ const PENDING_MAX = 320000;
 /** how often the app asks again whether the agent takes a stream: a service that came up or fell changes the way */
 const FEATURES_MS = 60000;
 
-export function useDictation(session: Session, enabled: () => boolean, recorder: Recorder = createRecorder(() => undefined), recordable: () => boolean = canRecord): Dictation {
+export function useDictation(
+  session: Session,
+  enabled: () => boolean,
+  recorder: Recorder = createRecorder(() => undefined),
+  recordable: () => boolean = canRecord,
+  choice: () => DictationChoice = () => ({ kind: 'default' }),
+  local: LocalDictation | null = null,
+): Dictation {
   const phase = ref<DictationPhase>('idle');
   const problem = ref('');
-  const available = computed(() => session.has('dictation') && recordable());
-  const why = computed(() => (!session.has('dictation') ? t('dictation.noSpeech') : !recordable() ? t('voice.unavailable') : ''));
-  const mode = computed<DictationMode>(() => (session.has('dictation.stream') && recorder.samples !== undefined ? 'stream' : 'whole'));
+  const isLocal = (): boolean => choice().kind === 'local' && local !== null;
+  const available = computed(() => (session.has('dictation') || isLocal()) && recordable());
+  const why = computed(() => (!session.has('dictation') && !isLocal() ? t('dictation.noSpeech') : !recordable() ? t('voice.unavailable') : ''));
+  const mode = computed<DictationMode>(() => {
+    const c = choice();
+    if (recorder.samples === undefined) {
+      return 'whole';
+    }
+    if (c.kind === 'local' && local !== null) {
+      return 'stream';
+    }
+    if (c.kind === 'server') {
+      return c.stream ? 'stream' : 'whole';
+    }
+    return session.has('dictation.stream') ? 'stream' : 'whole';
+  });
+  /** the choice the dictation under way started with */
+  let current: DictationChoice = { kind: 'default' };
   let state: HoldState = IDLE;
   /** puts the words of this dictation after what was in its input: bound to its chat when it started */
   let write: ((said: string) => void) | null = null;
@@ -150,6 +176,7 @@ export function useDictation(session: Session, enabled: () => boolean, recorder:
     const gen = generation;
     pending = [];
     pendingBytes = 0;
+    current = choice();
     const streamed = mode.value === 'stream' && recorder.samples !== undefined;
     if (streamed && recorder.samples !== undefined) {
       let pcm: Pcm16k | null = null;
@@ -163,7 +190,11 @@ export function useDictation(session: Session, enabled: () => boolean, recorder:
         }
       });
     }
-    const opening = streamed ? session.openSpeechStream() : Promise.resolve(null);
+    const opening = current.kind === 'local' && local !== null
+      ? local.open(current.id).catch(() => null)
+      : streamed
+        ? session.openSpeechStream(current.kind === 'server' ? current.id : undefined)
+        : Promise.resolve(null);
     await recorder.start();
     if (recorder.state.value === 'failed') {
       endStream();
@@ -205,13 +236,22 @@ export function useDictation(session: Session, enabled: () => boolean, recorder:
     if (gen !== generation) {
       return;
     }
+    if (text === null && current.kind === 'local') {
+      // the model of this computer gave nothing: the sound is not sent to the server without the person's word
+      void recording.catch(() => undefined);
+      problem.value = t('dictation.localFailed');
+      phase.value = 'idle';
+      return;
+    }
     if (text === null) {
-      // no stream, or it gave no text: the whole recording is recognised
+      // no stream, or it gave no text: the whole recording is recognised — by the model chosen when it takes a
+      // recording, by the agent's choice when a stream broke
       const sound = await recording.catch(() => null);
       if (gen !== generation) {
         return;
       }
-      text = sound === null ? null : await session.dictate(sound.blob, sound.type);
+      const model = current.kind === 'server' && !current.stream ? current.id : undefined;
+      text = sound === null ? null : await session.dictate(sound.blob, sound.type, model);
       if (gen !== generation) {
         return;
       }

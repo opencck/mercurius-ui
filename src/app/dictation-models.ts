@@ -1,0 +1,90 @@
+// The model of the dictation of this device: the agent's choice (''), a model of the member's list on the server, or a
+// model of this computer the carrier has. What the choice means for the next dictation is decided here, so the
+// switch, the settings and the dictation read it alike.
+// spec: brief/client-app.md#выбор-модели-диктовки (main repository)
+// spec: brief/client-app.md#локальная-диктовка (main repository)
+import { inject, type InjectionKey } from 'vue';
+import type { SpeechStreamLink } from './session.js';
+
+export interface DictationModel {
+  id: string;
+  title: string;
+  /** file — after the recording; stream — while the person speaks */
+  traits: string[];
+  /** a model of this computer, not of the server */
+  local?: boolean;
+}
+
+export interface DictationModelList {
+  models: DictationModel[];
+  /** what the server takes when the device names none */
+  default: string | null;
+}
+
+/** Models of this computer start so; the server never names one so. */
+export const LOCAL_PREFIX = 'local:';
+
+export type DictationChoice =
+  | { kind: 'default' }
+  | { kind: 'server'; id: string; stream: boolean }
+  | { kind: 'local'; id: string }
+  /** chosen, but gone from the list (the service fell, a key was taken away): the agent's choice, with a hint */
+  | { kind: 'missing'; id: string };
+
+/** What the chosen model means now. */
+export function resolveChoice(chosen: string, server: DictationModelList | null, local: readonly DictationModel[]): DictationChoice {
+  if (chosen === '') {
+    return { kind: 'default' };
+  }
+  if (chosen.startsWith(LOCAL_PREFIX)) {
+    return local.some(m => m.id === chosen) ? { kind: 'local', id: chosen } : { kind: 'missing', id: chosen };
+  }
+  const found = server?.models.find(m => m.id === chosen);
+  if (found === undefined) {
+    // the list is not known yet: the choice stands until the server says otherwise
+    return server === null ? { kind: 'server', id: chosen, stream: false } : { kind: 'missing', id: chosen };
+  }
+  return { kind: 'server', id: chosen, stream: found.traits.includes('stream') };
+}
+
+/**
+ * Dictation on this computer, from a carrier that has it (the desktop with its companion of dictation): its models and
+ * a stream of one of them. The sound never leaves the computer; a stream that does not open is not sent to the server
+ * instead — the person is told and decides.
+ */
+export interface LocalDictation {
+  models(): DictationModel[];
+  open(model: string): Promise<SpeechStreamLink | null>;
+}
+
+export const LOCAL_DICTATION: InjectionKey<LocalDictation> = Symbol('mercurius.localDictation');
+
+/** The local dictation of the carrier; null — it has none (the web). */
+export function useLocalDictation(): LocalDictation | null {
+  return inject(LOCAL_DICTATION, null);
+}
+
+/** Decodes `speech.models` of the server; what does not fit is left out. */
+export function decodeModels(v: unknown): DictationModelList | null {
+  if (typeof v !== 'object' || v === null) {
+    return null;
+  }
+  const raw = (v as { models?: unknown }).models;
+  const models: DictationModel[] = [];
+  for (const m of Array.isArray(raw) ? raw.slice(0, 200) : []) {
+    if (typeof m !== 'object' || m === null) {
+      continue;
+    }
+    const { id, title, traits } = m as { id?: unknown; title?: unknown; traits?: unknown };
+    if (typeof id !== 'string' || id === '' || id.length > 200 || id.startsWith(LOCAL_PREFIX)) {
+      continue;
+    }
+    models.push({
+      id,
+      title: typeof title === 'string' && title !== '' ? title.slice(0, 200) : id,
+      traits: Array.isArray(traits) ? traits.filter((t): t is string => typeof t === 'string').slice(0, 8) : [],
+    });
+  }
+  const def = (v as { default?: unknown }).default;
+  return { models, default: typeof def === 'string' ? def.slice(0, 200) : null };
+}

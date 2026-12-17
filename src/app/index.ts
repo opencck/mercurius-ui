@@ -15,3 +15,5 @@ export * from './session.js';
 export * from './sidebar.js';
 export * from './type-focus.js';
 export * from './viewer.js';
+export { decodeModels, LOCAL_DICTATION, LOCAL_PREFIX, resolveChoice, useLocalDictation } from './dictation-models.js';
+export type { DictationChoice, DictationModel, DictationModelList, LocalDictation } from './dictation-models.js';

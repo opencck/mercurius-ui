@@ -404,14 +404,19 @@ export class AppClient {
     }, decodeUpload);
   }
 
-  /** The text of a dictation uploaded with `dictation` (`dictation` in the features). */
-  async speechText(file: string): Promise<string> {
-    return this.typed('speech.text', { file }, v => (typeof v === 'object' && v !== null && typeof (v as { text?: unknown }).text === 'string' ? (v as { text: string }).text.slice(0, 8000) : null));
+  /** The models of speech the member may dictate with (`dictation.models` in the features), as the server sends them. */
+  async speechModels(): Promise<unknown> {
+    return this.typed('speech.models', {}, v => (typeof v === 'object' && v !== null ? v : null));
   }
 
-  /** Opens a stream of a dictation (`dictation.stream` in the features): its id. */
-  async speechStreamOpen(): Promise<string> {
-    return this.typed('speech.stream.open', {}, v => (typeof v === 'object' && v !== null && typeof (v as { stream?: unknown }).stream === 'string' ? (v as { stream: string }).stream.slice(0, 64) : null));
+  /** The text of a dictation uploaded with `dictation` (`dictation` in the features); `model` — one of speech.models. */
+  async speechText(file: string, model?: string): Promise<string> {
+    return this.typed('speech.text', { file, ...(model === undefined ? {} : { model }) }, v => (typeof v === 'object' && v !== null && typeof (v as { text?: unknown }).text === 'string' ? (v as { text: string }).text.slice(0, 8000) : null));
+  }
+
+  /** Opens a stream of a dictation (`dictation.stream` in the features, or a model of speech.models that streams). */
+  async speechStreamOpen(model?: string): Promise<string> {
+    return this.typed('speech.stream.open', model === undefined ? {} : { model }, v => (typeof v === 'object' && v !== null && typeof (v as { stream?: unknown }).stream === 'string' ? (v as { stream: string }).stream.slice(0, 64) : null));
   }
 
   /** A piece of the sound of the stream, base64 of 16 kHz mono PCM: the text heard so far. */

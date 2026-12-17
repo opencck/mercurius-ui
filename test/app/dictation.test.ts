@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import { useDictation, type Dictation } from '../../src/app/dictation.js';
+import { decodeModels, resolveChoice, type DictationChoice, type LocalDictation } from '../../src/app/dictation-models.js';
 import type { Recorder, Recording } from '../../src/app/recorder.js';
 import { activateInput, liveText } from '../../src/app/type-focus.js';
 import { fakeSession } from '../chat/fake-session.js';
@@ -39,9 +40,9 @@ function fakeRecorder(): Recorder & { started: number } {
 }
 
 /** A chat input on the page with its dictation, as the app has it. */
-function setup(features: string[], on = true) {
+function setup(features: string[], on = true, choice: DictationChoice = { kind: 'default' }, local: LocalDictation | null = null) {
   const session = fakeSession({ features });
-  const dictate = vi.fn((_sound: Blob, _type: string) => Promise.resolve<string | null>('dictated words'));
+  const dictate = vi.fn((_sound: Blob, _type: string, _model?: string) => Promise.resolve<string | null>('dictated words'));
   const refresh = vi.fn(() => Promise.resolve());
   Object.assign(session, { dictate, refreshFeatures: refresh });
   const recorder = fakeRecorder();
@@ -49,7 +50,7 @@ function setup(features: string[], on = true) {
   let d!: Dictation;
   const Host = defineComponent({
     setup() {
-      d = useDictation(session, () => on, recorder, () => true);
+      d = useDictation(session, () => on, recorder, () => true, () => choice, local);
       activateInput({ insert: (s) => { text.value += s; }, focus: () => undefined, live: () => liveText(() => text.value, (v) => { text.value = v; }) });
       return () => h('textarea', { 'data-input': '', value: text.value, onInput: (e: Event) => { text.value = (e.target as HTMLTextAreaElement).value; } });
     },
@@ -313,6 +314,61 @@ describe('dictation by holding the space bar', () => {
       expect(s.text.value).toBe('dictated words');
       vi.useRealTimers();
     });
+  });
+});
+
+describe('the model of the dictation', () => {
+  it('reads the choice against the lists', () => {
+    const server = decodeModels({ models: [{ id: 'parakeet:unified', title: 'unified', traits: ['file', 'stream'] }, { id: 'openrouter:whisper', traits: ['file'] }, { id: 'local:sneaky', traits: ['file'] }, 7], default: 'parakeet:unified' });
+    expect(server?.models.map(m => m.id)).toEqual(['parakeet:unified', 'openrouter:whisper']);
+    expect(resolveChoice('', server, [])).toEqual({ kind: 'default' });
+    expect(resolveChoice('parakeet:unified', server, [])).toEqual({ kind: 'server', id: 'parakeet:unified', stream: true });
+    expect(resolveChoice('openrouter:whisper', server, [])).toEqual({ kind: 'server', id: 'openrouter:whisper', stream: false });
+    expect(resolveChoice('nemotron:gone', server, [])).toEqual({ kind: 'missing', id: 'nemotron:gone' });
+    expect(resolveChoice('local:tinyasr', server, [{ id: 'local:tinyasr', title: 'tinyasr', traits: ['stream'], local: true }])).toEqual({ kind: 'local', id: 'local:tinyasr' });
+    expect(resolveChoice('local:tinyasr', server, [])).toEqual({ kind: 'missing', id: 'local:tinyasr' });
+  });
+
+  it('sends a recording to the model chosen when it takes no stream', async () => {
+    const s = setup(['dictation', 'dictation.stream'], true, { kind: 'server', id: 'openrouter:whisper', stream: false });
+    Object.assign(s.recorder, { samples: () => () => undefined });
+    expect(s.d().mode.value).toBe('whole');
+    press('keydown', 0);
+    press('keydown', 600, true);
+    press('keyup', 2000);
+    await flushPromises();
+    expect(s.dictate.mock.calls[0]![2]).toBe('openrouter:whisper');
+  });
+
+  it('opens the stream of the model chosen', async () => {
+    const s = setup(['dictation'], true, { kind: 'server', id: 'parakeet:unified', stream: true });
+    Object.assign(s.recorder, { samples: () => () => undefined });
+    const open = vi.fn((_model?: string) => Promise.resolve(null));
+    Object.assign(s.session, { openSpeechStream: open });
+    expect(s.d().mode.value).toBe('stream');
+    press('keydown', 0);
+    press('keydown', 600, true);
+    await flushPromises();
+    expect(open).toHaveBeenCalledWith('parakeet:unified');
+    press('keyup', 2000);
+    await flushPromises();
+    // the stream did not open: the recording goes by the agent's choice
+    expect(s.dictate.mock.calls[0]![2]).toBeUndefined();
+  });
+
+  it('never sends the sound of a model of this computer to the server', async () => {
+    const open = vi.fn((_model: string) => Promise.resolve(null));
+    const local: LocalDictation = { models: () => [{ id: 'local:tinyasr', title: 'tinyasr', traits: ['stream'], local: true }], open };
+    const s = setup([], true, { kind: 'local', id: 'local:tinyasr' }, local);
+    Object.assign(s.recorder, { samples: () => () => undefined });
+    expect(s.d().available.value).toBe(true);
+    press('keydown', 0);
+    press('keydown', 600, true);
+    press('keyup', 2000);
+    await flushPromises();
+    expect(open).toHaveBeenCalledWith('local:tinyasr');
+    expect(s.dictate).not.toHaveBeenCalled();
+    expect(s.d().problem.value).not.toBe('');
   });
 });
 
