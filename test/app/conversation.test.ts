@@ -122,6 +122,9 @@ describe('a live conversation', () => {
     }
     expect(x.played[0]!.stopped).toBe(true);
     expect(x.c.speaking.value).toBe(false);
+    // what interrupted the answer is sent, not lost
+    await vi.advanceTimersByTimeAsync(260);
+    expect(x.sent.length).toBeGreaterThan(0);
     await x.c.stop();
   });
 
@@ -138,6 +141,38 @@ describe('a live conversation', () => {
     await vi.advanceTimersByTimeAsync(260);
     expect(x.c.phase.value).toBe('idle');
     expect(x.mic.on()).toBe(false);
+  });
+
+  it('turns the microphone off when its view goes away', async () => {
+    vi.useFakeTimers();
+    const { effectScope } = await import('vue');
+    const scope = effectScope();
+    const chat = 'ws:p5';
+    const session = fakeSession({ features: ['conversation'] });
+    const link = { send: vi.fn(() => Promise.resolve({ text: '', open: true })), close: vi.fn(() => Promise.resolve()), speak: vi.fn(() => Promise.resolve(null)) };
+    Object.assign(session, { openConversation: vi.fn(() => Promise.resolve(link)) });
+    const mic = microphone();
+    const c = scope.run(() => useConversation(session, () => chat, { recorder: mic, recordable: () => true }))!;
+    await c.start();
+    expect(mic.on()).toBe(true);
+    scope.stop();
+    await flushPromises();
+    expect(mic.on()).toBe(false);
+    expect(link.close).toHaveBeenCalled();
+  });
+
+  it('says an answer once it is whole, not while it streams', async () => {
+    vi.useFakeTimers();
+    const x = setup(['conversation', 'conversation.voice']);
+    await x.c.start();
+    x.c.voice.value = true;
+    x.session.set(s => pageReceived(s, 'main', x.chat, { items: [message('m0', { text: 'старый ответ' }), message('m3', { text: '' })], next: null }, false));
+    await flushPromises();
+    expect(x.spoken).toEqual([]);
+    x.session.set(s => pageReceived(s, 'main', x.chat, { items: [message('m0', { text: 'старый ответ' }), message('m3', { text: 'Готово.' })], next: null }, false));
+    await flushPromises();
+    expect(x.spoken).toEqual(['Готово.']);
+    await x.c.stop();
   });
 
   it('is not offered without the feature', () => {

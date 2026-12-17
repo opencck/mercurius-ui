@@ -8,9 +8,9 @@
 // spec: brief/client-app.md#живой-разговор (main repository)
 // ref: references/hermes-agent/tools/voice_mode.py@e96221fa:L486-L540 — the microphone kept open, pieces sent as they
 //      come; the pause and the end of an utterance are the server's here
-import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
+import { computed, getCurrentScope, onScopeDispose, ref, watch, type ComputedRef, type Ref } from 'vue';
 import { t } from '../i18n.js';
-import { own } from '../state/index.js';
+import { liveStream, own } from '../state/index.js';
 import { joinBytes, Pcm16k, toBase64 } from './pcm.js';
 import { canRecord, createRecorder, type Recorder } from './recorder.js';
 import type { ConversationLink, Session } from './session.js';
@@ -116,15 +116,23 @@ export function useConversation(session: Session, chat: () => string, env: Parti
     });
   }
 
-  // the answers of the agent while the conversation lasts: shown in its bar and said aloud when the voice is on
-  watch(() => messages().length, () => {
+  // the answers of the agent while the conversation lasts: shown in its bar as they grow, said aloud once whole
+  // (the run streams no more) when the voice is on
+  const streaming = (): boolean => {
+    const c = own(session.agent.value.conversations, room);
+    return c !== undefined && liveStream(c) !== null;
+  };
+  watch(() => [messages().map(m => m.id + ':' + m.text.length).join(','), streaming()], () => {
     if (phase.value !== 'listening') {
       return;
     }
     for (const m of messages()) {
-      if (m.author === 'bot' && !known.has(m.id)) {
+      if (m.author !== 'bot' || known.has(m.id)) {
+        continue;
+      }
+      answer.value = m.text;
+      if (!streaming() && m.text.trim() !== '') {
         known.add(m.id);
-        answer.value = m.text;
         void say(m.text);
       }
     }
@@ -168,10 +176,11 @@ export function useConversation(session: Session, chat: () => string, env: Parti
           sum += v * v;
         }
         loudFor = Math.sqrt(sum / Math.max(1, samples.length)) >= OVER ? loudFor + samples.length / rate : 0;
-        if (loudFor >= 0.4) {
-          quiet();
+        if (loudFor < 0.4) {
+          return;
         }
-        return;
+        // the person speaks over the answer: it stops, and what they say goes from here
+        quiet();
       }
       pcm ??= new Pcm16k(rate);
       const bytes = pcm.push(samples);
@@ -241,6 +250,10 @@ export function useConversation(session: Session, chat: () => string, env: Parti
   }
 
   watch(chat, () => void stop());
+  // the microphone never outlives the view that shows it is on
+  if (getCurrentScope() !== undefined) {
+    onScopeDispose(() => void end(''));
+  }
 
   return { available, phase, heard, answer, voice, canVoice, speaking, seconds: recorder.seconds, problem, start, stop };
 }

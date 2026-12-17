@@ -444,6 +444,7 @@ function onKey(e: KeyboardEvent): void {
       </span>
       <span v-if="problem !== ''" class="text-error" data-problem>{{ problem }}</span>
     </div>
+    <p v-if="talk.problem.value !== ''" class="shrink-0 px-3 text-error" data-conversation-problem>{{ talk.problem.value }}</p>
     <div v-if="canWrite" class="relative flex shrink-0 items-start gap-2 border-y border-accented px-3 py-1.5">
       <ul v-if="suggestions.length > 0" class="absolute bottom-full start-3 end-3 z-20 mb-1 overflow-hidden rounded border border-default bg-default shadow" role="listbox" :aria-label="t('commands')">
         <li v-for="(c, i) in suggestions" :key="c.name" role="option" :aria-selected="i === chosen" class="cursor-pointer px-2 py-0.5" :class="i === chosen ? 'bg-elevated' : ''" @mousedown.prevent="choose(c)">
@@ -472,7 +473,6 @@ function onKey(e: KeyboardEvent): void {
         <UIcon name="i-lucide-audio-waveform" class="size-4 align-middle" />
       </button>
     </div>
-    <p v-if="talk.problem.value !== ''" class="shrink-0 px-3 text-error" data-conversation-problem>{{ talk.problem.value }}</p>
     <p v-else class="shrink-0 border-y border-accented px-3 py-1 text-muted">{{ t('readOnly') }}</p>
     <div class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5 text-[0.92em] text-muted" data-console-status>
       <!-- the mark of the context stands for the project: its name is written only where the server tells no context -->
