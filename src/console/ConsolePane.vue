@@ -25,6 +25,8 @@ import type { ChatMessage, FileRef } from '../protocol/index.js';
 import { own } from '../state/index.js';
 import { fill } from '../chat/words.js';
 import ConsoleMessage from './ConsoleMessage.vue';
+import ConversationBar from '../chat/ConversationBar.vue';
+import { useConversation } from '../app/conversation.js';
 import ConsoleSteps from './ConsoleSteps.vue';
 import { spentOf, stepRows } from './steps.js';
 import './words.js';
@@ -87,6 +89,8 @@ const text = ref(props.drafts.get(props.chat));
 const attachments = useAttachments({ canAttach: () => props.canWrite && props.session.canAttach, max: () => agent.value.limits?.files ?? 10, maxSize: () => props.session.maxUpload.value });
 const { files, problem } = attachments;
 const sending = ref(false);
+// spec: brief/client-app.md#живой-разговор (main repository) — a live conversation from the console as from the chat
+const talk = useConversation(props.session, () => props.chat);
 const drop = useFileDrop({ chat: () => props.chat, enabled: () => props.canWrite && props.session.canAttach, onFiles: (list) => attachments.take(list) });
 onUnmounted(() => drop.stop());
 // what is opened in each message (folded steps, long text, files), kept here: a line scrolled away comes back as it was
@@ -446,8 +450,10 @@ function onKey(e: KeyboardEvent): void {
           {{ c.name }}<span v-if="c.args !== ''" class="text-muted"> {{ c.args }}</span><span v-if="c.about !== ''" class="ms-2 text-xs text-muted">{{ c.about }}</span>
         </li>
       </ul>
-      <span class="select-none">›</span>
+      <ConversationBar v-if="talk.phase.value !== 'idle'" :conversation="talk" />
+      <span v-if="talk.phase.value === 'idle'" class="select-none">›</span>
       <textarea
+        v-if="talk.phase.value === 'idle'"
         ref="input"
         v-model="text"
         rows="1"
@@ -458,7 +464,15 @@ function onKey(e: KeyboardEvent): void {
         @keydown="onKey"
         @paste="onPaste"
       />
+      <button
+        v-if="talk.available.value && talk.phase.value === 'idle' && text.trim() === ''"
+        type="button" class="shrink-0 text-muted hover:text-highlighted" :aria-label="t('conversation.start')" :title="t('conversation.start')"
+        data-conversation-start @click="talk.start()"
+      >
+        <UIcon name="i-lucide-audio-waveform" class="size-4 align-middle" />
+      </button>
     </div>
+    <p v-if="talk.problem.value !== ''" class="shrink-0 px-3 text-error" data-conversation-problem>{{ talk.problem.value }}</p>
     <p v-else class="shrink-0 border-y border-accented px-3 py-1 text-muted">{{ t('readOnly') }}</p>
     <div class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5 text-[0.92em] text-muted" data-console-status>
       <!-- the mark of the context stands for the project: its name is written only where the server tells no context -->

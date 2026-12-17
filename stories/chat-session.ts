@@ -80,6 +80,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     dictate: () => Promise.resolve('dictated words'),
     openSpeechStream: () => Promise.resolve(null),
     dictationModels: () => Promise.resolve(null),
+    openConversation: () => Promise.resolve(null),
     refreshFeatures: () => Promise.resolve(),
     sidebarNodes: () => Promise.resolve(null),
     putSidebarNodes: () => Promise.resolve(null),

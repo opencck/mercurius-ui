@@ -70,6 +70,15 @@ export interface SpeechStreamLink {
   cancel(): void;
 }
 
+/** A live conversation open on the server (spec: brief/client-app.md#живой-разговор, main repository). */
+export interface ConversationLink {
+  /** the sound, base64 of 16 kHz PCM: the utterance heard so far; null — the conversation is over */
+  send(pcm: string): Promise<{ text: string; open: boolean } | null>;
+  close(): Promise<void>;
+  /** an answer said aloud; null — not made */
+  speak(text: string): Promise<{ audio: string; type: string } | null>;
+}
+
 export interface Session {
   readonly state: ShallowRef<ClientState>;
   readonly agent: ComputedRef<AgentState>;
@@ -162,6 +171,8 @@ export interface Session {
   refreshFeatures(): Promise<void>;
   /** A stream of a dictation while the agent has a model that takes one (`dictation.stream`); null — none opened. */
   openSpeechStream(model?: string): Promise<SpeechStreamLink | null>;
+  /** A live conversation in a chat (`conversation`); null — the server offers none or refused. */
+  openConversation(chat: string): Promise<ConversationLink | null>;
   /** The open nodes of the list of chats as the server keeps them; null — the server keeps none (no `sidebar`) or refused. */
   sidebarNodes(): Promise<SidebarNodes | null>;
   /** Keeps the open nodes of the list on the server; the new version, or null. */
@@ -730,6 +741,23 @@ export function createSession(options: SessionOptions): Session {
         cancel: () => {
           client.speechStreamCancel(id).catch(() => undefined);
         },
+      };
+    },
+    async openConversation(chat) {
+      if (!has('conversation')) {
+        return null;
+      }
+      const id = await client.conversationOpen(chat).catch((e: unknown) => {
+        error.value = messageOf(e);
+        return null;
+      });
+      if (id === null) {
+        return null;
+      }
+      return {
+        send: (pcm: string) => client.conversationAudio(id, pcm).catch(() => null),
+        close: () => client.conversationClose(id).catch(() => undefined),
+        speak: (text: string) => (has('conversation.voice') ? client.conversationSpeak(id, text).catch(() => null) : Promise.resolve(null)),
       };
     },
     sidebarNodes: () => (has('sidebar') ? ask(async () => {

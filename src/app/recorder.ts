@@ -38,7 +38,7 @@ type AudioContextLike = {
 };
 
 export interface RecorderEnv {
-  media: { getUserMedia(c: { audio: boolean }): Promise<MediaStream> } | undefined;
+  media: { getUserMedia(c: { audio: boolean | MediaTrackConstraints }): Promise<MediaStream> } | undefined;
   Recorder: RecorderClass | undefined;
   /** Web Audio, for the samples; none — a dictation is recognised whole, from the recording */
   Audio?: (new () => AudioContextLike) | undefined;
@@ -79,7 +79,12 @@ export interface Recorder {
 /**
  * The recorder of one composer. `onLimit` gets the recording when it reached the longest length and stopped by itself.
  */
-export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv = browserEnv()): Recorder {
+/**
+ * `samplesOnly` — the samples and nothing kept (a live conversation: no file, the echo of the speakers taken away);
+ * `maxSeconds` — the longest length, the voice message's by default.
+ */
+export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv = browserEnv(), o: { samplesOnly?: boolean; maxSeconds?: number } = {}): Recorder {
+  const maxSeconds = o.maxSeconds ?? MAX_VOICE_SECONDS;
   const state = ref<RecorderState>('idle');
   const seconds = ref(0);
   const error = ref('');
@@ -133,7 +138,7 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
   const schedule = (): void => {
     tick = env.clock.later(1000, () => {
       seconds.value = Math.floor((env.now() - began) / 1000);
-      if (seconds.value >= MAX_VOICE_SECONDS) {
+      if (seconds.value >= maxSeconds) {
         void stop().then(r => {
           if (r !== null) {
             onLimit(r);
@@ -174,7 +179,7 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
       }
       state.value = 'asking';
       try {
-        stream = await env.media!.getUserMedia({ audio: true });
+        stream = await env.media!.getUserMedia({ audio: o.samplesOnly === true ? { echoCancellation: true, noiseSuppression: true } : true });
       } catch {
         state.value = 'failed';
         error.value = 'denied';
@@ -203,7 +208,9 @@ export function createRecorder(onLimit: (r: Recording) => void, env: RecorderEnv
           audio = null;
         }
       }
-      begin();
+      if (o.samplesOnly !== true) {
+        begin();
+      }
       state.value = 'recording';
       schedule();
     },

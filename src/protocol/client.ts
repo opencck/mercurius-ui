@@ -435,6 +435,31 @@ export class AppClient {
     await this.typed('speech.stream.cancel', { stream }, () => true);
   }
 
+  /** Starts a live conversation in a chat (`conversation` in the features): its id. */
+  async conversationOpen(chat: string): Promise<string> {
+    return this.typed('conversation.open', { chat }, v => (typeof v === 'object' && v !== null && typeof (v as { conversation?: unknown }).conversation === 'string' ? (v as { conversation: string }).conversation.slice(0, 64) : null));
+  }
+
+  /** A piece of the sound of the conversation: the utterance heard so far, and whether the conversation goes on. */
+  async conversationAudio(conversation: string, pcm: string): Promise<{ text: string; open: boolean }> {
+    return this.typed('conversation.audio', { conversation, pcm }, (v) => {
+      const text = textOf(v);
+      return text === null ? null : { text, open: (v as { open?: unknown }).open !== false };
+    });
+  }
+
+  async conversationClose(conversation: string): Promise<void> {
+    await this.typed('conversation.close', { conversation }, () => true);
+  }
+
+  /** An answer of the agent said aloud (`conversation.voice`): the sound and its type. */
+  async conversationSpeak(conversation: string, text: string): Promise<{ audio: string; type: string }> {
+    return this.typed('conversation.speak', { conversation, text }, (v) => {
+      const o = v as { audio?: unknown; type?: unknown } | null;
+      return typeof o?.audio === 'string' && typeof o.type === 'string' && /^audio\/[\w.+-]{1,40}$/.test(o.type) ? { audio: o.audio, type: o.type } : null;
+    });
+  }
+
   /** The path to GET a file a message of the chat carried. */
   async fileUrl(chat: string, file: string, stream = false): Promise<FileTicket> {
     return this.typed('files.get', { chat, file, ...(stream ? { stream: true } : {}) }, decodeTicket);

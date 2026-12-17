@@ -4,6 +4,8 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UploadProgress from './UploadProgress.vue';
 import CameraCapture from './CameraCapture.vue';
+import ConversationBar from './ConversationBar.vue';
+import { useConversation } from '../app/conversation.js';
 import { canCapture } from '../app/camera.js';
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { insertText } from '../app/text-drop.js';
@@ -48,6 +50,9 @@ const take = (list: FileList | File[] | null | undefined): void => attachments.t
 // spec: brief/client-app.md#фото-и-видео-с-камеры (main repository) — the button only where the carrier has a camera API
 const canCamera = canCapture();
 const shooting = ref(false);
+// spec: brief/client-app.md#живой-разговор (main repository) — the conversation in place of the input while it lasts
+const talk = useConversation(props.session, () => props.chat);
+const talking = computed(() => talk.phase.value !== 'idle');
 const sending = ref(false);
 const picker = ref<HTMLInputElement | null>(null);
 
@@ -234,23 +239,27 @@ function onPick(e: Event): void {
       </ul>
       <UploadProgress v-if="session.uploading.value[chat] !== undefined" class="mb-2" :uploading="session.uploading.value[chat]!" @cancel="session.cancelUpload(chat)" />
       <p v-if="problem !== ''" class="mb-2 text-xs text-error" data-problem>{{ problem }}</p>
+      <p v-if="talk.problem.value !== ''" class="mb-2 text-xs text-error" data-conversation-problem>{{ talk.problem.value }}</p>
       <p v-if="place !== null" class="mb-2 text-xs text-muted" data-to-messenger>{{ fill('toMessenger', { messenger: t('kind.' + (place === 'telegram' || place === 'slack' ? place : 'place')) }) }}</p>
       <form class="flex items-end gap-2" @submit.prevent="submit">
         <input ref="picker" type="file" multiple class="hidden" @change="onPick" />
         <UButton v-if="session.canAttach" color="neutral" variant="ghost" icon="i-lucide-paperclip" :aria-label="t('attach')" :disabled="!online" data-attach @click="picker?.click()" />
-        <UButton v-if="session.canAttach && canCamera && !recording" color="neutral" variant="ghost" icon="i-lucide-camera" :aria-label="t('camera')" :title="t('camera')" :disabled="!online" data-camera-open @click="shooting = true" />
-        <div v-if="recording" class="flex flex-1 items-center gap-2 rounded-md border border-error/40 px-3 py-1.5 text-sm" role="status" data-recording>
+        <UButton v-if="session.canAttach && canCamera && !recording && !talking" color="neutral" variant="ghost" icon="i-lucide-camera" :aria-label="t('camera')" :title="t('camera')" :disabled="!online" data-camera-open @click="shooting = true" />
+        <ConversationBar v-if="talking" :conversation="talk" />
+        <div v-else-if="recording" class="flex flex-1 items-center gap-2 rounded-md border border-error/40 px-3 py-1.5 text-sm" role="status" data-recording>
           <span class="size-2 animate-pulse rounded-full bg-error" aria-hidden="true" />
           <span class="font-mono">{{ clock }}</span>
           <span class="text-xs text-muted">{{ t('voice.recording') }}</span>
         </div>
         <UTextarea v-else v-model="text" :rows="1" autoresize :maxrows="10" :placeholder="t('write')" class="flex-1" data-input @keydown="onKey" @paste="onPaste" />
         <UButton v-if="working && place === null" color="error" variant="soft" icon="i-lucide-square" :disabled="!online" :aria-label="t('stop')" data-stop @click="session.stopRun(chat)" />
-        <template v-if="recording">
+        <template v-if="talking" />
+        <template v-else-if="recording">
           <UButton color="neutral" variant="ghost" icon="i-lucide-trash-2" :aria-label="t('voice.cancel')" data-voice-cancel @click="recorder.cancel()" />
           <UButton icon="i-lucide-send" :aria-label="t('voice.send')" data-voice-send @click="recorder.stop().then(sendVoice)" />
         </template>
         <template v-else>
+          <UButton v-if="talk.available.value && text.trim() === '' && files.length === 0" color="neutral" variant="ghost" icon="i-lucide-audio-waveform" :disabled="!online || sending" :aria-label="t('conversation.start')" :title="t('conversation.start')" data-conversation-start @click="talk.start()" />
           <UButton v-if="canVoice && text.trim() === '' && files.length === 0" color="neutral" variant="ghost" icon="i-lucide-mic" :disabled="!online || sending" :aria-label="t('voice.record')" data-voice-record @click="record" />
           <UButton v-else type="submit" icon="i-lucide-send" :disabled="!canSend" :loading="sending" :aria-label="t('send')" data-send />
         </template>
