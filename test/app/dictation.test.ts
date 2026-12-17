@@ -326,7 +326,9 @@ describe('the model of the dictation', () => {
     expect(resolveChoice('openrouter:whisper', server, [])).toEqual({ kind: 'server', id: 'openrouter:whisper', stream: false });
     expect(resolveChoice('nemotron:gone', server, [])).toEqual({ kind: 'missing', id: 'nemotron:gone' });
     expect(resolveChoice('local:tinyasr', server, [{ id: 'local:tinyasr', title: 'tinyasr', traits: ['stream'], local: true }])).toEqual({ kind: 'local', id: 'local:tinyasr' });
-    expect(resolveChoice('local:tinyasr', server, [])).toEqual({ kind: 'missing', id: 'local:tinyasr' });
+    expect(resolveChoice('local:tinyasr', server, [])).toEqual({ kind: 'local-missing', id: 'local:tinyasr' });
+    expect(resolveChoice('parakeet:unified', null, [])).toEqual({ kind: 'default' });
+    expect(decodeModels({ models: [{ id: '*' }, { id: 'a b' }, { id: 'ok:1' }] })?.models.map(m => m.id)).toEqual(['ok:1']);
   });
 
   it('sends a recording to the model chosen when it takes no stream', async () => {
@@ -367,6 +369,45 @@ describe('the model of the dictation', () => {
     press('keyup', 2000);
     await flushPromises();
     expect(open).toHaveBeenCalledWith('local:tinyasr');
+    expect(s.dictate).not.toHaveBeenCalled();
+    expect(s.d().problem.value).not.toBe('');
+  });
+});
+
+describe('the model of this computer', () => {
+  it('gets the sound of a short dictation even when it answers after the space bar is let go', async () => {
+    let answer!: (l: { send: (p: string) => Promise<string | null>; close: () => Promise<string | null>; cancel: () => void } | null) => void;
+    const sent: string[] = [];
+    const link = { send: vi.fn((p: string) => { sent.push(p); return Promise.resolve('при'); }), close: vi.fn(() => Promise.resolve('Привет.')), cancel: vi.fn() };
+    const local: LocalDictation = { models: () => [{ id: 'local:tinyasr', title: 'tinyasr', traits: ['stream'], local: true }], open: () => new Promise(res => { answer = res; }) };
+    const s = setup([], true, { kind: 'local', id: 'local:tinyasr' }, local);
+    s.text.value = '';
+    let feed: ((samples: Float32Array, rate: number) => void) | null = null;
+    Object.assign(s.recorder, { samples: (fn: (samples: Float32Array, rate: number) => void) => { feed = fn; return () => { feed = null; }; } });
+    press('keydown', 0);
+    press('keydown', 600, true);
+    await flushPromises();
+    feed!(new Float32Array(4800).fill(0.25), 48000);
+    press('keyup', 1200);
+    await flushPromises();
+    answer(link);
+    await flushPromises();
+    await flushPromises();
+    expect(sent).toHaveLength(1);
+    expect(link.close).toHaveBeenCalled();
+    expect(link.cancel).not.toHaveBeenCalled();
+    expect(s.text.value).toBe('Привет.');
+    expect(s.dictate).not.toHaveBeenCalled();
+  });
+
+  it('does not dictate at all when the model of this computer is gone', async () => {
+    const s = setup(['dictation', 'dictation.stream'], true, { kind: 'local-missing', id: 'local:tinyasr' }, null);
+    Object.assign(s.recorder, { samples: () => () => undefined });
+    press('keydown', 0);
+    press('keydown', 600, true);
+    press('keyup', 2000);
+    await flushPromises();
+    expect(s.recorder.started).toBe(0);
     expect(s.dictate).not.toHaveBeenCalled();
     expect(s.d().problem.value).not.toBe('');
   });

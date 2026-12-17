@@ -74,7 +74,7 @@ export function useDictation(
 ): Dictation {
   const phase = ref<DictationPhase>('idle');
   const problem = ref('');
-  const isLocal = (): boolean => choice().kind === 'local' && local !== null;
+  const isLocal = (): boolean => (choice().kind === 'local' && local !== null) || choice().kind === 'local-missing';
   const available = computed(() => (session.has('dictation') || isLocal()) && recordable());
   const why = computed(() => (!session.has('dictation') && !isLocal() ? t('dictation.noSpeech') : !recordable() ? t('voice.unavailable') : ''));
   const mode = computed<DictationMode>(() => {
@@ -92,6 +92,10 @@ export function useDictation(
   });
   /** the choice the dictation under way started with */
   let current: DictationChoice = { kind: 'default' };
+  /** the stream of this computer while it opens: a short dictation waits for it instead of losing its sound */
+  let localOpening: Promise<SpeechStreamLink | null> | null = null;
+  /** a stream of the server was tried for this dictation */
+  let streamTried = false;
   let state: HoldState = IDLE;
   /** puts the words of this dictation after what was in its input: bound to its chat when it started */
   let write: ((said: string) => void) | null = null;
@@ -177,7 +181,16 @@ export function useDictation(
     pending = [];
     pendingBytes = 0;
     current = choice();
+    localOpening = null;
+    // a model of this computer that is not there, or no samples to give it: the sound does not go anywhere else
+    if (current.kind === 'local-missing' || (current.kind === 'local' && (local === null || recorder.samples === undefined))) {
+      problem.value = t('dictation.localFailed');
+      phase.value = 'idle';
+      state = IDLE;
+      return;
+    }
     const streamed = mode.value === 'stream' && recorder.samples !== undefined;
+    streamTried = streamed && current.kind !== 'local';
     if (streamed && recorder.samples !== undefined) {
       let pcm: Pcm16k | null = null;
       // the sound is kept from the first sample: the stream hears the start of the speech when it opens
@@ -191,7 +204,7 @@ export function useDictation(
       });
     }
     const opening = current.kind === 'local' && local !== null
-      ? local.open(current.id).catch(() => null)
+      ? (localOpening = local.open(current.id).catch(() => null))
       : streamed
         ? session.openSpeechStream(current.kind === 'server' ? current.id : undefined)
         : Promise.resolve(null);
@@ -206,7 +219,10 @@ export function useDictation(
     }
     const opened = await opening;
     if (gen !== generation || phase.value !== 'recording') {
-      opened?.cancel();
+      // a stream of this computer the dictation still waits for at its end belongs to finish()
+      if (!(gen === generation && current.kind === 'local')) {
+        opened?.cancel();
+      }
       return;
     }
     if (opened === null) {
@@ -221,6 +237,17 @@ export function useDictation(
   }
 
   async function finish(): Promise<void> {
+    if (link === null && current.kind === 'local' && localOpening !== null) {
+      // let go before the companion answered: its stream still gets the sound kept since the start
+      phase.value = 'recognising';
+      const gen = generation;
+      const opened = await localOpening;
+      if (gen !== generation) {
+        opened?.cancel();
+        return;
+      }
+      link = opened;
+    }
     stopPump();
     if (link !== null) {
       await flush();
@@ -250,7 +277,8 @@ export function useDictation(
       if (gen !== generation) {
         return;
       }
-      const model = current.kind === 'server' && !current.stream ? current.id : undefined;
+      // the model chosen, unless its stream was tried and failed: then the agent's choice
+      const model = current.kind === 'server' && (!current.stream || !streamTried) ? current.id : undefined;
       text = sound === null ? null : await session.dictate(sound.blob, sound.type, model);
       if (gen !== generation) {
         return;

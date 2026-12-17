@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useDictation } from '../app/dictation.js';
 import { resolveChoice, useLocalDictation, type DictationModelList } from '../app/dictation-models.js';
 import type { Session } from '../app/session.js';
@@ -22,21 +22,35 @@ const props = defineProps<{ session: Session; settings: SettingsStore }>();
 const on = computed(() => props.settings.state.voiceInput === 'on');
 const local = useLocalDictation();
 const list = ref<DictationModelList | null>(null);
-const choice = computed(() => resolveChoice(props.settings.state.dictationModel, list.value, local?.models() ?? []));
+/** bumped when the models of this computer change, so the choice is read again */
+const localVersion = ref(0);
+const choice = computed(() => {
+  void localVersion.value;
+  return resolveChoice(props.settings.state.dictationModel, list.value, local?.models() ?? []);
+});
 const dictation = useDictation(props.session, () => on.value, undefined, undefined, () => choice.value, local);
 // the list follows the agent: a service that came up or fell changes it; asked again with the features
 let asking: ReturnType<typeof setInterval> | null = null;
+let offLocal: (() => void) | null = null;
 const load = async (): Promise<void> => {
-  list.value = await props.session.dictationModels().catch(() => null);
+  // a reload that fails keeps the list known before: a blink of the link is no reason to forget the choice
+  const got = await props.session.dictationModels().catch(() => null);
+  if (got !== null || !props.session.has('dictation.models')) {
+    list.value = got;
+  }
 };
+// the agent's features change (a service came up or fell, a stream broke): the list may have changed too
+watch(() => props.session.agent.value.features, () => void load());
 onMounted(() => {
   void load();
   asking = setInterval(() => void load(), 60000);
+  offLocal = local?.changed?.(() => localVersion.value++) ?? null;
 });
 onUnmounted(() => {
   if (asking !== null) {
     clearInterval(asking);
   }
+  offLocal?.();
 });
 const live = computed(() => on.value && dictation.available.value && dictation.mode.value === 'stream');
 const icon = computed(() => (!on.value || !dictation.available.value ? 'i-lucide-mic-off' : live.value ? 'i-lucide-audio-lines' : 'i-lucide-mic'));

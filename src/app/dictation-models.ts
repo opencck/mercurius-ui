@@ -23,11 +23,15 @@ export interface DictationModelList {
 
 /** Models of this computer start so; the server never names one so. */
 export const LOCAL_PREFIX = 'local:';
+/** A model reference as the agent names it: provider:model, a local one of the carrier as local:<name>. */
+export const MODEL_REF = /^[A-Za-z0-9._:/@-]{1,200}$/;
 
 export type DictationChoice =
   | { kind: 'default' }
   | { kind: 'server'; id: string; stream: boolean }
   | { kind: 'local'; id: string }
+  /** a model of this computer that is not there now: the dictation does not go to the server instead */
+  | { kind: 'local-missing'; id: string }
   /** chosen, but gone from the list (the service fell, a key was taken away): the agent's choice, with a hint */
   | { kind: 'missing'; id: string };
 
@@ -37,12 +41,15 @@ export function resolveChoice(chosen: string, server: DictationModelList | null,
     return { kind: 'default' };
   }
   if (chosen.startsWith(LOCAL_PREFIX)) {
-    return local.some(m => m.id === chosen) ? { kind: 'local', id: chosen } : { kind: 'missing', id: chosen };
+    return local.some(m => m.id === chosen) ? { kind: 'local', id: chosen } : { kind: 'local-missing', id: chosen };
   }
-  const found = server?.models.find(m => m.id === chosen);
+  // the list is not known: the agent's choice, not a model the server may refuse
+  if (server === null) {
+    return { kind: 'default' };
+  }
+  const found = server.models.find(m => m.id === chosen);
   if (found === undefined) {
-    // the list is not known yet: the choice stands until the server says otherwise
-    return server === null ? { kind: 'server', id: chosen, stream: false } : { kind: 'missing', id: chosen };
+    return { kind: 'missing', id: chosen };
   }
   return { kind: 'server', id: chosen, stream: found.traits.includes('stream') };
 }
@@ -55,6 +62,8 @@ export function resolveChoice(chosen: string, server: DictationModelList | null,
 export interface LocalDictation {
   models(): DictationModel[];
   open(model: string): Promise<SpeechStreamLink | null>;
+  /** calls `fn` when the models change (the companion came up or fell); gives the way to stop */
+  changed?(fn: () => void): () => void;
 }
 
 export const LOCAL_DICTATION: InjectionKey<LocalDictation> = Symbol('mercurius.localDictation');
@@ -76,7 +85,7 @@ export function decodeModels(v: unknown): DictationModelList | null {
       continue;
     }
     const { id, title, traits } = m as { id?: unknown; title?: unknown; traits?: unknown };
-    if (typeof id !== 'string' || id === '' || id.length > 200 || id.startsWith(LOCAL_PREFIX)) {
+    if (typeof id !== 'string' || !MODEL_REF.test(id) || id.startsWith(LOCAL_PREFIX)) {
       continue;
     }
     models.push({

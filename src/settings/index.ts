@@ -49,8 +49,7 @@ export const SETTINGS_KEYS: Readonly<Record<keyof Settings, string>> = Object.fr
   dictationModel: 'mercurius.dictationModel',
 });
 
-/** A model reference as the agent names it: provider:model, a local one of the carrier as local:<name>. */
-const MODEL_REF = /^[A-Za-z0-9._:/@-]{1,200}$/;
+import { MODEL_REF } from '../app/dictation-models.js';
 
 const ALLOWED: { [K in Exclude<keyof Settings, 'dictationModel'>]: readonly Settings[K][] } = { lang: LANGS, theme: THEMES, palette: PALETTES, view: VIEW_KINDS, voiceInput: ['on', 'off'] };
 
