@@ -124,6 +124,16 @@ describe('the camera of the input', () => {
     expect(c.state.value).toBe('idle');
   });
 
+  it('takes the camera alone when there is no microphone', async () => {
+    const x = env();
+    const asked: MediaStreamConstraints[] = [];
+    const stream = { getTracks: () => [] } as unknown as MediaStream;
+    const c = createCamera({ ...x.e, media: { getUserMedia: (k) => { asked.push(k); return k.audio === true ? Promise.reject(Object.assign(new Error('no'), { name: 'NotFoundError' })) : Promise.resolve(stream); } } });
+    await c.open();
+    expect(c.state.value).toBe('preview');
+    expect(asked.map(k => k.audio)).toEqual([true, false]);
+  });
+
   it('tells why there is no camera', async () => {
     const denied = createCamera(env({ fail: 'NotAllowedError' }).e);
     await denied.open();

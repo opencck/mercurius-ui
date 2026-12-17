@@ -9,6 +9,8 @@ import { systemClock, type Clock } from '../protocol/index.js';
 
 /** the longest video; the recording stops by itself there */
 export const MAX_VIDEO_SECONDS = 60;
+/** the bitrate of a video of the camera */
+const VIDEO_BITS = 1_500_000;
 /** formats in the order they are tried */
 const FORMATS = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
 
@@ -24,7 +26,7 @@ type MediaRecorderLike = {
   addEventListener(type: 'dataavailable', fn: (e: { data: Blob }) => void): void;
   addEventListener(type: 'stop', fn: () => void): void;
 };
-type RecorderClass = { new (stream: MediaStream, options?: { mimeType?: string }): MediaRecorderLike; isTypeSupported(type: string): boolean };
+type RecorderClass = { new (stream: MediaStream, options?: { mimeType?: string; videoBitsPerSecond?: number }): MediaRecorderLike; isTypeSupported(type: string): boolean };
 
 export interface CameraEnv {
   media:
@@ -130,8 +132,16 @@ export function createCamera(env: CameraEnv = browserEnv()): Camera {
     const gen = ++generation;
     state.value = 'asking';
     let s: MediaStream;
+    const video = device.value === '' ? true : { deviceId: { exact: device.value } };
     try {
-      s = await env.media!.getUserMedia({ video: device.value === '' ? true : { deviceId: { exact: device.value } }, audio: true });
+      s = await env.media!.getUserMedia({ video, audio: true }).catch(async (e: unknown) => {
+        // no microphone (or it is refused): the camera alone, a video without its sound
+        const name = (e as { name?: string }).name;
+        if (name === 'NotFoundError' || name === 'NotAllowedError' || name === 'NotReadableError') {
+          return env.media!.getUserMedia({ video, audio: false });
+        }
+        throw e;
+      });
     } catch (e) {
       if (gen !== generation) {
         return;
@@ -179,7 +189,8 @@ export function createCamera(env: CameraEnv = browserEnv()): Camera {
     }
     const Recorder = env.Recorder;
     const type = FORMATS.find(f => Recorder.isTypeSupported(f));
-    const r = new Recorder(s, type === undefined ? undefined : { mimeType: type });
+    // about 11 MB a minute: a whole minute stays an ordinary file of a message
+    const r = new Recorder(s, { ...(type === undefined ? {} : { mimeType: type }), videoBitsPerSecond: VIDEO_BITS });
     chunks = [];
     began = env.now();
     const gen = generation;
