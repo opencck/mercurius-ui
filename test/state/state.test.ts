@@ -72,7 +72,7 @@ describe('a conversation', () => {
   });
 
   it('shows a file of the bot as a message whose file is fetched by its id, without keeping its content', () => {
-    const c = apply(emptyConversation('ws:c1'), e(1, { type: 'file', id: 'm4', kind: 'photo', name: 'p.png', caption: 'look', contentBase64: 'AAAA', file: null }));
+    const c = apply(emptyConversation('ws:c1'), e(1, { type: 'file', id: 'm4', kind: 'photo', name: 'p.png', caption: 'look', contentBase64: 'AAAA', file: null, size: 3 }));
     expect(c.messages[0]).toMatchObject({ id: 'm4', text: 'look', files: [{ name: 'p.png', size: 3, file: 'm4' }] });
     expect(JSON.stringify(c)).not.toContain('AAAA');
   });

@@ -28,14 +28,15 @@ export function isAudio(f: { name: string; mime: string | null; kind?: string })
   return f.mime !== null ? AUDIO.test(f.mime) : AUDIO_NAME.test(f.name);
 }
 
-
+/** a video bigger than this is named and saved, not played: the page holds it whole */
+export const MAX_VIDEO = 200_000_000;
 const VIDEO = /^video\/(mp4|webm)$/;
 
 /** Whether bytes of this type are a video the page may play. */
 export const isVideoType = (type: string): boolean => VIDEO.test(type);
 
 /** The most bytes of a type a carrier may hand to the page; 0 — it shows none of this type. */
-export const mediaBound = (type: string): number => (isImageType(type) ? MAX_IMAGE : isAudioType(type) || isVideoType(type) ? MAX_AUDIO : 0);
+export const mediaBound = (type: string): number => (isImageType(type) ? MAX_IMAGE : isVideoType(type) ? MAX_VIDEO : isAudioType(type) ? MAX_AUDIO : 0);
 
 /** a text longer than this is saved, not shown */
 export const MAX_TEXT = 512 * 1024;

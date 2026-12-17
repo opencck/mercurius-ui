@@ -70,7 +70,7 @@ export type ChatPayload =
   | { type: 'message'; message: ChatMessage }
   | { type: 'edit'; id: string; text: string; buttons: Button[][] | null }
   | { type: 'delete'; id: string }
-  | { type: 'file'; id: string; kind: string; name: string; caption: string; contentBase64: string | null; file: string | null }
+  | { type: 'file'; id: string; kind: string; name: string; caption: string; contentBase64: string | null; file: string | null; size: number }
   | { type: 'stream.start'; stream: string; text: string }
   /** `from` — the seq of its first part: the server joins deltas it has not sent yet, numbered by the last (`seq`) */
   | { type: 'stream.delta'; stream: string; text: string; from: number }
@@ -246,7 +246,8 @@ function decodePayload(type: string, p: Obj, seq: number | null): ChatPayload | 
         return null;
       }
       // a file too big for an event comes without its content: it is asked for by its id (files.get)
-      return { type, id: mid, kind, name, caption: caption ?? '', contentBase64: content, file: content === null ? file ?? mid : file };
+      const size = content === null ? int(p.size, 0) ?? 0 : Math.floor(content.length * 3 / 4);
+      return { type, id: mid, kind, name, caption: caption ?? '', contentBase64: content, file: content === null ? file ?? mid : file, size };
     }
     case 'stream.start': {
       const stream = id(p.stream);

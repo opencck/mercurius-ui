@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { canGoBack, goBack } from '../../src/app/guards.js';
 import { createDrafts } from '../../src/app/drafts.js';
-import { createImages } from '../../src/app/images.js';
+import { createImages, MAX_VIDEO } from '../../src/app/images.js';
 import ChatComposer from '../../src/chat/ChatComposer.vue';
 import ChatFeed from '../../src/chat/ChatFeed.vue';
 import ChatHeader from '../../src/chat/ChatHeader.vue';
@@ -298,6 +298,18 @@ describe('the feed', () => {
     expect(view.get('[data-video]').text()).toContain('cannot be played');
     await view.get('[data-chat-download]').trigger('click');
     expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why a video does not play: not kept by the agent, too big, or of a kind the browser cannot', () => {
+    const clip = (name: string, over: object) => ({ name, mime: 'video/mp4', size: 10, file: 'f-' + name, kind: 'video', ...over });
+    const files = [clip('kept.mp4', { size: 20_343_706 }), clip('gone.mp4', { file: null, size: 23_009_968 }), clip('film.mp4', { size: MAX_VIDEO + 1 })];
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { files })] } });
+    const view = mount(ChatFeed, { props: { session, ...props({ group: false }) }, global });
+    const [kept, gone, film] = view.findAll('[data-video]');
+    expect(kept!.get('[data-video-play]').attributes('disabled')).toBeUndefined();
+    expect(gone!.text()).toContain('not kept here');
+    expect(gone!.find('[data-chat-download]').exists()).toBe(false);
+    expect(film!.text()).toContain('too big');
   });
 
   it('opens a text file in the panel and only names one it cannot show', async () => {

@@ -2,7 +2,7 @@
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, ref } from 'vue';
-import { MAX_AUDIO, type Images } from '../app/images.js';
+import { MAX_VIDEO, type Images } from '../app/images.js';
 import { factsOf } from '../app/parts.js';
 import { t } from '../i18n.js';
 import type { FileRef } from '../protocol/index.js';
@@ -26,8 +26,9 @@ const url = computed(() => {
 });
 const failed = computed(() => {
   void props.images.version.value;
-  return broken.value || props.file.size > MAX_AUDIO || (asked.value && props.file.file !== null && props.images.failed(props.chat, props.file.file));
+  return broken.value || props.file.file === null || props.file.size > MAX_VIDEO || (asked.value && props.file.file !== null && props.images.failed(props.chat, props.file.file));
 });
+const why = computed(() => (props.file.file === null ? 'chat.videoNotKept' : props.file.size > MAX_VIDEO ? 'chat.videoTooBig' : 'chat.noVideo'));
 const facts = computed(() => factsOf(props.file, t('console.units')).join(' · '));
 </script>
 
@@ -38,7 +39,7 @@ const facts = computed(() => factsOf(props.file, t('console.units')).join(' · '
       v-else type="button" class="flex aspect-video w-full items-center justify-center rounded border border-default bg-accented text-muted enabled:hover:text-highlighted" :disabled="file.file === null || failed || asked"
       :aria-label="t('chat.playVideo') + ' ' + file.name" data-video-play @click="asked = true"
     >
-      <span v-if="failed" class="px-4 text-center text-xs">{{ t('chat.noVideo') }}</span>
+      <span v-if="failed" class="px-4 text-center text-xs">{{ t(why) }}</span>
       <UIcon v-else :name="asked ? 'i-lucide-loader-circle' : 'i-lucide-circle-play'" class="size-12" :class="asked ? 'animate-spin' : ''" />
     </button>
     <p class="flex min-w-0 items-center gap-2 text-xs text-dimmed">

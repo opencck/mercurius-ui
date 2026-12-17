@@ -121,7 +121,7 @@ export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Con
       // a file of the bot is fetched by the id of its message (files.get): the content of the event is not kept
       return upsert(c, {
         id: e.id, author: 'bot', member: null, name: agentName, text: e.caption, replyTo: null, buttons: [],
-        files: [{ name: e.name, mime: null, size: e.contentBase64 === null ? 0 : Math.floor(e.contentBase64.length * 3 / 4), file: e.file ?? e.id, kind: e.kind }],
+        files: [{ name: e.name, mime: null, size: e.size, file: e.file ?? e.id, kind: e.kind }],
         at: null, editedAt: null,
       });
     case 'stream.start':

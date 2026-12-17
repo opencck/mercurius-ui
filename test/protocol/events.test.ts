@@ -16,7 +16,7 @@ describe('decodeEvent', () => {
     expect(decodeEvent(ev('edit', { id: 'm1', text: 'x', buttons: [] }))).toMatchObject({ type: 'edit', id: 'm1', text: 'x', buttons: [] });
     expect(decodeEvent(ev('delete', { id: 'm1' }))).toMatchObject({ type: 'delete', id: 'm1' });
     expect(decodeEvent(ev('file', { id: 'm2', kind: 'photo', name: 'p.png', caption: null, content_base64: 'AAEC' }))).toMatchObject({ type: 'file', contentBase64: 'AAEC', file: null, caption: '' });
-    expect(decodeEvent(ev('file', { id: 'm3', kind: 'document', name: 'big.zip', caption: 'c', too_big: true, file: 'm3' }))).toMatchObject({ contentBase64: null, file: 'm3' });
+    expect(decodeEvent(ev('file', { id: 'm3', kind: 'document', name: 'big.zip', caption: 'c', too_big: true, file: 'm3', size: 23_009_968 }))).toMatchObject({ contentBase64: null, file: 'm3', size: 23_009_968 });
     expect(decodeEvent(ev('stream.start', { stream: 'st1', text: '' }))).toMatchObject({ type: 'stream.start', stream: 'st1' });
     expect(decodeEvent(ev('stream.delta', { stream: 'st1', text: 'ab' }))).toMatchObject({ type: 'stream.delta', text: 'ab', from: 1 });
     expect(decodeEvent(ev('stream.delta', { stream: 'st1', text: 'abc', from: 3 }, 5))).toMatchObject({ seq: 5, from: 3 });

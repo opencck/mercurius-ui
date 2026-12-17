@@ -24,6 +24,8 @@ addWords({
     'chat.attachment': 'attachment',
     'chat.playVideo': 'Play the video',
     'chat.noVideo': 'This video cannot be played here: download it.',
+    'chat.videoTooBig': 'This video is too big to play here: download it.',
+    'chat.videoNotKept': 'This video is not kept here: watch it in the messenger it was sent to.',
   },
   ru: {
     'viewer.steps': 'Шаги хода',
@@ -46,6 +48,8 @@ addWords({
     'chat.attachment': 'вложение',
     'chat.playVideo': 'Смотреть видео',
     'chat.noVideo': 'Это видео здесь не проиграть: скачайте его.',
+    'chat.videoTooBig': 'Видео слишком большое, чтобы играть здесь: скачайте его.',
+    'chat.videoNotKept': 'Этого видео здесь нет: посмотрите его в мессенджере, куда оно отправлено.',
   },
   zh: {
     'viewer.steps': '本轮步骤',
@@ -68,5 +72,7 @@ addWords({
     'chat.attachment': '附件',
     'chat.playVideo': '播放视频',
     'chat.noVideo': '此视频无法在此播放，请下载。',
+    'chat.videoTooBig': '视频太大，无法在此播放，请下载。',
+    'chat.videoNotKept': '此处未保存该视频，请在发送到的通讯软件中观看。',
   },
 });
