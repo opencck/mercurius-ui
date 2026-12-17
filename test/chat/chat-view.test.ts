@@ -300,7 +300,33 @@ describe('the feed', () => {
     expect(download).toHaveBeenCalledTimes(1);
   });
 
-  it('says why a video does not play: not kept by the agent, too big, or of a kind the browser cannot', () => {
+  it('plays a video by parts from the agent, whatever its size, and goes on after a broken connection', async () => {
+    const clip = { name: 'film.mp4', mime: 'video/mp4', size: 1_900_000_000, file: 'f1', kind: 'video' };
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { files: [clip] })] } });
+    const fetched = vi.fn(() => Promise.resolve(null));
+    let n = 0;
+    const images = createImages(() => Promise.resolve('/t'), fetched, undefined, () => Promise.resolve('https://a.example/s' + String(++n)));
+    const view = mount(ChatFeed, { props: { session, ...props({ group: false, images }) }, global });
+    await view.get('[data-video-play]').trigger('click');
+    await flushPromises();
+    expect(view.get('video').attributes('src')).toBe('https://a.example/s1');
+    expect(fetched).not.toHaveBeenCalled();
+
+    const el = view.get('video').element as HTMLVideoElement;
+    let time = 61;
+    Object.defineProperty(el, 'currentTime', { configurable: true, get: () => time, set: (v: number) => { time = v; } });
+    await view.get('video').trigger('error');
+    await flushPromises();
+    expect(view.get('video').attributes('src')).toBe('https://a.example/s2');
+    time = 0;
+    await view.get('video').trigger('loadedmetadata');
+    expect(time, 'from the same place').toBe(61);
+    time = 0;
+    await view.get('video').trigger('error');
+    expect(view.get('[data-video]').text(), 'one that never played is of a kind the browser cannot').toContain('cannot be played');
+  });
+
+  it('says why a video does not play: not kept by the agent, too big, or of a kind the browser cannot', async () => {
     const clip = (name: string, over: object) => ({ name, mime: 'video/mp4', size: 10, file: 'f-' + name, kind: 'video', ...over });
     const files = [clip('kept.mp4', { size: 20_343_706 }), clip('gone.mp4', { file: null, size: 23_009_968 }), clip('film.mp4', { size: MAX_VIDEO + 1 })];
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { files })] } });
@@ -309,7 +335,9 @@ describe('the feed', () => {
     expect(kept!.get('[data-video-play]').attributes('disabled')).toBeUndefined();
     expect(gone!.text()).toContain('not kept here');
     expect(gone!.find('[data-chat-download]').exists()).toBe(false);
-    expect(film!.text()).toContain('too big');
+    await film!.get('[data-video-play]').trigger('click');
+    await flushPromises();
+    expect(film!.text(), 'an older server gives no parts of it').toContain('too big');
   });
 
   it('opens a text file in the panel and only names one it cannot show', async () => {

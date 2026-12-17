@@ -23,10 +23,15 @@ export const AGENT = 'main';
 export const AGENT_NAME = 'Mercurius';
 /** a file the person attaches: the bytes the carrier sends by the ticket path */
 export type Attachment = { name: string; size: number; type: string; blob: Blob; voice?: { duration: number } };
-/** Sends the bytes of an upload to its ticket path (`PUT /api/app/files/<token>`); false — not sent. */
-export type PutFile = (path: string, file: Attachment) => Promise<boolean>;
-/** a file bigger than this is not offered for upload (the server's bound) */
+/**
+ * Sends the bytes of an upload to its ticket path (`PUT /api/app/files/<token>`); false — not sent. `sent` is told how many
+ * bytes went; the signal stops it.
+ */
+export type PutFile = (path: string, file: Attachment, sent?: (bytes: number) => void, signal?: AbortSignal) => Promise<boolean>;
+/** a file bigger than this is not offered for upload to a server that does not say its own bound (`limits.upload`) */
 export const MAX_UPLOAD = 20_000_000;
+/** The files of a message on their way to the agent: the one going now, and the bytes of all of them. */
+export type Uploading = { name: string; sent: number; total: number };
 /** the chat is read again on screen at most this often */
 const READ_EVERY = 2000;
 /** details of steps kept */
@@ -91,6 +96,13 @@ export interface Session {
   refreshProjects(): Promise<void>;
   /** the path of a one-time ticket for a file of a chat (`/api/app/files/<token>`) */
   fileUrl(chat: string, file: string): Promise<string>;
+  /** the path a player reads a file by parts from, many times; null — the server gives none, or the file is gone */
+  streamUrl(chat: string, file: string): Promise<string | null>;
+  /** the largest file the agent takes */
+  readonly maxUpload: ComputedRef<number>;
+  /** the uploads of messages being sent, by chat */
+  readonly uploading: ShallowRef<Readonly<Record<string, Uploading>>>;
+  cancelUpload(chat: string): void;
   /** Whether the server offers a feature of the protocol (`app.hello` features). */
   has(feature: string): boolean;
   createChat(kind: 'private' | 'shared', title: string, project: number | null): Promise<ChatItem | null>;
@@ -398,28 +410,50 @@ export function createSession(options: SessionOptions): Session {
     client.submit(outgoing).catch(() => undefined);
   }
 
-  /** Uploads the files of a message one by one; their ids, or null when one was refused (the error is told). */
+  const uploading = shallowRef<Readonly<Record<string, Uploading>>>({});
+  const stops = new Map<string, AbortController>();
+
+  /**
+   * Uploads the files of a message one by one; their ids in the order of the files, or null when one was refused (the
+   * error is told) or the person stopped it. The big ones go first: the server keeps a small one only for minutes.
+   */
   async function uploads(chat: string, files: Attachment[]): Promise<string[] | null> {
     const put = options.putFile;
     if (put === undefined) {
       error.value = t('unavailable');
       return null;
     }
-    const ids: string[] = [];
-    for (const f of files) {
-      try {
+    const ids = new Map<Attachment, string>();
+    const stop = new AbortController();
+    const total = files.reduce((n, f) => n + f.size, 0);
+    let done = 0;
+    const tell = (f: Attachment, sent: number): void => {
+      uploading.value = { ...uploading.value, [chat]: { name: f.name, sent: done + Math.min(sent, f.size), total } };
+    };
+    stops.set(chat, stop);
+    try {
+      for (const f of [...files].sort((a, b) => Number(b.size > MAX_UPLOAD) - Number(a.size > MAX_UPLOAD))) {
+        tell(f, 0);
         const ticket = await client.upload(chat, f.name, f.size, f.type === '' ? undefined : f.type, f.voice);
-        if (!(await put(ticket.url, f))) {
-          error.value = f.name;
+        const sent = !stop.signal.aborted && await put(ticket.url, f, n => tell(f, n), stop.signal);
+        if (stop.signal.aborted) {
           return null;
         }
-        ids.push(ticket.file);
-      } catch (e) {
-        fail(e);
-        return null;
+        if (!sent) {
+          error.value = fill('notUploaded', { name: f.name });
+          return null;
+        }
+        done += f.size;
+        ids.set(f, ticket.file);
       }
+      return files.map(f => ids.get(f)!);
+    } catch (e) {
+      fail(e);
+      return null;
+    } finally {
+      stops.delete(chat);
+      uploading.value = Object.fromEntries(Object.entries(uploading.value).filter(([c]) => c !== chat));
     }
-    return ids;
   }
 
   function sendText(chat: string, body: string, files: string[] | undefined, replyTo: string | undefined, quote?: string): void {
@@ -582,6 +616,12 @@ export function createSession(options: SessionOptions): Session {
     },
     async fileUrl(chat, file) {
       return (await client.fileUrl(chat, file)).url;
+    },
+    streamUrl: (chat, file) => (has('stream') ? client.fileUrl(chat, file, true).then(ticket => ticket.url, () => null) : Promise.resolve(null)),
+    maxUpload: computed(() => agent.value.limits?.upload ?? MAX_UPLOAD),
+    uploading,
+    cancelUpload(chat) {
+      stops.get(chat)?.abort();
     },
     has,
     createChat: (kind, title, project) => ask(async () => {

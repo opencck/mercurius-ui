@@ -28,7 +28,7 @@ export function isAudio(f: { name: string; mime: string | null; kind?: string })
   return f.mime !== null ? AUDIO.test(f.mime) : AUDIO_NAME.test(f.name);
 }
 
-/** a video bigger than this is named and saved, not played: the page holds it whole */
+/** a video bigger than this is named and saved, not played, when the server gives no stream: the page holds it whole */
 export const MAX_VIDEO = 200_000_000;
 const VIDEO = /^video\/(mp4|webm)$/;
 
@@ -64,6 +64,8 @@ export interface Images {
   url(chat: string, file: string): string | null;
   /** the file was asked and cannot be shown (an error, too big, not a picture or a sound) */
   failed(chat: string, file: string): boolean;
+  /** an address a player reads the file by parts from, whatever its size; null — there is none: the file is held whole */
+  stream(chat: string, file: string): Promise<string | null>;
   /** the text of a file, read anew each time; null — it cannot be shown as text */
   text(chat: string, file: string): Promise<string | null>;
   /** an `attachment:<file>` source of an answer, resolved in its chat */
@@ -86,7 +88,7 @@ export function isImage(name: string, mime: string | null): boolean {
 export function createImages(ticket: (chat: string, file: string) => Promise<string>, fetchImage: FetchImage, urls = {
   make: (b: Blob) => URL.createObjectURL(b),
   revoke: (u: string) => URL.revokeObjectURL(u),
-}): Images {
+}, stream: (chat: string, file: string) => Promise<string | null> = () => Promise.resolve(null)): Images {
   const version = shallowRef(0);
   /** null — loading, false — cannot be shown; the order of keys is the order of use */
   const known = new Map<string, string | null | false>();
@@ -136,6 +138,7 @@ export function createImages(ticket: (chat: string, file: string) => Promise<str
     url,
     failed: (chat, file) => known.get(`${chat}
 ${file}`) === false,
+    stream: (chat, file) => stream(chat, file).catch(() => null),
     async text(chat, file) {
       try {
         const blob = await fetchImage(await ticket(chat, file), 'text');

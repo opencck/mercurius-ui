@@ -2,6 +2,7 @@
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
+import UploadProgress from './UploadProgress.vue';
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { insertText } from '../app/text-drop.js';
 import type { Drafts } from '../app/drafts.js';
@@ -39,7 +40,7 @@ const working = computed(() => liveStream(conversation.value) !== null || conver
 const maxFiles = computed(() => agent.value.limits?.files ?? 10);
 
 const text = ref(props.drafts.get(props.chat));
-const attachments = useAttachments({ canAttach: () => props.session.canAttach, max: () => maxFiles.value });
+const attachments = useAttachments({ canAttach: () => props.session.canAttach, max: () => maxFiles.value, maxSize: () => props.session.maxUpload.value });
 const { files, problem } = attachments;
 const take = (list: FileList | File[] | null | undefined): void => attachments.take(list);
 const sending = ref(false);
@@ -226,6 +227,7 @@ function onPick(e: Event): void {
           <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-x" :aria-label="fill('removeFile', { name: f.name })" @click="attachments.remove(i)" />
         </li>
       </ul>
+      <UploadProgress v-if="session.uploading.value[chat] !== undefined" class="mb-2" :uploading="session.uploading.value[chat]!" @cancel="session.cancelUpload(chat)" />
       <p v-if="problem !== ''" class="mb-2 text-xs text-error" data-problem>{{ problem }}</p>
       <p v-if="place !== null" class="mb-2 text-xs text-muted" data-to-messenger>{{ fill('toMessenger', { messenger: t('kind.' + (place === 'telegram' || place === 'slack' ? place : 'place')) }) }}</p>
       <form class="flex items-end gap-2" @submit.prevent="submit">

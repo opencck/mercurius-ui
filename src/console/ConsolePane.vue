@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import UIcon from '@nuxt/ui/components/Icon.vue';
+import UploadProgress from '../chat/UploadProgress.vue';
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useAttachments } from '../app/attachments.js';
 import { useMenu } from '../app/context-menu.js';
@@ -83,7 +84,7 @@ const fillBar = computed(() => {
 
 const text = ref(props.drafts.get(props.chat));
 // files of the next message: dropped on the pane, pasted into the input; they go with the text on Enter
-const attachments = useAttachments({ canAttach: () => props.canWrite && props.session.canAttach, max: () => agent.value.limits?.files ?? 10 });
+const attachments = useAttachments({ canAttach: () => props.canWrite && props.session.canAttach, max: () => agent.value.limits?.files ?? 10, maxSize: () => props.session.maxUpload.value });
 const { files, problem } = attachments;
 const sending = ref(false);
 const drop = useFileDrop({ chat: () => props.chat, enabled: () => props.canWrite && props.session.canAttach, onFiles: (list) => attachments.take(list) });
@@ -431,6 +432,7 @@ function onKey(e: KeyboardEvent): void {
       <span :class="status === 'working' ? 'm-star' : ''">✻</span>
       <span>{{ t(status === 'working' ? 'working' : 'status.waiting') }} <span v-if="status === 'working' && canWrite && (stops || turn.length > 0)" class="m-quiet">({{ [...turn, ...(stops ? [t('console.escStops')] : [])].join(' · ') }})</span></span>
     </p>
+    <UploadProgress v-if="session.uploading.value[chat] !== undefined" class="shrink-0 px-3 py-0.5" :uploading="session.uploading.value[chat]!" @cancel="session.cancelUpload(chat)" />
     <div v-if="canWrite && (files.length > 0 || problem !== '')" class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5" data-console-files>
       <span v-for="(f, i) in files" :key="i" class="flex max-w-full items-center gap-1 text-muted">
         <span class="truncate">▤ {{ f.name }}</span>

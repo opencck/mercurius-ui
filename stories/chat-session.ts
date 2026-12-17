@@ -60,6 +60,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     start() {}, usePolicy() {}, stop() {}, open: () => Promise.resolve(), close() {}, older: () => Promise.resolve(),
     send: () => true, retry() {}, drop() {}, stopRun: () => Promise.resolve(), press: () => Promise.resolve(),
     refreshChats: () => Promise.resolve(), refreshProjects: () => Promise.resolve(), fileUrl: () => Promise.resolve('/x'),
+    streamUrl: () => Promise.resolve(null), maxUpload: computed(() => 20_000_000), uploading: shallowRef({}), cancelUpload: () => undefined,
     has: () => true,
     createChat: () => Promise.resolve(null), renameChat: nothing, archiveChat: nothing, deleteChat: nothing, deleteChats: (chats: string[]) => Promise.resolve({ deleted: chats, refused: [] }), pinChat: nothing,
     joinChat: nothing, leaveChat: nothing, shareChat: nothing, inviteToChat: nothing, setMentionOnly: nothing,

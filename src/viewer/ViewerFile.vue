@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { isTextFile, type Images } from '../app/images.js';
 import { factsOf, mediaOf } from '../app/parts.js';
+import { usePlayer } from '../app/player.js';
 import { t } from '../i18n.js';
 import type { FileRef } from '../protocol/index.js';
 import CodeBlock from '../render/CodeBlock.js';
@@ -18,22 +19,22 @@ const media = computed(() => mediaOf(props.file));
 const kind = computed(() => (props.file.file === null ? 'none'
   : media.value === 'image' || media.value === 'audio' || media.value === 'video' ? media.value
     : isTextFile(props.file.name, props.file.mime) ? 'text' : 'none'));
+/** a sound and a video are read by parts as they play, whatever their size */
+const plays = computed(() => kind.value === 'audio' || kind.value === 'video');
+const player = usePlayer({ chat: () => props.chat, file: () => props.file, images: () => props.images, autostart: () => plays.value });
 const url = computed(() => {
   void props.images.version.value;
-  return kind.value === 'none' || kind.value === 'text' ? null : props.images.url(props.chat, props.file.file!);
+  return plays.value ? player.url.value : kind.value === 'image' ? props.images.url(props.chat, props.file.file!) : null;
 });
 const failed = computed(() => {
   void props.images.version.value;
-  return kind.value !== 'none' && kind.value !== 'text' && props.images.failed(props.chat, props.file.file!);
+  return plays.value ? player.failed.value : kind.value === 'image' && props.images.failed(props.chat, props.file.file!);
 });
 /** undefined — being read, null — cannot be shown */
 const text = ref<string | null | undefined>(undefined);
 const full = ref(false);
-/** the browser has no decoder for it */
-const broken = ref(false);
 watch(() => [props.chat, props.file.file, kind.value] as const, async ([chat, file, what]) => {
   full.value = false;
-  broken.value = false;
   text.value = undefined;
   if (what === 'text') {
     const got = await props.images.text(chat, file!);
@@ -42,7 +43,7 @@ watch(() => [props.chat, props.file.file, kind.value] as const, async ([chat, fi
     }
   }
 }, { immediate: true });
-const cannot = computed(() => kind.value === 'none' || failed.value || broken.value || (kind.value === 'text' && text.value === null));
+const cannot = computed(() => kind.value === 'none' || failed.value || (kind.value === 'text' && text.value === null));
 const facts = computed(() => [props.file.mime, ...factsOf(props.file, t('console.units'))].filter(Boolean).join(' · '));
 </script>
 
@@ -60,8 +61,8 @@ const facts = computed(() => [props.file.mime, ...factsOf(props.file, t('console
     >
       <img :src="url" :alt="file.name" :class="full ? 'max-w-none' : 'max-h-[calc(100vh-6rem)] max-w-full object-contain'" draggable="false">
     </button>
-    <audio v-else-if="kind === 'audio' && url !== null" :src="url" controls class="m-auto w-full max-w-md p-3" />
-    <video v-else-if="kind === 'video' && url !== null" :src="url" controls playsinline class="m-auto max-h-[calc(100vh-6rem)] max-w-full" data-viewer-video @error="broken = true" />
+    <audio v-else-if="kind === 'audio' && url !== null" :src="url" controls class="m-auto w-full max-w-md p-3" @error="player.error" @loadedmetadata="player.ready" />
+    <video v-else-if="kind === 'video' && url !== null" :src="url" controls playsinline class="m-auto max-h-[calc(100vh-6rem)] max-w-full" data-viewer-video @error="player.error" @loadedmetadata="player.ready" />
     <p v-else class="m-quiet m-auto">{{ t('loading') }}</p>
   </div>
 </template>

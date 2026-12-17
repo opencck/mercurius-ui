@@ -23,6 +23,13 @@ describe('files attached to a message', () => {
     expect(a.problem.value).toContain('big');
   });
 
+  it('takes a file up to the bound the agent says', () => {
+    const a = useAttachments({ canAttach: () => true, max: () => 10, maxSize: () => 2_000_000_000 });
+    a.take([file('film', 1_900_000_000), file('too', 2_000_000_001)]);
+    expect(a.files.value.map(f => f.name)).toEqual(['film']);
+    expect(a.problem.value).toContain('2000 MB');
+  });
+
   it('takes nothing where the carrier cannot send files', () => {
     const a = useAttachments({ canAttach: () => false, max: () => 10 });
     a.take([file('a')]);

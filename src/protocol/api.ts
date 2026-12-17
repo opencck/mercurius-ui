@@ -15,7 +15,8 @@ export class BadAnswer extends Error {
 const MAX_ITEMS = 2000;
 const MAX_TITLE = 1000;
 
-export type Limits = { text: number; files: number; page: number; chats: number };
+/** `upload` — the largest file a member may send; a server that does not say it takes 20 MB */
+export type Limits = { text: number; files: number; page: number; chats: number; upload?: number };
 export type Hello = {
   protocol: number;
   epoch: string;
@@ -171,7 +172,8 @@ export function decodeHello(v: unknown): Hello | null {
   const name = optStr(v.member.name, MAX_NAME);
   const messengers = strings(v.messengers, 32, 32);
   const l = v.limits;
-  const limits = { text: int(l.text, 1), files: int(l.files, 0), page: int(l.page, 1), chats: int(l.chats, 0) };
+  const upload = int(l.upload, 1);
+  const limits = { text: int(l.text, 1), files: int(l.files, 0), page: int(l.page, 1), chats: int(l.chats, 0), ...(upload === null ? {} : { upload }) };
   const agentOwner = bool(v.rights.agentOwner);
   const features = v.features === undefined ? [] : strings(v.features, 32, 64);
   if (protocol === null || epoch === null || memberId === null || name === undefined || messengers === null || agentOwner === null || features === null

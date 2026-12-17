@@ -334,6 +334,51 @@ describe('the session of a carrier', () => {
     session.stop();
   });
 
+  it('uploads the big files of a message first, tells how much went, and can be stopped', async () => {
+    const chat = 'ws:c1';
+    const agent = fakeAgent({
+      'app.hello': () => ({ ...HELLO, limits: { ...HELLO.limits, upload: 2_000_000_000 }, features: ['stream'] }),
+      'chats.list': () => ({ items: [] }),
+      'chat.history': () => ({ items: [], next: null }),
+      'files.upload': (p) => ({ file: 'u-' + String(p.name), url: '/api/app/files/' + 'a'.repeat(32) }),
+      'files.get': (p) => ({ url: '/api/app/files/' + (p.stream === true ? 's' : 'o').repeat(32) }),
+      'chat.submit': () => ({ ack: 'm1', duplicate: false }),
+    });
+    const order: string[] = [];
+    let hang: ((v: boolean) => void) | null = null;
+    const session = createSession({
+      dial: agent.dial, server: 'https://a.example',
+      putFile: (_path, f, sent, signal) => {
+        order.push(f.name);
+        sent?.(f.size / 2);
+        if (f.name !== 'slow') {
+          return Promise.resolve(true);
+        }
+        return new Promise((r) => { hang = r; signal?.addEventListener('abort', () => r(false)); });
+      },
+    });
+    session.start('wss://a.example/connect/ws');
+    await session.open(chat);
+    await settle();
+    expect(session.maxUpload.value).toBe(2_000_000_000);
+    expect(await session.streamUrl(chat, 'm1')).toBe('/api/app/files/' + 's'.repeat(32));
+    const f = (name: string, size: number) => ({ name, size, type: '', blob: new Blob(['x']) });
+    expect(await session.send(chat, '', { files: [f('small', 10), f('film', 1_000_000_000)] })).toBe(true);
+    await settle();
+    expect(order).toEqual(['film', 'small']);
+    expect(agent.calls.find(c => c.method === 'chat.submit')?.params).toMatchObject({ files: [{ file: 'u-small' }, { file: 'u-film' }] });
+
+    const going = session.send(chat, '', { files: [f('slow', 1000)] });
+    await settle();
+    expect(hang).not.toBeNull();
+    expect(session.uploading.value[chat]).toEqual({ name: 'slow', sent: 500, total: 1000 });
+    session.cancelUpload(chat);
+    expect(await going).toBe(false);
+    expect(session.uploading.value).toEqual({});
+    expect(session.error.value, 'a person stopped it: nothing to tell').toBe('');
+    session.stop();
+  });
+
   it('sends a read mark held back by the pace later, and on leaving the chat', async () => {
     let time = 0;
     // only the timers of the marks (1500 ms here) are run by hand; the rest of the client's timers never fire

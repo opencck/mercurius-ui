@@ -429,8 +429,8 @@ export class AppClient {
   }
 
   /** The path to GET a file a message of the chat carried. */
-  async fileUrl(chat: string, file: string): Promise<FileTicket> {
-    return this.typed('files.get', { chat, file }, decodeTicket);
+  async fileUrl(chat: string, file: string, stream = false): Promise<FileTicket> {
+    return this.typed('files.get', { chat, file, ...(stream ? { stream: true } : {}) }, decodeTicket);
   }
 
   /** Presses a button of a message of the member's own chat (a card); the answer comes as the event `answer`. */
