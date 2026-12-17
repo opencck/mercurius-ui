@@ -23,7 +23,8 @@ export const AGENT = 'main';
 /** the name the answers of the agent go under */
 export const AGENT_NAME = 'Mercurius';
 /** a file the person attaches: the bytes the carrier sends by the ticket path */
-export type Attachment = { name: string; size: number; type: string; blob: Blob; voice?: { duration: number } };
+/** `duration` — how long a video taken by the camera plays (spec: brief/client-app.md#фото-и-видео-с-камеры) */
+export type Attachment = { name: string; size: number; type: string; blob: Blob; voice?: { duration: number }; duration?: number };
 /**
  * Sends the bytes of an upload to its ticket path (`PUT /api/app/files/<token>`); false — not sent. `sent` is told how many
  * bytes went; the signal stops it.
@@ -437,7 +438,7 @@ export function createSession(options: SessionOptions): Session {
     try {
       for (const f of [...files].sort((a, b) => Number(b.size > MAX_UPLOAD) - Number(a.size > MAX_UPLOAD))) {
         tell(f, 0);
-        const ticket = await client.upload(chat, f.name, f.size, f.type === '' ? undefined : f.type, f.voice);
+        const ticket = await client.upload(chat, f.name, f.size, f.type === '' ? undefined : f.type, f.voice, false, f.duration);
         const sent = !stop.signal.aborted && await put(ticket.url, f, n => tell(f, n), stop.signal);
         if (stop.signal.aborted) {
           return null;

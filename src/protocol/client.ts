@@ -396,10 +396,12 @@ export class AppClient {
 
   /** A file to send with a message: its id for `submit` and the path to PUT its bytes to. */
   /** A place for the bytes of a file; `voice` — a voice recorded here (the agent hears it as the member's words). */
-  async upload(chat: string, name: string, size: number, mime?: string, voice?: { duration: number }, dictation = false): Promise<Upload> {
+  async upload(chat: string, name: string, size: number, mime?: string, voice?: { duration: number }, dictation = false, duration?: number): Promise<Upload> {
+    const length = voice?.duration ?? duration;
     return this.typed('files.upload', {
       chat, name, size, ...(mime === undefined ? {} : { mime }),
-      ...(voice === undefined ? {} : { voice: true, duration: Math.min(600, Math.max(1, Math.round(voice.duration))) }),
+      ...(voice === undefined ? {} : { voice: true }),
+      ...(length === undefined ? {} : { duration: Math.min(600, Math.max(1, Math.round(length))) }),
       ...(dictation ? { dictation: true } : {}),
     }, decodeUpload);
   }

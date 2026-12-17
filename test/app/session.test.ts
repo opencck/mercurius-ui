@@ -334,6 +334,30 @@ describe('the session of a carrier', () => {
     session.stop();
   });
 
+  // spec: brief/client-app.md#фото-и-видео-с-камеры (main repository) — a video taken by the camera tells its length
+  it('uploads a video of the camera with its length, and a voice as a voice', async () => {
+    const chat = personalChat(5);
+    const agent = fakeAgent({
+      'app.hello': () => HELLO,
+      'chats.list': () => ({ items: [] }),
+      'chat.history': () => ({ items: [], next: null }),
+      'files.upload': (p) => ({ file: 'u-' + String(p.name), url: '/api/app/files/' + 'a'.repeat(32) }),
+      'chat.submit': () => ({ ack: 'm1', duplicate: false }),
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example', putFile: () => Promise.resolve(true) });
+    session.start('wss://a.example/connect/ws');
+    await session.open(chat);
+    await settle();
+    const video = { name: 'video.webm', size: 3, type: 'video/webm', blob: new Blob(['vp8']), duration: 12.4 };
+    const voice = { name: 'voice.webm', size: 3, type: 'audio/webm', blob: new Blob(['opu']), voice: { duration: 4 } };
+    expect(await session.send(chat, 'смотри', { files: [video, voice] })).toBe(true);
+    await settle();
+    const uploads = agent.calls.filter(c => c.method === 'files.upload').map(c => c.params);
+    expect(uploads).toContainEqual({ chat, name: 'video.webm', size: 3, mime: 'video/webm', duration: 12 });
+    expect(uploads).toContainEqual({ chat, name: 'voice.webm', size: 3, mime: 'audio/webm', voice: true, duration: 4 });
+    session.stop();
+  });
+
   it('uploads the big files of a message first, tells how much went, and can be stopped', async () => {
     const chat = 'ws:c1';
     const agent = fakeAgent({

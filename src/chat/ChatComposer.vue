@@ -3,6 +3,8 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UploadProgress from './UploadProgress.vue';
+import CameraCapture from './CameraCapture.vue';
+import { canCapture } from '../app/camera.js';
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { insertText } from '../app/text-drop.js';
 import type { Drafts } from '../app/drafts.js';
@@ -43,6 +45,9 @@ const text = ref(props.drafts.get(props.chat));
 const attachments = useAttachments({ canAttach: () => props.session.canAttach, max: () => maxFiles.value, maxSize: () => props.session.maxUpload.value });
 const { files, problem } = attachments;
 const take = (list: FileList | File[] | null | undefined): void => attachments.take(list);
+// spec: brief/client-app.md#фото-и-видео-с-камеры (main repository) — the button only where the carrier has a camera API
+const canCamera = canCapture();
+const shooting = ref(false);
 const sending = ref(false);
 const picker = ref<HTMLInputElement | null>(null);
 
@@ -233,6 +238,7 @@ function onPick(e: Event): void {
       <form class="flex items-end gap-2" @submit.prevent="submit">
         <input ref="picker" type="file" multiple class="hidden" @change="onPick" />
         <UButton v-if="session.canAttach" color="neutral" variant="ghost" icon="i-lucide-paperclip" :aria-label="t('attach')" :disabled="!online" data-attach @click="picker?.click()" />
+        <UButton v-if="session.canAttach && canCamera && !recording" color="neutral" variant="ghost" icon="i-lucide-camera" :aria-label="t('camera')" :title="t('camera')" :disabled="!online" data-camera-open @click="shooting = true" />
         <div v-if="recording" class="flex flex-1 items-center gap-2 rounded-md border border-error/40 px-3 py-1.5 text-sm" role="status" data-recording>
           <span class="size-2 animate-pulse rounded-full bg-error" aria-hidden="true" />
           <span class="font-mono">{{ clock }}</span>
@@ -249,6 +255,7 @@ function onPick(e: Event): void {
           <UButton v-else type="submit" icon="i-lucide-send" :disabled="!canSend" :loading="sending" :aria-label="t('send')" data-send />
         </template>
       </form>
+      <CameraCapture v-if="shooting" v-model:open="shooting" @taken="(file, extra) => attachments.add(file, extra)" />
     </div>
   </div>
 </template>
