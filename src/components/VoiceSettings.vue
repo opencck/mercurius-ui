@@ -33,6 +33,15 @@ const voiceItems = computed(() => voices.value.map((v) => {
   const { name, provider } = modelParts(v.id);
   return { id: v.id, label: name, detail: provider, icon: 'i-lucide-volume-2' };
 }));
+// the agent's choice is the first voice of its list: the one tried first
+const voiceAuto = computed(() => {
+  const first = voices.value[0];
+  if (first === undefined) {
+    return undefined;
+  }
+  const { name, provider } = modelParts(first.id);
+  return `${name} · ${provider}`;
+});
 const speakers = computed({
   get: () => props.settings.state.speakers === 'on',
   set: (on: boolean) => props.settings.set('speakers', on ? 'on' : 'off'),
@@ -54,7 +63,7 @@ const speakers = computed({
         <span>{{ t('voice.settings.speakers') }}</span>
       </label>
       <ModelPick
-        v-if="canVoice" name="voice-model" :label="t('voice.settings.voice')" :auto="t('voice.settings.voiceAuto')" :items="voiceItems"
+        v-if="canVoice" name="voice-model" :label="t('voice.settings.voice')" :auto="t('voice.settings.voiceAuto')" :auto-detail="voiceAuto" :items="voiceItems"
         :value="settings.state.voiceModel" :missing="t('voice.settings.missing')" :placeholder="t('model.search')"
         @choose="settings.set('voiceModel', $event)"
       />

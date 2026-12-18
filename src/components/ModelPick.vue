@@ -17,6 +17,8 @@ const props = defineProps<{
   label: string;
   /** the line of the agent's choice */
   auto: string;
+  /** what the agent's choice takes now, shown beside it; none — not known */
+  autoDetail?: string | undefined;
   items: Line[];
   /** '' — the agent's choice */
   value: string;
@@ -32,7 +34,7 @@ const open = ref(false);
 const lines = computed<Line[]>(() => {
   const known = props.value === '' || props.items.some(i => i.id === props.value);
   return [
-    { id: AUTO, label: props.auto, icon: 'i-lucide-sparkles' },
+    { id: AUTO, label: props.auto, icon: 'i-lucide-sparkles', ...(props.autoDetail === undefined ? {} : { detail: props.autoDetail }) },
     ...props.items,
     ...(known ? [] : [{ id: props.value, label: props.value, detail: props.missing, icon: 'i-lucide-circle-alert' }]),
   ];

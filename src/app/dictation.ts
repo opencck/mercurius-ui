@@ -182,6 +182,10 @@ export function useDictation(
     pendingBytes = 0;
     current = choice();
     localOpening = null;
+    // the agent's choice meant the model of this computer, but it cannot take the sound here: the server's choice
+    if (current.kind === 'local' && current.auto === true && (local === null || recorder.samples === undefined)) {
+      current = { kind: 'default' };
+    }
     // a model of this computer that is not there, or no samples to give it: the sound does not go anywhere else
     if (current.kind === 'local-missing' || (current.kind === 'local' && (local === null || recorder.samples === undefined))) {
       problem.value = t('dictation.localFailed');
@@ -263,8 +267,9 @@ export function useDictation(
     if (gen !== generation) {
       return;
     }
-    if (text === null && current.kind === 'local') {
-      // the model of this computer gave nothing: the sound is not sent to the server without the person's word
+    if (text === null && current.kind === 'local' && current.auto !== true) {
+      // the model of this computer chosen by the person gave nothing: the sound is not sent to the server without
+      // their word; a model taken for the agent's choice falls back to the server below
       void recording.catch(() => undefined);
       problem.value = t('dictation.localFailed');
       phase.value = 'idle';

@@ -35,6 +35,18 @@ export function modelParts(id: string, local = false): { name: string; provider:
   return named === null ? { name: id, provider: 'openrouter' } : { name: named[2]!, provider: named[1]! };
 }
 
+/**
+ * The model the agent's choice of the dictation means now: the first model of this computer, else what the server
+ * would take; null — not known yet.
+ */
+export function defaultModel(server: DictationModelList | null, local: readonly DictationModel[]): DictationModel | null {
+  const own = local[0];
+  if (own !== undefined) {
+    return { ...own, local: true };
+  }
+  return server?.models.find(m => m.id === server.default) ?? null;
+}
+
 /** Models of this computer start so; the server never names one so. */
 export const LOCAL_PREFIX = 'local:';
 /** A model reference as the agent names it: provider:model, a local one of the carrier as local:<name>. */
@@ -43,7 +55,8 @@ export const MODEL_REF = /^[A-Za-z0-9._:/@-]{1,200}$/;
 export type DictationChoice =
   | { kind: 'default' }
   | { kind: 'server'; id: string; stream: boolean }
-  | { kind: 'local'; id: string }
+  /** a model of this computer; `auto` — taken for the agent's choice: when it fails, the server recognises */
+  | { kind: 'local'; id: string; auto?: true }
   /** a model of this computer that is not there now: the dictation does not go to the server instead */
   | { kind: 'local-missing'; id: string }
   /** chosen, but gone from the list (the service fell, a key was taken away): the agent's choice, with a hint */
@@ -52,7 +65,9 @@ export type DictationChoice =
 /** What the chosen model means now. */
 export function resolveChoice(chosen: string, server: DictationModelList | null, local: readonly DictationModel[]): DictationChoice {
   if (chosen === '') {
-    return { kind: 'default' };
+    // the agent's choice on a computer that recognises by itself: its own model first, the sound stays here
+    const own = local[0];
+    return own === undefined ? { kind: 'default' } : { kind: 'local', id: own.id, auto: true };
   }
   if (chosen.startsWith(LOCAL_PREFIX)) {
     return local.some(m => m.id === chosen) ? { kind: 'local', id: chosen } : { kind: 'local-missing', id: chosen };

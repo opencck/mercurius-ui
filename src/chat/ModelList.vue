@@ -100,7 +100,7 @@ const chip = 'inline-flex items-center rounded px-1.5 py-0.5 hover:bg-elevated';
         v-if="!asked" type="button" role="option" :aria-checked="chosen === null" :title="t('model.auto') + ' — ' + t(other === null ? 'model.autoHint' : 'model.autoList')"
         :class="[row, at === 0 ? 'bg-elevated/60' : '', chosen === null ? 'text-primary' : 'text-default']" data-model-auto @click="pick(null)"
       >
-        <UIcon name="i-lucide-sparkles" class="shrink-0" :aria-label="t('model.auto')" /><span class="truncate">{{ other === null ? autoModel : t('model.autoList') }}</span>
+        <UIcon name="i-lucide-sparkles" class="shrink-0" :aria-label="t('model.auto')" /><span class="truncate">{{ other === null ? autoModel : (other.items[0] ?? t('model.autoList')) }}</span>
       </button>
       <button
         v-for="(m, i) in found" :key="m.model" type="button" role="option" :aria-checked="chosen === m.model" :title="m.model"

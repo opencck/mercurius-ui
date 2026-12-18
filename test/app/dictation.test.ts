@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, ref } from 'vue';
 import { useDictation, type Dictation } from '../../src/app/dictation.js';
-import { decodeModels, resolveChoice, type DictationChoice, type LocalDictation } from '../../src/app/dictation-models.js';
+import { decodeModels, defaultModel, resolveChoice, type DictationChoice, type LocalDictation } from '../../src/app/dictation-models.js';
 import type { Recorder, Recording } from '../../src/app/recorder.js';
 import { activateInput, liveText } from '../../src/app/type-focus.js';
 import { fakeSession } from '../chat/fake-session.js';
@@ -322,6 +322,11 @@ describe('the model of the dictation', () => {
     const server = decodeModels({ models: [{ id: 'parakeet:unified', title: 'unified', traits: ['file', 'stream'] }, { id: 'openrouter:whisper', traits: ['file'] }, { id: 'local:sneaky', traits: ['file'] }, 7], default: 'parakeet:unified' });
     expect(server?.models.map(m => m.id)).toEqual(['parakeet:unified', 'openrouter:whisper']);
     expect(resolveChoice('', server, [])).toEqual({ kind: 'default' });
+    // the agent's choice on a computer with its own model: that model, taken for the agent's choice
+    expect(resolveChoice('', server, [{ id: 'local:tinyasr', title: 'tinyasr', traits: ['stream'], local: true }])).toEqual({ kind: 'local', id: 'local:tinyasr', auto: true });
+    expect(defaultModel(server, [{ id: 'local:tinyasr', title: 'tinyasr', traits: ['stream'], local: true }])?.id).toBe('local:tinyasr');
+    expect(defaultModel(server, [])?.id, 'no model here: what the server takes').toBe('parakeet:unified');
+    expect(defaultModel(null, [])).toBeNull();
     expect(resolveChoice('parakeet:unified', server, [])).toEqual({ kind: 'server', id: 'parakeet:unified', stream: true });
     expect(resolveChoice('openrouter:whisper', server, [])).toEqual({ kind: 'server', id: 'openrouter:whisper', stream: false });
     expect(resolveChoice('nemotron:gone', server, [])).toEqual({ kind: 'missing', id: 'nemotron:gone' });
@@ -398,6 +403,20 @@ describe('the model of this computer', () => {
     expect(link.cancel).not.toHaveBeenCalled();
     expect(s.text.value).toBe('Привет.');
     expect(s.dictate).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the server when the model taken for the agent\'s choice gives nothing', async () => {
+    const open = vi.fn((_model: string) => Promise.resolve(null));
+    const local: LocalDictation = { models: () => [{ id: 'local:tinyasr', title: 'tinyasr', traits: ['stream'], local: true }], open };
+    const s = setup([], true, { kind: 'local', id: 'local:tinyasr', auto: true }, local);
+    Object.assign(s.recorder, { samples: () => () => undefined });
+    press('keydown', 0);
+    press('keydown', 600, true);
+    press('keyup', 2000);
+    await flushPromises();
+    expect(open).toHaveBeenCalledWith('local:tinyasr');
+    expect(s.dictate).toHaveBeenCalled();
+    expect(s.dictate.mock.calls[0]![2], 'the server\'s own choice').toBeUndefined();
   });
 
   it('does not dictate at all when the model of this computer is gone', async () => {

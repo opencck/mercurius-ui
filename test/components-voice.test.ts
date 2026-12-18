@@ -103,3 +103,15 @@ describe('the provider of a model in the settings', () => {
     expect(w.get('[data-voice-model-button]').text()).toContain('openrouter');
   });
 });
+
+describe('the line of the agent\'s choice', () => {
+  it('names the model the agent takes now', async () => {
+    const session = fakeSession({ features: ['conversation', 'conversation.voice', 'dictation.models'] });
+    session.dictationModels = () => Promise.resolve({ models: [{ id: 'parakeet:asr', title: 'asr (parakeet)', traits: ['stream'] }], default: 'parakeet:asr' });
+    session.speechVoices = () => Promise.resolve([{ id: 'openai:gpt-voice', title: 'x' }, { id: 'heygen/v:free', title: 'y' }]);
+    const w = mount(VoiceSettings, { props: { session, settings: createSettings(memoryStorage()) }, global });
+    await flushPromises();
+    expect(w.get('[data-dictation-model-button]').text()).toContain('asr · parakeet');
+    expect(w.get('[data-voice-model-button]').text()).toContain('gpt-voice · openai');
+  });
+});

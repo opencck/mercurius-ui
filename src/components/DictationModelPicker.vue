@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { modelParts, useLocalDictation, type DictationModel, type DictationModelList } from '../app/dictation-models.js';
+import { defaultModel, modelParts, useLocalDictation, type DictationModel, type DictationModelList } from '../app/dictation-models.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { SettingsStore } from '../settings/index.js';
@@ -35,11 +35,20 @@ const items = computed(() => [...localModels.value.map(m => ({ ...m, local: true
     return { id: m.id, label: m.local === true ? m.title : name, detail: `${provider} · ${mark(m)}`, icon: icon(m) };
   }));
 const shown = computed(() => list.value !== null || localModels.value.length > 0);
+// the agent's choice names the model it takes now: the model of this computer first, else the server's
+const autoDetail = computed(() => {
+  const m = defaultModel(list.value, localModels.value);
+  if (m === null) {
+    return undefined;
+  }
+  const { name, provider } = modelParts(m.id, m.local === true);
+  return `${m.local === true ? m.title : name} · ${provider}`;
+});
 </script>
 
 <template>
   <ModelPick
-    v-if="shown" name="dictation-model" :label="t('dictation.model')" :auto="t('dictation.model.default')" :items="items"
+    v-if="shown" name="dictation-model" :label="t('dictation.model')" :auto="t('dictation.model.default')" :auto-detail="autoDetail" :items="items"
     :value="settings.state.dictationModel" :missing="t('voice.settings.missing')" :placeholder="t('model.search')"
     @choose="settings.set('dictationModel', $event)"
   />
