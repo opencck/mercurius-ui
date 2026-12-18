@@ -64,6 +64,9 @@ describe('decodeEvent', () => {
 
   it('reads the notices', () => {
     expect(decodeNotice('chats.changed', {})).toEqual({ type: 'chats.changed' });
+    expect(decodeNotice('chat.choice', { chat: 'ws:c5' })).toEqual({ type: 'chat.choice', chat: 'ws:c5' });
+    expect(decodeNotice('chat.choice', { chat: '' })).toBeNull();
+    expect(decodeNotice('chat.choice', {})).toBeNull();
     expect(decodeNotice('layout.changed', { project: null, version: 3 })).toEqual({ type: 'layout.changed', project: null, version: 3 });
     expect(decodeNotice('layout.changed', { project: 'x', version: 3 })).toBeNull();
     expect(decodeNotice('approval', {})).toBeNull();

@@ -10,7 +10,7 @@ import { createInputHistory } from '../../src/app/history.js';
 import ConsolePane from '../../src/console/ConsolePane.vue';
 import { withPane, preset } from '../../src/console/layout.js';
 import { useLang } from '../../src/i18n.js';
-import { chatsLoaded, eventReceived } from '../../src/state/index.js';
+import { chatsLoaded, eventReceived, noticeReceived } from '../../src/state/index.js';
 import { memoryStorage } from '../../src/settings/index.js';
 import { chat, fakeSession, message } from '../chat/fake-session.js';
 
@@ -89,6 +89,25 @@ describe('a console pane', () => {
     const old = pane(fakeSession({ chats: [chat('ws:c1', { project: 8 })], projects, pages: { 'ws:c1': [] }, features: ['info'] }));
     await flushPromises();
     expect(old.get('[data-console-status]').text()).toContain('News');
+  });
+
+  // spec: brief/client-app.md#сведения-для-шапки-чата (main repository) — a model chosen elsewhere is shown at once
+  it('shows a model chosen elsewhere at once, and only the chat it was chosen for reads again', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] }, features: ['info', 'model'] });
+    const head = (model: string) => ({ project: null, model, effort: null, usage: null, context: null, choice: { model: null, effort: null } });
+    session.calls.chatInfo.mockResolvedValue(head('a:main'));
+    const view = pane(session);
+    await flushPromises();
+    expect(view.get('[data-console-model]').text()).toContain('a:main');
+    const asked = session.calls.chatInfo.mock.calls.length;
+
+    session.calls.chatInfo.mockResolvedValue(head('a:strong'));
+    session.set(s => noticeReceived(s, 'main', { type: 'chat.choice', chat: 'ws:c9' }));
+    await flushPromises();
+    expect(session.calls.chatInfo.mock.calls.length, 'another chat').toBe(asked);
+    session.set(s => noticeReceived(s, 'main', { type: 'chat.choice', chat: 'ws:c1' }));
+    await flushPromises();
+    expect(view.get('[data-console-model]').text()).toContain('a:strong');
   });
 
   it('reads the info again when the private chat is made shared: its context is the project of the place', async () => {

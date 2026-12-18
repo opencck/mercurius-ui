@@ -209,6 +209,12 @@ export function useChatInfo(session: Session, chat: () => string, status: () => 
     }
   }, TURN_EVERY);
   onBeforeUnmount(() => clearInterval(timer));
+  // spec: brief/client-app.md#сведения-для-шапки-чата (main repository) — a choice changed anywhere is shown at once
+  watch(() => own(session.agent.value.choices, chat()) ?? 0, (now, before) => {
+    if (now !== before) {
+      void load();
+    }
+  });
   // a private chat made shared: it has no context of its own any more
   watch(() => own(session.agent.value.chats, chat())?.kind, (now, before) => {
     if (now !== undefined && before !== undefined) {

@@ -75,6 +75,31 @@ describe('the list of models and efforts of a chat', () => {
     expect(view.emitted('model')).toHaveLength(2);
   });
 
+  // spec: brief/models.md#модель-чата-по-категориям (main repository)
+  it('shows the other categories in a row: their models, their auto, no effort, a mark where one is chosen', async () => {
+    const categories = [{ category: 'speech', items: ['parakeet:asr', 'nemotron:asr'], choice: 'nemotron:asr' }, { category: 'image', items: ['a:paint'], choice: null }];
+    const view = list({ categories });
+    expect(view.findAll('[data-model-category]').map(c => c.attributes('data-model-category'))).toEqual(['text', 'speech', 'image']);
+    expect(view.get('[data-model-category="text"]').attributes('aria-selected')).toBe('true');
+    expect(view.get('[data-model-category="speech"]').find('[aria-label]').exists(), 'a mark: chosen in this chat').toBe(true);
+
+    await view.get('[data-model-category="speech"]').trigger('click');
+    expect(view.findAll('[data-model-item]').map(i => i.attributes('data-model-item'))).toEqual(['parakeet:asr', 'nemotron:asr']);
+    expect(view.findAll('[data-model-item]').map(i => i.attributes('aria-checked'))).toEqual(['false', 'true']);
+    expect(view.find('[data-effort-auto]').exists(), 'the effort is of the text').toBe(false);
+    await view.findAll('[data-model-item]')[0]!.trigger('click');
+    await view.get('[data-model-auto]').trigger('click');
+    expect(view.emitted('category')).toEqual([['speech', 'parakeet:asr'], ['speech', null]]);
+    expect(view.emitted('model'), 'the text model is not touched').toBeUndefined();
+
+    await view.setProps({ categories: [categories[1]!] });
+    expect(view.get('[data-model-category="text"]').attributes('aria-selected'), 'a category gone — back to text').toBe('true');
+  });
+
+  it('has no row of categories when the server offers none', () => {
+    expect(list().find('[data-model-categories]').exists()).toBe(false);
+  });
+
   it('shows the models alone when the server offers no effort', () => {
     const view = list({ efforts: [] });
     expect(view.find('[data-effort-auto]').exists()).toBe(false);

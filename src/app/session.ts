@@ -141,7 +141,8 @@ export interface Session {
   /** What the model of a chat can be (`chat.models`); null — not served, not this member's to choose, or refused. */
   chatModels(chat: string): Promise<ChatModels | null>;
   /** Gives the chat a model, null — back to the roles; false — not done (the error is told). */
-  setChatModel(chat: string, model: string | null): Promise<boolean>;
+  /** `category` — a category other than text (spec: brief/models.md#модель-чата-по-категориям, main repository) */
+  setChatModel(chat: string, model: string | null, category?: string): Promise<boolean>;
   /** Gives the chat a thinking effort, null — back to the roles; false — not done (the error is told). */
   setChatEffort(chat: string, effort: string | null): Promise<boolean>;
   /** The contexts a private chat can work in (`chat.contexts`); null — not served or refused. */
@@ -677,8 +678,8 @@ export function createSession(options: SessionOptions): Session {
     stepDetail: (chat, step, full = false) => (has('steps') ? details(chat, step, full) : Promise.resolve(null)),
     chatInfo: (chat) => (has('info') ? client.chatInfo(chat).catch(() => null) : Promise.resolve(null)),
     chatModels: (chat) => (has('model') ? ask(() => client.chatModels(chat)) : Promise.resolve(null)),
-    setChatModel: (chat, model) => (has('model') ? ask(async () => {
-      await client.setChatModel(chat, model);
+    setChatModel: (chat, model, category) => (has('model') ? ask(async () => {
+      await client.setChatModel(chat, model, category);
       return true;
     }).then(done => done === true) : Promise.resolve(false)),
     setChatEffort: (chat, effort) => (has('model') ? ask(async () => {

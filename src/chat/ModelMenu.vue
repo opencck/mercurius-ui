@@ -6,6 +6,7 @@ import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { ChatInfo, ChatModels } from '../protocol/index.js';
 import ModelList from './ModelList.vue';
+import { own } from '../state/index.js';
 import './words.js';
 
 // The model and the thinking effort of a chat as a menu: "Auto" (the model of a role, as the agent picks it) or one of
@@ -15,6 +16,8 @@ import './words.js';
 // inside the window (flips up, takes the height there is) and its list scrolls.
 // spec: brief/models.md#модель-чата (main repository)
 // spec: brief/models.md#усилие-чата (main repository)
+// spec: brief/models.md#модель-чата-по-категориям (main repository) — the other categories in a row over the list; a
+//      choice changed elsewhere reads the open menu again
 const props = defineProps<{ session: Session; chat: string; info: ChatInfo | null }>();
 const emit = defineEmits<{ changed: [] }>();
 
@@ -34,10 +37,35 @@ watch(open, async (now) => {
     list.value = got;
   }
 });
+async function reload(): Promise<void> {
+  const at = props.chat;
+  const got = await props.session.chatModels(at);
+  if (at === props.chat && got !== null) {
+    list.value = got;
+  }
+}
 watch(() => props.chat, () => {
   list.value = null;
   open.value = false;
 });
+watch(() => own(props.session.agent.value.choices, props.chat) ?? 0, (now, before) => {
+  if (now !== before && open.value) {
+    void reload();
+  }
+});
+
+async function chooseIn(category: string, model: string | null): Promise<void> {
+  const known = list.value?.categories.find(c => c.category === category);
+  if (known === undefined || known.choice === model) {
+    return;
+  }
+  if (await props.session.setChatModel(props.chat, model, category)) {
+    if (list.value !== null) {
+      list.value = { ...list.value, categories: list.value.categories.map(c => (c.category === category ? { ...c, choice: model } : c)) };
+    }
+    emit('changed');
+  }
+}
 
 async function choose(model: string | null): Promise<void> {
   if (model === choice.value) {
@@ -76,7 +104,8 @@ const autoEffort = computed(() => (props.info?.choice?.effort === null ? props.i
     <template #content>
       <ModelList
         :items="list?.items ?? []" :choice="choice" :efforts="list?.efforts ?? []" :effort="effort" :auto-model="autoModel" :auto-effort="autoEffort"
-        @model="choose" @effort="chooseEffort"
+        :categories="list?.categories ?? []"
+        @model="choose" @effort="chooseEffort" @category="chooseIn"
       />
     </template>
   </UPopover>

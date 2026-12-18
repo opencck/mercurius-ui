@@ -90,6 +90,8 @@ export type ChatEvent = ChatPayload & { chat: string; seq: number | null };
 
 export type Notice =
   | { type: 'chats.changed' }
+  /** the model or the effort chosen for a chat changed, here or anywhere: read its header again */
+  | { type: 'chat.choice'; chat: string }
   | { type: 'layout.changed'; project: number | null; version: number }
   /** the open nodes of the list changed on another device of the member */
   | { type: 'sidebar.changed'; version: number };
@@ -345,6 +347,10 @@ export function decodeEvent(params: unknown): ChatEvent | null {
 export function decodeNotice(method: string, params: unknown): Notice | null {
   if (method === 'chats.changed') {
     return { type: 'chats.changed' };
+  }
+  if (method === 'chat.choice' && isObj(params)) {
+    const chat = typeof params.chat === 'string' && params.chat !== '' && params.chat.length <= 80 ? params.chat : null;
+    return chat === null ? null : { type: 'chat.choice', chat };
   }
   if (method === 'sidebar.changed' && isObj(params)) {
     const version = int(params.version, 0);

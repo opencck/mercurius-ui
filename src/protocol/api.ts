@@ -140,7 +140,11 @@ export type ChatContexts = { items: ChatContextItem[]; current: string };
  * What the model and the effort of a chat can be (`chat.models`): the models of the lists with their roles, the levels
  * of effort (none — the server does not offer the effort), and the choices now.
  */
-export type ChatModels = { items: { model: string; roles: string[] }[]; choice: string | null; efforts: string[]; effort: string | null };
+/** A category of models other than text: its list and the model chosen for the chat (null — by the list). */
+export type ChatModelCategory = { category: string; items: string[]; choice: string | null };
+export type ChatModels = { items: { model: string; roles: string[] }[]; choice: string | null; efforts: string[]; effort: string | null; categories: ChatModelCategory[] };
+/** the category of the text model, the one that leads the conversation */
+export const TEXT_CATEGORY = 'text';
 
 const TICKET_PATH = /^\/api\/app\/files\/[A-Za-z0-9_-]{16,128}$/;
 
@@ -556,7 +560,20 @@ export function decodeChatModels(v: unknown): ChatModels | null {
   }
   const efforts = Array.isArray(v.efforts) ? v.efforts.filter((e): e is string => typeof e === 'string' && e !== '' && e.length <= 20).slice(0, 12) : [];
   const effort = optStr(v.effort, 20) ?? '';
-  return { items: out, choice: choice === '' ? null : choice, efforts, effort: effort === '' ? null : effort };
+  // spec: brief/models.md#модель-чата-по-категориям (main repository) — an older server tells no categories
+  const categories: ChatModelCategory[] = [];
+  for (const c of Array.isArray(v.categories) ? v.categories.slice(0, 12) : []) {
+    const category = isObj(c) ? str(c.category, 20) : null;
+    const chosen = isObj(c) ? optStr(c.choice, 200) : undefined;
+    if (!isObj(c) || category === null || !/^[a-z]+$/.test(category) || category === TEXT_CATEGORY || chosen === undefined || !Array.isArray(c.items)) {
+      continue;
+    }
+    const models = c.items.filter((m): m is string => typeof m === 'string' && m !== '' && m.length <= 200).slice(0, 40);
+    if (models.length > 0) {
+      categories.push({ category, items: models, choice: chosen === '' ? null : chosen });
+    }
+  }
+  return { items: out, choice: choice === '' ? null : choice, efforts, effort: effort === '' ? null : effort, categories };
 }
 
 /** The answer of `chat.effort`: the choice now. */

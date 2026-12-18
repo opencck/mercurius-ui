@@ -59,8 +59,22 @@ describe('the answers the chat view reads', () => {
     expect(decodeChatInfo({ ...info, choice: { model: 5 } })?.choice, 'a choice that is not a name is not shown').toBeNull();
 
     expect(decodeChatModels({ items: [{ model: 'a:m', roles: ['main', 'strong'] }, { model: 'b:n' }, { model: '' }, 5], choice: 'a:m' }))
-      .toEqual({ items: [{ model: 'a:m', roles: ['main', 'strong'] }, { model: 'b:n', roles: [] }], choice: 'a:m', efforts: [], effort: null });
-    expect(decodeChatModels({ items: [], choice: null, efforts: ['low', 7, 'high'], effort: 'high' })).toEqual({ items: [], choice: null, efforts: ['low', 'high'], effort: 'high' });
+      .toEqual({ items: [{ model: 'a:m', roles: ['main', 'strong'] }, { model: 'b:n', roles: [] }], choice: 'a:m', efforts: [], effort: null, categories: [] });
+    expect(decodeChatModels({ items: [], choice: null, efforts: ['low', 7, 'high'], effort: 'high' })).toEqual({ items: [], choice: null, efforts: ['low', 'high'], effort: 'high', categories: [] });
+    // spec: brief/models.md#модель-чата-по-категориям (main repository)
+    expect(decodeChatModels({
+      items: [], choice: null, categories: [
+        { category: 'speech', items: ['parakeet:asr', 7, ''], choice: 'parakeet:asr' },
+        { category: 'vision', items: ['a:eye'], choice: null },
+        { category: 'text', items: ['a:m'], choice: null },
+        { category: 'Bad!', items: ['a:m'], choice: null },
+        { category: 'image', items: [], choice: null },
+        { category: 'video', items: ['a:v'], choice: 5 },
+      ],
+    })?.categories).toEqual([
+      { category: 'speech', items: ['parakeet:asr'], choice: 'parakeet:asr' },
+      { category: 'vision', items: ['a:eye'], choice: null },
+    ]);
     expect(decodeChatEffort({ effort: 'max' })).toEqual({ effort: 'max' });
     expect(decodeChatEffort({ effort: null })).toEqual({ effort: null });
     expect(decodeChatEffort({})).toBeNull();

@@ -70,7 +70,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     projectFiles: () => Promise.resolve({ path: '', items: [{ name: 'src', dir: true, size: 0, modified: null }, { name: 'README.md', dir: false, size: 4200, modified: null }] }),
     chatInfo: () => Promise.resolve({ project: null, model: 'anthropic/claude-sonnet', effort: 'medium', usage: '$0.42', context: { used: 83000, limit: 100000 }, choice: { model: null, effort: null } }),
     runSteps: () => Promise.resolve(null), runStep: () => Promise.resolve(null),
-    chatModels: () => Promise.resolve({ items: [{ model: 'anthropic/claude-sonnet', roles: ['main'] }, { model: 'anthropic/claude-opus', roles: ['strong'] }], choice: null, efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], effort: null }),
+    chatModels: () => Promise.resolve({ items: [{ model: 'anthropic/claude-sonnet', roles: ['main'] }, { model: 'anthropic/claude-opus', roles: ['strong'] }], choice: null, efforts: ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], effort: null, categories: [{ category: 'speech', items: ['parakeet:unified-asr-0.6b', 'nemotron:asr-streaming-0.6b'], choice: null }, { category: 'image', items: ['openrouter:google/gemini-image'], choice: null }] }),
     setChatModel: () => Promise.resolve(true),
     setChatEffort: () => Promise.resolve(true),
     chatContexts: () => Promise.resolve({ items: [{ id: 'personal', kind: 'personal', project: null, title: 'personal context' }, { id: 'project:1', kind: 'project', project: 1, title: 'Site' }], current: 'personal' }),

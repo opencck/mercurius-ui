@@ -176,6 +176,15 @@ describe('the state of the client app', () => {
     expect(s.agents.a1!.chatsStale).toBe(false);
   });
 
+  // spec: brief/client-app.md#сведения-для-шапки-чата (main repository) — a choice changed anywhere
+  it('counts the changes of the choice of each chat', () => {
+    let s = start();
+    s = noticeReceived(s, 'a1', { type: 'chat.choice', chat: 'ws:c1' });
+    s = noticeReceived(s, 'a1', { type: 'chat.choice', chat: 'ws:c1' });
+    s = noticeReceived(s, 'a1', { type: 'chat.choice', chat: 'telegram:-100#7' });
+    expect({ ...s.agents.a1!.choices }).toEqual({ 'ws:c1': 2, 'telegram:-100#7': 1 });
+  });
+
   it('orders the chats of a project and marks a layout changed elsewhere', () => {
     let s = start();
     const c = (id: string, lastMessageAt: string | null, archived = false) => ({ id, kind: 'private' as const, project: null, title: id, mentionOnly: false, archived, lastMessageAt, canWrite: true, messenger: null, pinned: false, unread: 0 });

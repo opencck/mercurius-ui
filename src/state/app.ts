@@ -46,6 +46,8 @@ export type AgentState = {
   pending: Record<string, PendingSend>;
   /** the list of chats changed on the server: read it again */
   chatsStale: boolean;
+  /** by chat: how many times its choice of model or effort changed since the link — its header reads it again */
+  choices: Record<string, number>;
   /** the open nodes of the list of chats: the version last read or written, and whether another device changed them */
   sidebar: { version: number; stale: boolean };
 };
@@ -74,7 +76,7 @@ export const emptyState = (): ClientState => ({ agents: record(), current: null 
 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
   id, title, server, connection: 'idle', detail: null, greeted: false, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], manage: [],
-  projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false, sidebar: { version: 0, stale: false },
+  projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false, choices: record(), sidebar: { version: 0, stale: false },
 });
 
 export const layoutKey = (project: number | null): string => (project === null ? 'none' : String(project));
@@ -199,6 +201,9 @@ export const noticeReceived = (s: ClientState, id: string, notice: Notice): Clie
   withAgent(s, id, a => {
     if (notice.type === 'chats.changed') {
       return { ...a, chatsStale: true };
+    }
+    if (notice.type === 'chat.choice') {
+      return { ...a, choices: put(a.choices, notice.chat, (own(a.choices, notice.chat) ?? 0) + 1) };
     }
     if (notice.type === 'sidebar.changed') {
       return notice.version > a.sidebar.version ? { ...a, sidebar: { version: notice.version, stale: true } } : a;

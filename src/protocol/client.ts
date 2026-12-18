@@ -300,9 +300,9 @@ export class AppClient {
     return this.typed('chat.models', { chat }, decodeChatModels);
   }
 
-  /** Gives the chat a model; null — back to the roles. */
-  async setChatModel(chat: string, model: string | null): Promise<string | null> {
-    return (await this.typed('chat.model', { chat, model }, decodeChatModel)).model;
+  /** Gives the chat a model of a category (text when none is named); null — back to the roles or the list. */
+  async setChatModel(chat: string, model: string | null, category?: string): Promise<string | null> {
+    return (await this.typed('chat.model', { chat, model, ...(category === undefined ? {} : { category }) }, decodeChatModel)).model;
   }
 
   /** Gives the chat a thinking effort; null — back to the roles. */
