@@ -175,7 +175,7 @@ watch(answer, (a) => {
         </div>
         <p v-if="error !== ''" class="rounded bg-error/10 px-3 py-2 text-sm text-error" role="alert" data-manage-error>{{ error }}</p>
         <p v-else-if="view === null" class="text-sm text-muted">{{ t('manage.loading') }}</p>
-        <ManageSection v-else :view="view" :disabled="agent.connection !== 'online' || waiting" @run="run" />
+        <ManageSection v-else :view="view" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
       </template>
       <p v-else class="text-sm text-muted">{{ t('manage.empty') }}</p>
     </main>

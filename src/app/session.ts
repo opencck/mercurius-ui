@@ -151,6 +151,8 @@ export interface Session {
   setChatContext(chat: string, context: string): Promise<boolean>;
   /** A management section; a refusal or a broken answer — its text, for the place of the section. */
   manage(what: ManageRead): Promise<ManageView | { error: string }>;
+  /** The models of the catalog for the list of a category (spec: brief/models.md#списки-категорий-в-клиентском-приложении, main repository). */
+  modelCatalog(category: string, query: string): Promise<{ id: string; detail: string }[]>;
   /** The settings of the agent for a form (owner of the agent only); a refusal — its text. */
   settings(): Promise<Setting[] | { error: string }>;
   /** A code to connect this computer as a machine; a refusal — its text (no right, too many codes). */
@@ -697,6 +699,7 @@ export function createSession(options: SessionOptions): Session {
       return true;
     }).then(done => done === true) : Promise.resolve(false)),
     manage: (what) => client.manage(what, t).catch((e: unknown) => ({ error: messageOf(e) })),
+    modelCatalog: (category, query) => client.manageCatalog(category, query).catch(() => []),
     settings: () => client.settings().catch((e: unknown) => ({ error: messageOf(e) })),
     machineCode: (os, arch) => client.machineCode(os, arch).catch((e: unknown) => ({ error: messageOf(e) })),
     layout: (project) => ask(async () => {

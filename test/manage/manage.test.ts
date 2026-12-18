@@ -132,3 +132,34 @@ describe('what a secret leaves behind', () => {
     expect(mayCarrySecret('/gemini AQ.key-of-google-ai-studio')).toBe(true);
   });
 });
+
+// spec: brief/models.md#списки-категорий-в-клиентском-приложении (main repository)
+describe('a model added to the list of a category', () => {
+  it('keeps the category of an input of a model and refuses another kind', () => {
+    expect(decodeAction({ id: 'models_add', label: 'Add', command: '/models add vision {value}', input: { label: 'Model', kind: 'model', placeholder: 'p:m', category: 'vision' } })?.input)
+      .toEqual({ label: 'Model', kind: 'model', placeholder: 'p:m', category: 'vision' });
+    expect(decodeAction({ id: 'models_add', label: 'Add', command: '/models add x {value}', input: { label: 'Model', kind: 'model', placeholder: '', category: 'Bad Name' } })?.input)
+      .toEqual({ label: 'Model', kind: 'model', placeholder: '' });
+  });
+
+  it('offers the models of the catalog and sends the one picked as the command', async () => {
+    const ManageSection = (await import('../../src/manage/ManageSection.vue')).default;
+    const asked: [string, string][] = [];
+    const view = {
+      title: 'Models', actions: [], blocks: [{
+        title: 'Reading images — MEDIA_VISION_MODELS', rows: [],
+        actions: [decodeAction({ id: 'models_add', label: 'Add', command: '/models add vision {value}', input: { label: 'Model', kind: 'model', placeholder: '', category: 'vision' } })!],
+      }],
+    };
+    const w = mount(ManageSection, {
+      props: { view, disabled: false, catalog: (c: string, q: string) => { asked.push([c, q]); return Promise.resolve([{ id: 'openrouter:acme/eye', detail: '32K' }]); } },
+      global,
+    });
+    await w.get('[data-manage-action="models_add"]').trigger('click');
+    await new Promise(r => setTimeout(r, 300));
+    await flushPromises();
+    expect(asked).toEqual([['vision', '']]);
+    await w.get('[data-manage-model-item="openrouter:acme/eye"]').trigger('click');
+    expect(w.emitted('run')).toEqual([['/models add vision openrouter:acme/eye']]);
+  });
+});

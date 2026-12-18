@@ -440,6 +440,20 @@ export class AppClient {
     await this.typed('speech.stream.cancel', { stream }, () => true);
   }
 
+  /** The models of the catalog that fit a category, for adding one to its list (the owner of the agent). */
+  async manageCatalog(category: string, query: string): Promise<{ id: string; detail: string }[]> {
+    return this.typed('manage.catalog', { category, query }, (v) => {
+      const items = (v as { items?: unknown } | null)?.items;
+      if (!Array.isArray(items)) {
+        return null;
+      }
+      return items.flatMap((i: unknown) => {
+        const o = i as { id?: unknown; detail?: unknown } | null;
+        return typeof o?.id === 'string' && /^[A-Za-z0-9._:/@+-]{1,200}$/.test(o.id) ? [{ id: o.id, detail: typeof o.detail === 'string' ? o.detail.slice(0, 100) : '' }] : [];
+      }).slice(0, 40);
+    });
+  }
+
   /** Starts a live conversation in a chat (`conversation` in the features): its id; `speakers` false — no voices. */
   async conversationOpen(chat: string, speakers?: boolean): Promise<string> {
     return this.typed('conversation.open', { chat, ...(speakers === undefined ? {} : { speakers }) }, v => (typeof v === 'object' && v !== null && typeof (v as { conversation?: unknown }).conversation === 'string' ? (v as { conversation: string }).conversation.slice(0, 64) : null));

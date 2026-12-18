@@ -3,6 +3,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import { ref } from 'vue';
 import ConfirmDialog from '../chat/ConfirmDialog.vue';
+import ModelCatalogInput from './ModelCatalogInput.vue';
 import { t } from '../i18n.js';
 import { commandOf, type ManageAction, type ManageState, type ManageView } from '../protocol/index.js';
 import './words.js';
@@ -12,7 +13,12 @@ import './words.js';
 // asks first. What to send is the server's command; the screen sends it.
 // spec: brief/client-app.md#изменение-командой (main repository)
 // spec: brief/client-app.md#секрет-набранный-в-приложении (main repository) — ввод секрета скрыт и не остаётся на экране
-defineProps<{ view: ManageView; disabled: boolean }>();
+defineProps<{
+  view: ManageView;
+  disabled: boolean;
+  /** the models of a category for an input of a model; none — the name is typed */
+  catalog?: ((category: string, query: string) => Promise<{ id: string; detail: string }[]>) | undefined;
+}>();
 const emit = defineEmits<{ run: [command: string] }>();
 
 /** the action whose field is open, by the place of its row */
@@ -105,7 +111,11 @@ function cancelled(): void {
           </form>
         </li>
       </ul>
-      <form v-if="open?.key === 'b' + i" class="flex gap-2" data-manage-input @submit.prevent="submit">
+      <ModelCatalogInput
+        v-if="open?.key === 'b' + i && open.action.input!.kind === 'model'" v-model="value" :category="open.action.input!.category ?? ''"
+        :catalog="catalog" :label="open.action.input!.label" :placeholder="open.action.input!.placeholder" :disabled="disabled" @submit="submit"
+      />
+      <form v-else-if="open?.key === 'b' + i" class="flex gap-2" data-manage-input @submit.prevent="submit">
         <input v-model="value" :type="open.action.input!.kind === 'secret' ? 'password' : 'text'" autocomplete="off" :aria-label="open.action.input!.label" class="min-w-0 flex-1 rounded border border-default bg-default px-2 py-1 text-sm" :placeholder="open.action.input!.placeholder || open.action.input!.label">
         <UButton type="submit" size="xs" :disabled="disabled || value.trim() === ''">{{ t('manage.run') }}</UButton>
       </form>

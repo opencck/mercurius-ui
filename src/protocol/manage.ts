@@ -5,13 +5,15 @@
 // spec: brief/client-app.md#чтения-разделов-управления (main repository)
 import { bool, int, isObj, optStr, str, type Obj } from './guard.js';
 
-export type InputKind = 'text' | 'multiline' | 'secret';
+/** `model` — a name of a model: picked from the catalog of its category or typed (spec: brief/models.md#списки-категорий-в-клиентском-приложении) */
+export type InputKind = 'text' | 'multiline' | 'secret' | 'model';
 export type ManageAction = {
   id: string;
   label: string;
   /** the command sent to the member's own chat; `{value}` is what was typed */
   command: string;
-  input: { label: string; kind: InputKind; placeholder: string } | null;
+  /** `category` — of an input of a model: the catalog it is picked from */
+  input: { label: string; kind: InputKind; placeholder: string; category?: string } | null;
   danger: boolean;
   /** a question asked before a dangerous action; '' — the general one */
   confirm: string;
@@ -25,7 +27,7 @@ const MAX_ACTIONS = 20;
 const MAX_ROWS = 500;
 const MAX_BLOCKS = 20;
 const TEXT = 2000;
-const INPUTS: readonly InputKind[] = ['text', 'multiline', 'secret'];
+const INPUTS: readonly InputKind[] = ['text', 'multiline', 'secret', 'model'];
 const STATES: readonly NonNullable<ManageState>[] = ['on', 'off', 'running', 'stopped', 'failed', 'pending'];
 
 /** An action; null — a broken one, left out. */
@@ -49,7 +51,8 @@ export function decodeAction(v: unknown): ManageAction | null {
     if (kind === undefined || inLabel === null || placeholder === undefined || !command.includes('{value}')) {
       return null;
     }
-    input = { label: inLabel, kind, placeholder: placeholder ?? '' };
+    const category = kind === 'model' ? str(raw.category, 20) : null;
+    input = { label: inLabel, kind, placeholder: placeholder ?? '', ...(category !== null && /^[a-z]+$/.test(category) ? { category } : {}) };
   }
   const confirm = optStr(v.confirm, 500);
   return { id, label, command, input, danger: bool(v.danger) === true, confirm: confirm ?? '' };
