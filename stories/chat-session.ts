@@ -81,6 +81,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     openSpeechStream: () => Promise.resolve(null),
     dictationModels: () => Promise.resolve(null),
     openConversation: () => Promise.resolve(null),
+    speechVoices: () => Promise.resolve([{ id: 'openai:gpt-voice', title: 'gpt-voice (openai)' }]),
     refreshFeatures: () => Promise.resolve(),
     sidebarNodes: () => Promise.resolve(null),
     putSidebarNodes: () => Promise.resolve(null),

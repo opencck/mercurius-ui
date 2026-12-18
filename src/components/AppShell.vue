@@ -11,7 +11,7 @@ import type { ConnectionState } from '../types.js';
 import type { Session } from '../app/session.js';
 import ContextMenu from './ContextMenu.vue';
 import DictationControl from './DictationControl.vue';
-import DictationModelPicker from './DictationModelPicker.vue';
+import VoiceSettings from './VoiceSettings.vue';
 import SettingsMenu from './SettingsMenu.vue';
 import ViewSwitch from './ViewSwitch.vue';
 
@@ -89,7 +89,7 @@ const color = computed(() => (props.state === 'online' ? 'success' : props.state
       <DictationControl v-if="signedIn && session" :session="session" :settings="settings" />
       <ViewSwitch v-if="signedIn" :model-value="current" @update:model-value="setMode" />
       <SettingsMenu v-bind="store === undefined ? {} : { store }">
-        <DictationModelPicker v-if="signedIn && session" :session="session" :settings="settings" />
+        <VoiceSettings v-if="signedIn && session" :session="session" :settings="settings" />
         <!-- settings of the carrier (the tray, autostart on the desktop) under the shared ones -->
         <slot name="settings" />
       </SettingsMenu>

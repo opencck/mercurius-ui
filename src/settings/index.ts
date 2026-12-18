@@ -191,6 +191,15 @@ export function createSettings(storage: SettingsStorage = defaultStorage()): Set
   };
 }
 
+/**
+ * What the device chose for its live conversations: whether the voices are told apart and the voice of the answers.
+ *
+ * spec: brief/client-app.md#голос-в-настройках-клиента (main repository)
+ */
+export function conversationOptions(settings: SettingsStore): { speakers?: boolean; voice?: string } {
+  return { ...(settings.state.speakers === 'off' ? { speakers: false } : {}), ...(settings.state.voiceModel === '' ? {} : { voice: settings.state.voiceModel }) };
+}
+
 export const SETTINGS: InjectionKey<SettingsStore> = Symbol('mercurius.settings');
 
 /** Gives the store to the shell and the settings menu below; call it in the setup of the root component. */

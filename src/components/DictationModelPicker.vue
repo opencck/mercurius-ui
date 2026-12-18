@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import USelect from '@nuxt/ui/components/Select.vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useLocalDictation, type DictationModel, type DictationModelList } from '../app/dictation-models.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { SettingsStore } from '../settings/index.js';
+import ModelPick from './ModelPick.vue';
 
 // «Модель диктовки» in the settings: the agent's choice, the models of the member's list on the server and the models
 // of this computer, each with how its words come — as the person speaks, after the recording, on this computer. The
 // choice is kept on the device and acts on the dictation only.
 // spec: brief/client-app.md#выбор-модели-диктовки (main repository)
+// spec: brief/client-app.md#голос-в-настройках-клиента (main repository) — a list with a search, as the menu of a chat
 const props = defineProps<{ session: Session; settings: SettingsStore }>();
 const local = useLocalDictation();
 const list = ref<DictationModelList | null>(null);
@@ -26,29 +27,16 @@ const localModels = computed(() => {
 });
 
 const mark = (m: DictationModel): string => t(m.local === true ? 'dictation.model.local' : m.traits.includes('stream') ? 'dictation.model.stream' : 'dictation.model.whole');
-/** not a model reference (MODEL_REF takes no '*'): the agent's choice */
-const DEFAULT = '*';
-const items = computed(() => {
-  const models = [...localModels.value.map(m => ({ ...m, local: true })), ...(list.value?.models ?? [])];
-  const chosen = props.settings.state.dictationModel;
-  const known = chosen === '' || models.some(m => m.id === chosen);
-  return [
-    { label: t('dictation.model.default'), value: DEFAULT },
-    ...models.map(m => ({ label: `${m.title} — ${mark(m)}`, value: m.id })),
-    // a choice gone from the list stays visible, so the person sees what the device keeps
-    ...(known ? [] : [{ label: `${chosen} — ${t('dictation.model.missing')}`, value: chosen }]),
-  ];
-});
-const value = computed({
-  get: () => (props.settings.state.dictationModel === '' ? DEFAULT : props.settings.state.dictationModel),
-  set: (v: string) => props.settings.set('dictationModel', v === DEFAULT ? '' : v),
-});
+const icon = (m: DictationModel): string => (m.local === true ? 'i-lucide-laptop' : m.traits.includes('stream') ? 'i-lucide-audio-lines' : 'i-lucide-mic');
+const items = computed(() => [...localModels.value.map(m => ({ ...m, local: true })), ...(list.value?.models ?? [])]
+  .map(m => ({ id: m.id, label: m.title, detail: mark(m), icon: icon(m) })));
 const shown = computed(() => list.value !== null || localModels.value.length > 0);
 </script>
 
 <template>
-  <div v-if="shown" class="flex flex-col gap-1" data-dictation-model>
-    <span id="m-settings-dictation-model" class="text-xs text-muted">{{ t('dictation.model') }}</span>
-    <USelect v-model="value" :items="items" size="sm" aria-labelledby="m-settings-dictation-model" class="w-full" />
-  </div>
+  <ModelPick
+    v-if="shown" name="dictation-model" :label="t('dictation.model')" :auto="t('dictation.model.default')" :items="items"
+    :value="settings.state.dictationModel" :missing="t('voice.settings.missing')" :placeholder="t('model.search')"
+    @choose="settings.set('dictationModel', $event)"
+  />
 </template>

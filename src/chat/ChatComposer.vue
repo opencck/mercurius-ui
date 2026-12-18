@@ -6,7 +6,7 @@ import UploadProgress from './UploadProgress.vue';
 import CameraCapture from './CameraCapture.vue';
 import ConversationBar from './ConversationBar.vue';
 import ActionButton, { type InputAction } from '../components/ActionButton.vue';
-import { useSettings, type ChatAction } from '../settings/index.js';
+import { conversationOptions, useSettings, type ChatAction } from '../settings/index.js';
 import { useConversation } from '../app/conversation.js';
 import { canCapture } from '../app/camera.js';
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
@@ -52,8 +52,9 @@ const take = (list: FileList | File[] | null | undefined): void => attachments.t
 // spec: brief/client-app.md#фото-и-видео-с-камеры (main repository) — the button only where the carrier has a camera API
 const canCamera = canCapture();
 const shooting = ref(false);
+const settings = useSettings();
 // spec: brief/client-app.md#живой-разговор (main repository) — the conversation in place of the input while it lasts
-const talk = useConversation(props.session, () => props.chat);
+const talk = useConversation(props.session, () => props.chat, { options: () => conversationOptions(settings) });
 const talking = computed(() => talk.phase.value !== 'idle');
 const sending = ref(false);
 const picker = ref<HTMLInputElement | null>(null);
@@ -105,7 +106,6 @@ const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = us
 
 // one button for the voice: a live conversation or a voice message, whichever the person chose for it
 // spec: brief/client-app.md#кнопка-действия-у-поля-ввода (main repository)
-const settings = useSettings();
 const actions = computed<InputAction[]>(() => [
   ...(canVoice.value ? [{ id: 'voice', icon: 'i-lucide-mic', label: t('voice.record'), mark: 'data-voice-record', run: () => void record() }] : []),
   ...(talk.available.value ? [{ id: 'talk', icon: 'i-lucide-audio-waveform', label: t('conversation.start'), mark: 'data-conversation-start', run: () => void talk.start() }] : []),

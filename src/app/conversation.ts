@@ -51,6 +51,8 @@ export interface ConversationEnv {
   recordable: () => boolean;
   /** plays a sound; the result stops it */
   play(audio: string, type: string, ended: () => void): () => void;
+  /** what the device chose for its conversations: the voices told apart, the voice of the answers */
+  options: () => { speakers?: boolean; voice?: string };
 }
 
 function playIt(audio: string, type: string, ended: () => void): () => void {
@@ -189,7 +191,7 @@ export function useConversation(session: Session, chat: () => string, env: Parti
         pendingBytes += bytes.length;
       }
     });
-    const opening = session.openConversation(room);
+    const opening = session.openConversation(room, env.options?.() ?? {});
     await recorder.start();
     if (recorder.state.value === 'failed') {
       problem.value = t('voice.' + recorder.error.value);

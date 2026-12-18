@@ -1,0 +1,66 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import ui from '@nuxt/ui/vue-plugin';
+import { afterEach, describe, expect, it } from 'vitest';
+import ModelPick from '../src/components/ModelPick.vue';
+import VoiceSettings from '../src/components/VoiceSettings.vue';
+import { conversationOptions, createSettings, memoryStorage } from '../src/settings/index.js';
+import { fakeSession } from './chat/fake-session.js';
+
+const global = { plugins: [ui] };
+
+afterEach(() => {
+  document.body.innerHTML = '';
+});
+
+// spec: brief/client-app.md#голос-в-настройках-клиента (main repository)
+describe('a choice of a model in the settings', () => {
+  const items = [{ id: 'parakeet:asr', label: 'asr (parakeet)', detail: 'as you speak' }, { id: 'openai:whisper', label: 'whisper (openai)', detail: 'after the recording' }];
+  const pick = (value: string) => mount(ModelPick, {
+    props: { name: 'dictation-model', label: 'Dictation model', auto: 'Default', items, value, missing: 'gone', placeholder: 'Find' },
+    global, attachTo: document.body,
+  });
+
+  it('shows the chosen one on its button and lists the agent\'s choice first, with a search', async () => {
+    const view = pick('openai:whisper');
+    expect(view.get('[data-dictation-model-button]').text()).toContain('whisper (openai)');
+    await view.get('[data-dictation-model-button]').trigger('click');
+    await flushPromises();
+    const lines = [...document.querySelectorAll('[data-dictation-model-item]')].map(e => e.getAttribute('data-dictation-model-item'));
+    expect(lines).toEqual(['*', 'parakeet:asr', 'openai:whisper']);
+    (document.querySelector('[data-dictation-model-item="*"]') as HTMLElement).click();
+    expect(view.emitted('choose')).toEqual([['']]);
+  });
+
+  it('keeps a choice gone from the list visible with its mark', () => {
+    const view = pick('nemotron:gone');
+    expect(view.get('[data-dictation-model-button]').text()).toContain('nemotron:gone');
+    expect(view.get('[data-dictation-model-button]').text()).toContain('gone');
+  });
+});
+
+describe('the voice in the settings', () => {
+  it('offers only what the agent has', async () => {
+    const settings = createSettings(memoryStorage());
+    const none = mount(VoiceSettings, { props: { session: fakeSession({ features: ['conversation'] }), settings }, global });
+    await flushPromises();
+    expect(none.find('[data-voice-model]').exists()).toBe(false);
+    expect(none.find('[data-speakers-setting]').exists()).toBe(false);
+
+    const session = fakeSession({ features: ['conversation', 'conversation.voice', 'conversation.speakers'] });
+    session.speechVoices = () => Promise.resolve([{ id: 'openai:gpt-voice', title: 'gpt-voice (openai)' }]);
+    const all = mount(VoiceSettings, { props: { session, settings }, global });
+    await flushPromises();
+    expect(all.find('[data-voice-model]').exists()).toBe(true);
+    expect(all.find('[data-speakers-setting]').exists()).toBe(true);
+  });
+
+  it('gives a conversation what the device chose: no voices, the voice of the answers', () => {
+    const settings = createSettings(memoryStorage());
+    expect(conversationOptions(settings)).toEqual({});
+    settings.set('speakers', 'off');
+    settings.set('voiceModel', 'openai:gpt-voice');
+    expect(conversationOptions(settings)).toEqual({ speakers: false, voice: 'openai:gpt-voice' });
+    settings.set('voiceModel', 'not a model!');
+    expect(conversationOptions(settings).voice, 'a value that is no model is not kept').toBe('openai:gpt-voice');
+  });
+});

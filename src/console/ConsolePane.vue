@@ -32,7 +32,7 @@ import ActionButton, { type InputAction } from '../components/ActionButton.vue';
 import CameraCapture from '../chat/CameraCapture.vue';
 import { canCapture } from '../app/camera.js';
 import { canRecord, createRecorder, type Recording } from '../app/recorder.js';
-import { useSettings, type ConsoleAction } from '../settings/index.js';
+import { conversationOptions, useSettings, type ConsoleAction } from '../settings/index.js';
 import { spentOf, stepRows } from './steps.js';
 import './words.js';
 
@@ -94,12 +94,12 @@ const text = ref(props.drafts.get(props.chat));
 const attachments = useAttachments({ canAttach: () => props.canWrite && props.session.canAttach, max: () => agent.value.limits?.files ?? 10, maxSize: () => props.session.maxUpload.value });
 const { files, problem } = attachments;
 const sending = ref(false);
+const settings = useSettings();
 // spec: brief/client-app.md#живой-разговор (main repository) — a live conversation from the console as from the chat
-const talk = useConversation(props.session, () => props.chat);
+const talk = useConversation(props.session, () => props.chat, { options: () => conversationOptions(settings) });
 // the action button of the input: a live conversation, a voice message, a file, a shot of the camera — what the
 // person chose for it; with files chosen only what adds a file is offered
 // spec: brief/client-app.md#кнопка-действия-у-поля-ввода (main repository)
-const settings = useSettings();
 const recorder = createRecorder((r) => void sendVoice(r));
 const recording = computed(() => recorder.state.value === 'recording' || recorder.state.value === 'asking');
 const recordClock = computed(() => `${Math.floor(recorder.seconds.value / 60)}:${String(recorder.seconds.value % 60).padStart(2, '0')}`);

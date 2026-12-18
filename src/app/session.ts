@@ -3,7 +3,7 @@
 // reducers return new objects only where something changed.
 // spec: brief/client-app.md#протокол-клиентского-приложения (main repository)
 // spec: brief/client-app.md#досылка-и-квитанции — sends keep their clientId; a retry reuses it
-import { decodeModels, type DictationModelList } from './dictation-models.js';
+import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-models.js';
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
@@ -172,8 +172,13 @@ export interface Session {
   refreshFeatures(): Promise<void>;
   /** A stream of a dictation while the agent has a model that takes one (`dictation.stream`); null — none opened. */
   openSpeechStream(model?: string): Promise<SpeechStreamLink | null>;
-  /** A live conversation in a chat (`conversation`); null — the server offers none or refused. */
-  openConversation(chat: string): Promise<ConversationLink | null>;
+  /**
+   * A live conversation in a chat (`conversation`); null — the server offers none or refused. `speakers` false — the
+   * voices are not told apart; `voice` — the model the answers are said with, one of speechVoices().
+   */
+  openConversation(chat: string, options?: { speakers?: boolean; voice?: string }): Promise<ConversationLink | null>;
+  /** The models of speech synthesis the device may choose for the answers (`conversation.voice`); null — none. */
+  speechVoices(): Promise<{ id: string; title: string }[] | null>;
   /** The open nodes of the list of chats as the server keeps them; null — the server keeps none (no `sidebar`) or refused. */
   sidebarNodes(): Promise<SidebarNodes | null>;
   /** Keeps the open nodes of the list on the server; the new version, or null. */
@@ -744,11 +749,26 @@ export function createSession(options: SessionOptions): Session {
         },
       };
     },
-    async openConversation(chat) {
+    async speechVoices() {
+      if (!has('conversation.voice')) {
+        return null;
+      }
+      const got = await client.speechVoices().catch(() => null) as { models?: unknown } | null;
+      if (got === null || !Array.isArray(got.models)) {
+        return null;
+      }
+      return got.models.flatMap((m: unknown) => {
+        const o = m as { id?: unknown; title?: unknown } | null;
+        return typeof o?.id === 'string' && MODEL_REF.test(o.id) && typeof o.title === 'string' ? [{ id: o.id, title: o.title.slice(0, 200) }] : [];
+      }).slice(0, 40);
+    },
+    async openConversation(chat, options = {}) {
       if (!has('conversation')) {
         return null;
       }
-      const id = await client.conversationOpen(chat).catch((e: unknown) => {
+      // spec: brief/client-app.md#голос-в-настройках-клиента (main repository) — the voices only where the agent tells them
+      const speakers = options.speakers === false && has('conversation.speakers') ? false : undefined;
+      const id = await client.conversationOpen(chat, speakers).catch((e: unknown) => {
         error.value = messageOf(e);
         return null;
       });
@@ -758,7 +778,7 @@ export function createSession(options: SessionOptions): Session {
       return {
         send: (pcm: string) => client.conversationAudio(id, pcm).catch(() => null),
         close: () => client.conversationClose(id).catch(() => undefined),
-        speak: (text: string) => (has('conversation.voice') ? client.conversationSpeak(id, text).catch(() => null) : Promise.resolve(null)),
+        speak: (text: string) => (has('conversation.voice') ? client.conversationSpeak(id, text, options.voice).catch(() => null) : Promise.resolve(null)),
       };
     },
     sidebarNodes: () => (has('sidebar') ? ask(async () => {

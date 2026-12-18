@@ -407,6 +407,11 @@ export class AppClient {
   }
 
   /** The models of speech the member may dictate with (`dictation.models` in the features), as the server sends them. */
+  /** The models the answers of a live conversation can be said with (`speech.voices`). */
+  async speechVoices(): Promise<unknown> {
+    return this.typed('speech.voices', {}, v => (typeof v === 'object' && v !== null ? v : null));
+  }
+
   async speechModels(): Promise<unknown> {
     return this.typed('speech.models', {}, v => (typeof v === 'object' && v !== null ? v : null));
   }
@@ -435,9 +440,9 @@ export class AppClient {
     await this.typed('speech.stream.cancel', { stream }, () => true);
   }
 
-  /** Starts a live conversation in a chat (`conversation` in the features): its id. */
-  async conversationOpen(chat: string): Promise<string> {
-    return this.typed('conversation.open', { chat }, v => (typeof v === 'object' && v !== null && typeof (v as { conversation?: unknown }).conversation === 'string' ? (v as { conversation: string }).conversation.slice(0, 64) : null));
+  /** Starts a live conversation in a chat (`conversation` in the features): its id; `speakers` false — no voices. */
+  async conversationOpen(chat: string, speakers?: boolean): Promise<string> {
+    return this.typed('conversation.open', { chat, ...(speakers === undefined ? {} : { speakers }) }, v => (typeof v === 'object' && v !== null && typeof (v as { conversation?: unknown }).conversation === 'string' ? (v as { conversation: string }).conversation.slice(0, 64) : null));
   }
 
   /** A piece of the sound of the conversation: the utterance heard so far, and whether the conversation goes on. */
@@ -453,8 +458,8 @@ export class AppClient {
   }
 
   /** An answer of the agent said aloud (`conversation.voice`): the sound and its type. */
-  async conversationSpeak(conversation: string, text: string): Promise<{ audio: string; type: string }> {
-    return this.typed('conversation.speak', { conversation, text }, (v) => {
+  async conversationSpeak(conversation: string, text: string, model?: string): Promise<{ audio: string; type: string }> {
+    return this.typed('conversation.speak', { conversation, text, ...(model === undefined ? {} : { model }) }, (v) => {
       const o = v as { audio?: unknown; type?: unknown } | null;
       return typeof o?.audio === 'string' && typeof o.type === 'string' && /^audio\/[\w.+-]{1,40}$/.test(o.type) ? { audio: o.audio, type: o.type } : null;
     });
