@@ -98,12 +98,13 @@ function submit(): void {
           <span class="min-w-0 truncate text-xs text-dimmed">{{ r.provider }}{{ r.detail === '' ? '' : ' · ' + r.detail }}</span>
         </div>
         <div class="flex shrink-0 items-center">
+          <!-- a move the end of the list does not allow is not shown, its place is kept so the rows stay aligned -->
           <UButton
-            size="xs" variant="ghost" color="neutral" icon="i-lucide-chevron-up" :disabled="disabled || r.at === 0"
+            size="xs" variant="ghost" color="neutral" icon="i-lucide-chevron-up" :class="r.at === 0 ? 'invisible' : ''" :disabled="disabled || r.at === 0"
             :aria-label="fill('manage.list.up', { model: r.id })" :title="t('manage.list.upShort')" data-model-up @click="move('up', r.id)"
           />
           <UButton
-            size="xs" variant="ghost" color="neutral" icon="i-lucide-chevron-down" :disabled="disabled || r.at === rows.length - 1"
+            size="xs" variant="ghost" color="neutral" icon="i-lucide-chevron-down" :class="r.at === rows.length - 1 ? 'invisible' : ''" :disabled="disabled || r.at === rows.length - 1"
             :aria-label="fill('manage.list.down', { model: r.id })" :title="t('manage.list.downShort')" data-model-down @click="move('down', r.id)"
           />
           <UButton

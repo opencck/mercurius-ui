@@ -26,7 +26,7 @@ describe('the section of models', () => {
     const w = board();
     const lists = w.findAll('[data-model-list-edit]');
     expect(lists.map(l => l.attributes('data-category'))).toEqual(['main', 'strong', 'cheap']);
-    expect(lists[0]!.get('[data-model-list-hint]').text()).toContain('anthropic:claude-sonnet');
+    expect(lists[0]!.get('[data-model-list-hint]').text()).toContain('claude-sonnet · anthropic');
     const row = lists[0]!.get('[data-model-row="openrouter:google/gemini-pro"]');
     expect(row.text()).toContain('google/gemini-pro');
     expect(row.text()).toContain('openrouter');

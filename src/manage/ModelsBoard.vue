@@ -69,7 +69,8 @@ const roleOf = (category: string): string | null => props.board.roles.find(r => 
 function hintOf(category: string): string | undefined {
   const now = roleOf(category);
   if (now !== null) {
-    return fill('manage.list.now', { model: now });
+    const { name, provider } = modelParts(now);
+    return fill('manage.list.now', { model: `${name} · ${provider}` });
   }
   const key = 'manage.list.hint.' + category;
   return t(key) === key ? undefined : t(key);

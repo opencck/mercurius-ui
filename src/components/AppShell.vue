@@ -76,7 +76,8 @@ const color = computed(() => (props.state === 'online' ? 'success' : props.state
 
 <template>
   <div class="flex h-dvh flex-col" data-shell>
-    <header class="flex shrink-0 items-center gap-2 border-b border-default px-3 py-1.5" data-shell-header>
+    <!-- a phone is narrow: the buttons stand closer, so the last one is not cut off -->
+    <header class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1.5 sm:gap-2 sm:px-3" data-shell-header>
       <span class="font-display text-sm text-highlighted">Mercurius</span>
       <template v-if="signedIn">
         <!-- the carrier may name the agent its own way (a switch of several agents on the desktop) -->
