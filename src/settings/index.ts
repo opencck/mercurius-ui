@@ -28,7 +28,21 @@ export interface Settings {
   voiceInput: 'on' | 'off';
   /** the model of the dictation of this device, '' — the agent's choice (spec: brief/client-app.md#выбор-модели-диктовки) */
   dictationModel: string;
+  /** the model the answers of a live conversation are said with on this device, '' — the agent's choice */
+  voiceModel: string;
+  /** whether a live conversation started here tells the voices apart, where the agent can */
+  speakers: 'on' | 'off';
+  /** what the action button of the input does in the chat view (spec: brief/client-app.md#кнопка-действия-у-поля-ввода) */
+  chatAction: ChatAction;
+  /** the same for the input of a console */
+  consoleAction: ConsoleAction;
 }
+
+/** What the action button of an input can do: a live conversation, a voice message, a file, a shot of the camera. */
+export type ChatAction = 'voice' | 'talk';
+export type ConsoleAction = 'talk' | 'voice' | 'file' | 'camera';
+export const CHAT_ACTIONS: readonly ChatAction[] = ['voice', 'talk'];
+export const CONSOLE_ACTIONS: readonly ConsoleAction[] = ['talk', 'voice', 'file', 'camera'];
 
 /** Where settings live; a device store of the carrier fits as is. */
 export interface SettingsStorage {
@@ -39,7 +53,7 @@ export interface SettingsStorage {
 export const THEMES: readonly Theme[] = ['black', 'dark', 'light'];
 export const PALETTES: readonly PaletteChoice[] = ['theme', 'black', 'dark', 'light'];
 export const VIEW_KINDS: readonly ViewKind[] = ['chat', 'console'];
-export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off', dictationModel: '' });
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off', dictationModel: '', voiceModel: '', speakers: 'on', chatAction: 'voice', consoleAction: 'talk' });
 export const SETTINGS_KEYS: Readonly<Record<keyof Settings, string>> = Object.freeze({
   lang: 'mercurius.lang',
   theme: 'mercurius.theme',
@@ -47,15 +61,24 @@ export const SETTINGS_KEYS: Readonly<Record<keyof Settings, string>> = Object.fr
   view: 'mercurius.view',
   voiceInput: 'mercurius.voiceInput',
   dictationModel: 'mercurius.dictationModel',
+  voiceModel: 'mercurius.voiceModel',
+  speakers: 'mercurius.speakers',
+  chatAction: 'mercurius.chatAction',
+  consoleAction: 'mercurius.consoleAction',
 });
 
 import { MODEL_REF } from '../app/dictation-models.js';
 
-const ALLOWED: { [K in Exclude<keyof Settings, 'dictationModel'>]: readonly Settings[K][] } = { lang: LANGS, theme: THEMES, palette: PALETTES, view: VIEW_KINDS, voiceInput: ['on', 'off'] };
+/** the settings that keep a model reference, '' — the agent's choice */
+const MODELS = ['dictationModel', 'voiceModel'] as const;
+type ModelKey = (typeof MODELS)[number];
+const ALLOWED: { [K in Exclude<keyof Settings, ModelKey>]: readonly Settings[K][] } = {
+  lang: LANGS, theme: THEMES, palette: PALETTES, view: VIEW_KINDS, voiceInput: ['on', 'off'], speakers: ['on', 'off'], chatAction: CHAT_ACTIONS, consoleAction: CONSOLE_ACTIONS,
+};
 
-/** Whether a value fits a setting: one of its options, or a model reference for the model of the dictation. */
+/** Whether a value fits a setting: one of its options, or a model reference for a setting that keeps a model. */
 function allowed(key: keyof Settings, value: string): boolean {
-  return key === 'dictationModel' ? value === '' || MODEL_REF.test(value) : (ALLOWED[key] as readonly string[]).includes(value);
+  return (MODELS as readonly string[]).includes(key) ? value === '' || MODEL_REF.test(value) : (ALLOWED[key as Exclude<keyof Settings, ModelKey>] as readonly string[]).includes(value);
 }
 
 /** Settings in memory only; `initial` — values by storage key. */
@@ -105,6 +128,10 @@ export function loadSettings(storage: SettingsStorage): Settings {
     view: pick('view', storage.get(SETTINGS_KEYS.view)),
     voiceInput: pick('voiceInput', storage.get(SETTINGS_KEYS.voiceInput)),
     dictationModel: pick('dictationModel', storage.get(SETTINGS_KEYS.dictationModel)),
+    voiceModel: pick('voiceModel', storage.get(SETTINGS_KEYS.voiceModel)),
+    speakers: pick('speakers', storage.get(SETTINGS_KEYS.speakers)),
+    chatAction: pick('chatAction', storage.get(SETTINGS_KEYS.chatAction)),
+    consoleAction: pick('consoleAction', storage.get(SETTINGS_KEYS.consoleAction)),
   };
 }
 

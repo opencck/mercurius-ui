@@ -145,7 +145,8 @@ onUnmounted(() => {
           @click="run(item)"
         >
           <UIcon v-if="item.icon" :name="item.icon" class="shrink-0" />
-          <span class="truncate">{{ item.label }}</span>
+          <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+          <UIcon v-if="item.checked" name="i-lucide-check" class="shrink-0 text-primary" data-context-checked />
         </button>
       </template>
     </div>

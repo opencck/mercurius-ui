@@ -12,7 +12,7 @@ import { t } from '../i18n.js';
 import '../chat/words.js';
 
 
-export type MenuItem = { label: string; icon?: string; danger?: boolean; disabled?: boolean; run: () => void };
+export type MenuItem = { label: string; icon?: string; danger?: boolean; disabled?: boolean; /** the one of several that is chosen now */ checked?: boolean; run: () => void };
 export type MenuSections = MenuItem[][];
 
 export type MenuEnv = {

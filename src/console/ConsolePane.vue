@@ -28,6 +28,11 @@ import ConsoleMessage from './ConsoleMessage.vue';
 import ConversationBar from '../chat/ConversationBar.vue';
 import { useConversation } from '../app/conversation.js';
 import ConsoleSteps from './ConsoleSteps.vue';
+import ActionButton, { type InputAction } from '../components/ActionButton.vue';
+import CameraCapture from '../chat/CameraCapture.vue';
+import { canCapture } from '../app/camera.js';
+import { canRecord, createRecorder, type Recording } from '../app/recorder.js';
+import { useSettings, type ConsoleAction } from '../settings/index.js';
 import { spentOf, stepRows } from './steps.js';
 import './words.js';
 
@@ -91,6 +96,47 @@ const { files, problem } = attachments;
 const sending = ref(false);
 // spec: brief/client-app.md#живой-разговор (main repository) — a live conversation from the console as from the chat
 const talk = useConversation(props.session, () => props.chat);
+// the action button of the input: a live conversation, a voice message, a file, a shot of the camera — what the
+// person chose for it; with files chosen only what adds a file is offered
+// spec: brief/client-app.md#кнопка-действия-у-поля-ввода (main repository)
+const settings = useSettings();
+const recorder = createRecorder((r) => void sendVoice(r));
+const recording = computed(() => recorder.state.value === 'recording' || recorder.state.value === 'asking');
+const recordClock = computed(() => `${Math.floor(recorder.seconds.value / 60)}:${String(recorder.seconds.value % 60).padStart(2, '0')}`);
+const canCamera = canCapture();
+const shooting = ref(false);
+const picker = ref<HTMLInputElement | null>(null);
+async function record(): Promise<void> {
+  problem.value = '';
+  await recorder.start();
+  if (recorder.state.value === 'failed') {
+    problem.value = t('voice.' + recorder.error.value);
+  }
+}
+/** Sends the recorded voice as a file of a message of its own, marked as a voice. */
+async function sendVoice(r: Recording | null): Promise<void> {
+  if (r === null) {
+    return;
+  }
+  sending.value = true;
+  await props.session.send(props.chat, '', { files: [{ name: r.name, size: r.blob.size, type: r.type, blob: r.blob, voice: { duration: r.duration } }] });
+  sending.value = false;
+}
+function onPick(e: Event): void {
+  attachments.take((e.target as HTMLInputElement).files);
+  (e.target as HTMLInputElement).value = '';
+}
+const actions = computed<InputAction[]>(() => {
+  const attach = props.session.canAttach;
+  const bare = files.value.length === 0;
+  return [
+    ...(bare && talk.available.value ? [{ id: 'talk', icon: 'i-lucide-audio-waveform', label: t('conversation.start'), mark: 'data-conversation-start', run: () => void talk.start() }] : []),
+    ...(bare && attach && props.session.has('voice') && canRecord() ? [{ id: 'voice', icon: 'i-lucide-mic', label: t('voice.record'), mark: 'data-voice-record', run: () => void record() }] : []),
+    ...(attach ? [{ id: 'file', icon: 'i-lucide-paperclip', label: t('attach'), mark: 'data-attach', run: () => picker.value?.click() }] : []),
+    ...(attach && canCamera ? [{ id: 'camera', icon: 'i-lucide-camera', label: t('camera'), mark: 'data-camera-open', run: () => void (shooting.value = true) }] : []),
+  ];
+});
+onUnmounted(() => recorder.cancel());
 const drop = useFileDrop({ chat: () => props.chat, enabled: () => props.canWrite && props.session.canAttach, onFiles: (list) => attachments.take(list) });
 onUnmounted(() => drop.stop());
 // what is opened in each message (folded steps, long text, files), kept here: a line scrolled away comes back as it was
@@ -122,6 +168,7 @@ watch(() => props.chat, (chat, before) => {
   walker.reset();
   opened.value = {};
   picked.value = null;
+  recorder.cancel();
   props.session.close(before);
   void props.session.open(chat);
 });
@@ -130,7 +177,7 @@ onMounted(() => void props.session.open(props.chat));
 onUnmounted(() => props.session.close(props.chat));
 watch(text, (v) => props.drafts.set(props.chat, v));
 // a text with a secret is not kept as a draft: closing now loses it
-useUnsaved(() => sending.value || files.value.length > 0 || (text.value.trim() !== '' && mayCarrySecret(text.value)));
+useUnsaved(() => sending.value || files.value.length > 0 || recorder.state.value === 'recording' || (text.value.trim() !== '' && mayCarrySecret(text.value)));
 
 const mine = (m: ChatMessage): boolean => ownMessage(m, me.value, props.group);
 
@@ -452,9 +499,15 @@ function onKey(e: KeyboardEvent): void {
         </li>
       </ul>
       <ConversationBar v-if="talk.phase.value !== 'idle'" :conversation="talk" />
-      <span v-if="talk.phase.value === 'idle'" class="select-none">›</span>
+      <template v-else-if="recording">
+        <span class="m-status select-none" aria-hidden="true">●</span>
+        <span class="flex-1" role="status" data-recording>{{ recordClock }} <span class="m-quiet">{{ t('voice.recording') }}</span></span>
+        <button type="button" class="m-system m-press" data-voice-send @click="recorder.stop().then(sendVoice)">[{{ t('send') }}]</button>
+        <button type="button" class="m-quiet m-press" data-voice-cancel @click="recorder.cancel()">[{{ t('discard') }}]</button>
+      </template>
+      <span v-if="talk.phase.value === 'idle' && !recording" class="select-none">›</span>
       <textarea
-        v-if="talk.phase.value === 'idle'"
+        v-if="talk.phase.value === 'idle' && !recording"
         ref="input"
         v-model="text"
         rows="1"
@@ -465,13 +518,12 @@ function onKey(e: KeyboardEvent): void {
         @keydown="onKey"
         @paste="onPaste"
       />
-      <button
-        v-if="talk.available.value && talk.phase.value === 'idle' && text.trim() === ''"
-        type="button" class="shrink-0 text-muted hover:text-highlighted" :aria-label="t('conversation.start')" :title="t('conversation.start')"
-        data-conversation-start @click="talk.start()"
-      >
-        <UIcon name="i-lucide-audio-waveform" class="size-4 align-middle" />
-      </button>
+      <input ref="picker" type="file" multiple class="hidden" @change="onPick">
+      <ActionButton
+        v-if="talk.phase.value === 'idle' && !recording && text.trim() === ''" plain :actions="actions" :choice="settings.state.consoleAction"
+        :disabled="!online || sending" @choose="settings.set('consoleAction', $event as ConsoleAction)"
+      />
+      <CameraCapture v-if="shooting" v-model:open="shooting" @taken="(file, extra) => attachments.add(file, extra)" />
     </div>
     <p v-else class="shrink-0 border-y border-accented px-3 py-1 text-muted">{{ t('readOnly') }}</p>
     <div class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5 text-[0.92em] text-muted" data-console-status>

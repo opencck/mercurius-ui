@@ -5,6 +5,8 @@ import UTextarea from '@nuxt/ui/components/Textarea.vue';
 import UploadProgress from './UploadProgress.vue';
 import CameraCapture from './CameraCapture.vue';
 import ConversationBar from './ConversationBar.vue';
+import ActionButton, { type InputAction } from '../components/ActionButton.vue';
+import { useSettings, type ChatAction } from '../settings/index.js';
 import { useConversation } from '../app/conversation.js';
 import { canCapture } from '../app/camera.js';
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
@@ -100,6 +102,14 @@ watch(() => props.chat, () => recorder.cancel());
 onUnmounted(() => recorder.cancel());
 
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
+
+// one button for the voice: a live conversation or a voice message, whichever the person chose for it
+// spec: brief/client-app.md#кнопка-действия-у-поля-ввода (main repository)
+const settings = useSettings();
+const actions = computed<InputAction[]>(() => [
+  ...(canVoice.value ? [{ id: 'voice', icon: 'i-lucide-mic', label: t('voice.record'), mark: 'data-voice-record', run: () => void record() }] : []),
+  ...(talk.available.value ? [{ id: 'talk', icon: 'i-lucide-audio-waveform', label: t('conversation.start'), mark: 'data-conversation-start', run: () => void talk.start() }] : []),
+]);
 
 const place = computed(() => (props.item?.kind === 'place' ? props.item.messenger ?? '' : null));
 const canSend = computed(() => (text.value.trim() !== '' || files.value.length > 0) && !sending.value && (files.value.length === 0 || online.value));
@@ -259,8 +269,7 @@ function onPick(e: Event): void {
           <UButton icon="i-lucide-send" :aria-label="t('voice.send')" data-voice-send @click="recorder.stop().then(sendVoice)" />
         </template>
         <template v-else>
-          <UButton v-if="talk.available.value && text.trim() === '' && files.length === 0" color="neutral" variant="ghost" icon="i-lucide-audio-waveform" :disabled="!online || sending" :aria-label="t('conversation.start')" :title="t('conversation.start')" data-conversation-start @click="talk.start()" />
-          <UButton v-if="canVoice && text.trim() === '' && files.length === 0" color="neutral" variant="ghost" icon="i-lucide-mic" :disabled="!online || sending" :aria-label="t('voice.record')" data-voice-record @click="record" />
+          <ActionButton v-if="actions.length > 0 && text.trim() === '' && files.length === 0" :actions="actions" :choice="settings.state.chatAction" :disabled="!online || sending" @choose="settings.set('chatAction', $event as ChatAction)" />
           <UButton v-else type="submit" icon="i-lucide-send" :disabled="!canSend" :loading="sending" :aria-label="t('send')" data-send />
         </template>
       </form>
