@@ -82,6 +82,8 @@ export class AppClient {
   private readonly newId: () => string;
   private current: State = 'idle';
   private helloInfo: Hello | null = null;
+  /** who waits for the hello of the link that is up: told when it comes or when the link goes */
+  private helloWaiters: (() => void)[] = [];
   private link = 0;
   /** the link whose hello was answered */
   private readyLink = -1;
@@ -498,6 +500,12 @@ export class AppClient {
    * before the result of `chat.send`.
    */
   async projects(): Promise<Project[]> {
+    // the link says it is up before the hello of the server comes: what the server offers is known only after it
+    if (this.current === 'online' && this.readyLink !== this.link) {
+      await new Promise<void>((resolve) => {
+        this.helloWaiters.push(resolve);
+      });
+    }
     if (this.hello?.features.includes('project') === true) {
       return this.typed('projects.list', {}, decodeProjects);
     }
@@ -551,6 +559,9 @@ export class AppClient {
       }
     }
     this.options.listener.state?.(state, detail);
+    if (state !== 'online') {
+      this.wake();
+    }
     if (state === 'online') {
       this.link++;
       void this.greet(this.link);
@@ -594,6 +605,7 @@ export class AppClient {
     this.readyLink = link;
     this.connection.confirm();
     this.options.listener.ready?.(hello);
+    this.wake();
     this.beat(link);
     for (const [chat, watch] of this.watched) {
       if (watch.seq !== null && watch.epoch === hello.epoch) {
@@ -729,6 +741,15 @@ export class AppClient {
       }
     }
     this.options.listener.event?.(event, replayed);
+  }
+
+  /** Those who wait for the hello go on: it came, or the link went. */
+  private wake(): void {
+    const waiting = this.helloWaiters;
+    this.helloWaiters = [];
+    for (const resolve of waiting) {
+      resolve();
+    }
   }
 
   /** A frame of the WebSocket API that answers the oldest `chat.send` still waiting; any other is dropped. */

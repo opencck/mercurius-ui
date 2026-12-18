@@ -297,6 +297,30 @@ describe('AppClient', () => {
     expect(h.links[0]!.calls.at(-1)).toMatchObject({ method: 'chat.send', params: { type: 'projects' } });
   });
 
+  it('asks the projects after the hello when they are asked while the link is up but not greeted', async () => {
+    let greet: (() => void) | null = null;
+    const h = harness((c) => {
+      if (c.method === 'app.hello') {
+        setTimeout(() => {
+          greet = () => h.links[0]!.ev.message(JSON.stringify({ jsonrpc: '2.0', id: c.id, result: { ...HELLO, features: ['project'] } }));
+        }, 0);
+        return 'hang';
+      }
+      if (c.method === 'projects.list') {
+        return { result: { items: [{ id: 3, name: 'Q', goal: '', status: 'active', access: 'own' }] } };
+      }
+      return { result: {} };
+    });
+    h.client.start('wss://a/connect/ws');
+    h.links[0]!.ev.open();
+    await flush();
+    const projects = h.client.projects();
+    await flush();
+    expect(h.links[0]!.calls.map(c => c.method)).not.toContain('chat.send');
+    greet!();
+    await expect(projects).resolves.toEqual([{ id: 3, name: 'Q', goal: '', status: 'active', access: 'own' }]);
+  });
+
   it('drops a link whose server does not answer the hello', async () => {
     const h = harness(c => (c.method === 'app.hello' ? { result: { protocol: 'x' } } : { result: {} }));
     h.client.start('wss://a/connect/ws');
