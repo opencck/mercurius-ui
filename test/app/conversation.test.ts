@@ -180,3 +180,13 @@ describe('a live conversation', () => {
     expect(x.c.available.value).toBe(false);
   });
 });
+
+// spec: brief/client-app.md#живой-разговор (main repository) — the page takes sound from blob: only, not from data:
+describe('the sound of an answer', () => {
+  it('is made a blob of its type from base64', async () => {
+    const { soundBlob } = await import('../../src/app/conversation.js');
+    const blob = soundBlob(btoa('OggS\u0000\u0001'), 'audio/ogg');
+    expect(blob.type).toBe('audio/ogg');
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([79, 103, 103, 83, 0, 1]));
+  });
+});

@@ -28,15 +28,18 @@ const speakers = computed({
 
 <template>
   <div class="flex flex-col gap-3" data-voice-settings>
-    <DictationModelPicker :session="session" :settings="settings" />
+    <!-- the switch of the voices on the line of the dictation model, when it is shown -->
+    <div class="flex items-end gap-3" data-voice-row>
+      <DictationModelPicker class="min-w-0 flex-1" :session="session" :settings="settings" />
+      <label v-if="canSpeakers" class="flex h-8 shrink-0 items-center gap-2 text-xs text-muted" :title="t('voice.settings.speakersHint')" data-speakers-setting>
+        <span>{{ t('voice.settings.speakers') }}</span>
+        <USwitch v-model="speakers" size="sm" :aria-label="t('voice.settings.speakers')" />
+      </label>
+    </div>
     <ModelPick
       v-if="canVoice" name="voice-model" :label="t('voice.settings.voice')" :auto="t('voice.settings.voiceAuto')" :items="voiceItems"
       :value="settings.state.voiceModel" :missing="t('voice.settings.missing')" :placeholder="t('model.search')"
       @choose="settings.set('voiceModel', $event)"
     />
-    <label v-if="canSpeakers" class="flex items-center justify-between gap-2 text-xs text-muted" data-speakers-setting>
-      <span :title="t('voice.settings.speakersHint')">{{ t('voice.settings.speakers') }}</span>
-      <USwitch v-model="speakers" size="sm" :aria-label="t('voice.settings.speakers')" />
-    </label>
   </div>
 </template>

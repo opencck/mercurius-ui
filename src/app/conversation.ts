@@ -55,14 +55,41 @@ export interface ConversationEnv {
   options: () => { speakers?: boolean; voice?: string };
 }
 
+/** The bytes of base64 as a sound of its type. */
+export function soundBlob(audio: string, type: string): Blob {
+  const raw = atob(audio);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) {
+    bytes[i] = raw.charCodeAt(i);
+  }
+  return new Blob([bytes], { type });
+}
+
+/**
+ * Plays an answer from a `blob:` address: the policy of the page takes sound from itself and from `blob:` only
+ * (`media-src 'self' blob:`), a `data:` address is refused and nothing is heard. The address is let go at the end.
+ */
 function playIt(audio: string, type: string, ended: () => void): () => void {
-  const el = new Audio(`data:${type};base64,${audio}`);
-  el.addEventListener('ended', ended);
-  el.addEventListener('error', ended);
-  void el.play().catch(ended);
+  const url = URL.createObjectURL(soundBlob(audio, type));
+  const el = new Audio(url);
+  let done = false;
+  const finish = (): void => {
+    if (!done) {
+      done = true;
+      URL.revokeObjectURL(url);
+      ended();
+    }
+  };
+  el.addEventListener('ended', finish);
+  el.addEventListener('error', finish);
+  void el.play().catch(finish);
   return () => {
     el.pause();
-    el.src = '';
+    el.removeAttribute('src');
+    if (!done) {
+      done = true;
+      URL.revokeObjectURL(url);
+    }
   };
 }
 

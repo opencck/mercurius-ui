@@ -64,3 +64,15 @@ describe('the voice in the settings', () => {
     expect(conversationOptions(settings).voice, 'a value that is no model is not kept').toBe('openai:gpt-voice');
   });
 });
+
+describe('the line of the dictation model', () => {
+  it('carries the switch of the voices beside the model', async () => {
+    const session = fakeSession({ features: ['conversation', 'conversation.speakers', 'dictation.models'] });
+    session.dictationModels = () => Promise.resolve({ models: [{ id: 'parakeet:asr', title: 'asr (parakeet)', traits: ['stream'] }], default: 'parakeet:asr' });
+    const w = mount(VoiceSettings, { props: { session, settings: createSettings(memoryStorage()) }, global });
+    await flushPromises();
+    const row = w.get('[data-voice-row]');
+    expect(row.find('[data-dictation-model]').exists()).toBe(true);
+    expect(row.find('[data-speakers-setting]').exists()).toBe(true);
+  });
+});
