@@ -55,6 +55,7 @@ function makeCalls() {
     shareChat: ok(),
     inviteToChat: ok(),
     setMentionOnly: ok(),
+    setMirror: ok(),
     members: vi.fn(() => Promise.resolve([{ id: 5, name: 'Ann', creator: true }])),
     project: vi.fn((id: number) => Promise.resolve({ id, name: 'Site', goal: 'Ship it', status: 'active', access: 'own', owner: { id: 5, name: 'Ann' }, members: [{ id: 5, name: 'Ann', level: 'own' }, { id: 7, name: 'Bob', level: 'write' }] })),
     projectFiles: vi.fn(() => Promise.resolve({ path: '', items: [{ name: 'docs', dir: true, size: 0, modified: null }, { name: 'a.md', dir: false, size: 2048, modified: null }] })),

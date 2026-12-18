@@ -63,7 +63,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     streamUrl: () => Promise.resolve(null), maxUpload: computed(() => 20_000_000), uploading: shallowRef({}), cancelUpload: () => undefined,
     has: () => true,
     createChat: () => Promise.resolve(null), renameChat: nothing, archiveChat: nothing, deleteChat: nothing, deleteChats: (chats: string[]) => Promise.resolve({ deleted: chats, refused: [] }), pinChat: nothing,
-    joinChat: nothing, leaveChat: nothing, shareChat: nothing, inviteToChat: nothing, setMentionOnly: nothing,
+    joinChat: nothing, leaveChat: nothing, shareChat: nothing, inviteToChat: nothing, setMentionOnly: nothing, setMirror: nothing,
     manage: what => Promise.resolve(sampleManage(what)), manageModels: () => Promise.resolve(sampleBoard), modelCatalog: () => Promise.resolve([{ id: 'openrouter:google/gemini-flash', detail: '1000K · $0.1/$0.4' }]), settings: () => Promise.resolve(sampleSettings), machineCode: () => Promise.resolve({ error: 'stories' }),
     members: () => Promise.resolve([{ id: 1, name: 'Ann', creator: true }, { id: 2, name: 'Bob', creator: false }]),
     project: (id) => Promise.resolve({ id, name: 'Site', goal: 'Build and run the company site', status: 'active', access: 'own', owner: { id: 1, name: 'Ann' }, members: [{ id: 2, name: 'Bob', level: 'write' }, { id: 3, name: 'Eve', level: 'read' }] }),

@@ -114,7 +114,8 @@ export function decodeManageProject(v: unknown, words: (key: string) => string):
       block(words('manage.project'), about),
       block(words('manage.policy'), list(v.policy).map(p => row(text(p.label) || text(p.key), text(p.value)))),
       block(words('manage.members'), list(v.members).map(m => row(text(m.name), text(m.access), null, decodeActions(m.actions)))),
-      block(words('manage.places'), list(v.places).map(p => row(text(p.title), text(p.kind), null, decodeActions(p.actions)))),
+      // spec: brief/channels.md#зеркало-места (main repository) — whether the place takes part in the mirror of the project
+      block(words('manage.places'), list(v.places).map(p => row(text(p.title), text(p.kind) + (typeof p.mirror === 'boolean' ? ' · ' + words('manage.mirror') : ''), typeof p.mirror === 'boolean' ? (p.mirror ? 'on' : 'off') : null, decodeActions(p.actions)))),
       block(words('manage.jobs'), list(v.jobs).map(j => row(text(j.title), text(j.schedule), stateOf(j.state), decodeActions(j.actions)))),
     ].filter(b => b.rows.length > 0),
   };

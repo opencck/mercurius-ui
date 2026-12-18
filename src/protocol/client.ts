@@ -266,6 +266,11 @@ export class AppClient {
     await this.ok('chats.mentionOnly', { chat, on });
   }
 
+  /** A shared chat in the mirror of its project or apart (`mirror` in the features). */
+  async setMirror(chat: string, on: boolean): Promise<void> {
+    await this.ok('chats.mirror', { chat, on });
+  }
+
   /** Marks the chat read up to now for this member (all their devices). */
   async readChat(chat: string): Promise<void> {
     await this.ok('chats.read', { chat });

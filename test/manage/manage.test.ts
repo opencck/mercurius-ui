@@ -36,6 +36,12 @@ describe('the reads of management', () => {
     const project = decodeManageProject({ name: 'Site', goal: 'Ship', members: [{ name: 'Ann', access: 'own' }], policy: [], places: [], jobs: [{ title: 'Report', schedule: '0 9 * * *', state: 'active' }] }, words)!;
     expect(project.blocks.at(-1)!.rows[0]!.state).toBe('on');
     expect(project.blocks.map(b => b.title)).toEqual(['manage.project', 'manage.members', 'manage.jobs']);
+    // spec: brief/channels.md#зеркало-места (main repository) — a place says whether it is in the mirror of the project
+    const places = decodeManageProject({ name: 'Site', places: [{ title: '-100 / 5', kind: 'telegram', mirror: true, actions: [{ id: 'mirror_off', label: 'Off', command: '/mirror off telegram:-100#5' }] }, { title: 'ws:c53', kind: 'ws', mirror: false }] }, words)!;
+    expect(places.blocks.find(b => b.title === 'manage.places')!.rows.map(r => [r.detail, r.state, r.actions.map(a => a.command)])).toEqual([
+      ['telegram · manage.mirror', 'on', ['/mirror off telegram:-100#5']],
+      ['ws · manage.mirror', 'off', []],
+    ]);
     const skills = decodeManageSkills({ items: [{ name: 'pdf', about: 'PDF', source: 'builtin', enabled: false }] }, words)!;
     expect(skills.blocks[0]!.rows[0]).toMatchObject({ title: 'pdf', detail: 'PDF · manage.source.builtin', state: 'off' });
     const mcp = decodeManageMcp({ items: [{ name: 'gh', state: 'failed', error: 'exit 1', tools: ['a'], secrets: ['TOKEN'] }], available: [] }, words)!;

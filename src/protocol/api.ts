@@ -37,6 +37,8 @@ export type ChatItem = {
   project: number | null;
   title: string;
   mentionOnly: boolean;
+  /** a shared chat in the mirror of its project: what is said here goes to the other places of the project and back */
+  mirror?: boolean;
   archived: boolean;
   lastMessageAt: string | null;
   canWrite: boolean;
@@ -210,6 +212,7 @@ export function decodeChat(v: unknown): ChatItem | null {
   return {
     id: chatId, kind, project, title, mentionOnly, archived, lastMessageAt, canWrite, messenger, pinned, unread: Math.min(unread, 99),
     ...(typeof v.canManage === 'boolean' ? { canManage: v.canManage } : {}), ...(typeof v.canShare === 'boolean' ? { canShare: v.canShare } : {}),
+    ...(typeof v.mirror === 'boolean' ? { mirror: v.mirror } : {}),
   };
 }
 

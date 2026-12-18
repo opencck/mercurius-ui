@@ -129,6 +129,7 @@ export interface Session {
   shareChat(chat: string): Promise<boolean>;
   inviteToChat(chat: string, member: number): Promise<boolean>;
   setMentionOnly(chat: string, on: boolean): Promise<boolean>;
+  setMirror(chat: string, on: boolean): Promise<boolean>;
   members(chat: string): Promise<ChatMember[] | null>;
   project(project: number): Promise<ProjectInfo | null>;
   projectFiles(project: number, path: string): Promise<ProjectFiles | null>;
@@ -681,6 +682,7 @@ export function createSession(options: SessionOptions): Session {
     })),
     inviteToChat: (chat, member) => act(() => client.inviteToChat(chat, member)),
     setMentionOnly: (chat, on) => act(() => client.setMentionOnly(chat, on)),
+    setMirror: (chat, on) => act(() => client.setMirror(chat, on)),
     members: (chat) => (has('members') ? ask(() => client.chatMembers(chat)) : Promise.resolve(null)),
     project: (project) => (has('project') ? ask(() => client.project(project)) : Promise.resolve(null)),
     projectFiles: (project, path) => (has('project') ? ask(() => client.projectFiles(project, path)) : Promise.resolve(null)),

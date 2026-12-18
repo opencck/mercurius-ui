@@ -28,6 +28,9 @@ const items = computed(() => {
     ...(manages ? [{ label: t('action.rename'), icon: 'i-lucide-pencil', onSelect: () => { asking.value = 'rename'; } }] : []),
     ...(c.kind === 'shared' ? [{ label: t('action.members'), icon: 'i-lucide-users', onSelect: () => emit('members') }] : []),
     ...(c.kind === 'shared' && manages ? [{ label: t('action.mentionOnly'), icon: 'i-lucide-at-sign', type: 'checkbox' as const, checked: c.mentionOnly, onUpdateChecked: (on: boolean) => void s.setMentionOnly(c.id, on) }] : []),
+    // spec: brief/channels.md#зеркало-места (main repository) — a shared chat of a project apart or in its mirror
+    ...(c.kind === 'shared' && c.project !== null && manages && s.has('mirror') && c.mirror !== undefined
+      ? [{ label: t('action.mirror'), icon: 'i-lucide-repeat', type: 'checkbox' as const, checked: c.mirror, onUpdateChecked: (on: boolean) => void s.setMirror(c.id, on) }] : []),
   ];
   const last = [
     ...(manages ? [{ label: t(c.archived ? 'action.unarchive' : 'action.archive'), icon: 'i-lucide-archive', onSelect: () => void s.archiveChat(c.id, !c.archived) }] : []),

@@ -58,4 +58,18 @@ describe('what a member may do with a chat', () => {
     const labels = ((view.getComponent(UDropdownMenu).props() as Record<string, unknown>).items as { label: string }[][]).flat().map(i => i.label);
     expect(labels).toEqual(['Pin', 'Members', 'Leave the chat']);
   });
+
+  // spec: brief/channels.md#зеркало-места (main repository)
+  it('turns the mirror of the project on and off for who manages a shared chat', () => {
+    const item = chat('ws:c1', { title: 'Team', kind: 'shared', project: 3, canManage: true, mirror: false });
+    const session = fakeSession({ chats: [item], features: ['mirror'] });
+    const view = mount(ChatActions, { props: { session, chat: item }, global });
+    const items = (view.getComponent(UDropdownMenu).props() as Record<string, unknown>).items as { label: string; checked?: boolean; onUpdateChecked?: (on: boolean) => void }[][];
+    const mirror = items.flat().find(i => i.label === 'Mirror of the project');
+    expect(mirror?.checked).toBe(false);
+    mirror!.onUpdateChecked!(true);
+    expect(session.calls.setMirror).toHaveBeenCalledWith('ws:c1', true);
+    const older = mount(ChatActions, { props: { session: fakeSession({ chats: [item], features: [] }), chat: item }, global });
+    expect(((older.getComponent(UDropdownMenu).props() as Record<string, unknown>).items as { label: string }[][]).flat().map(i => i.label), 'a server without the mirror').not.toContain('Mirror of the project');
+  });
 });
