@@ -409,6 +409,18 @@ export class AppClient {
   }
 
   /** The models of speech the member may dictate with (`dictation.models` in the features), as the server sends them. */
+  /** The model a live conversation is recognised with: a stream of the server (`conversation.model`). */
+  async conversationModel(): Promise<string | null> {
+    return this.typed('conversation.model', {}, (v) => {
+      const model = (v as { model?: unknown } | null)?.model;
+      if (model === null) {
+        return { id: null };
+      }
+      const id = (model as { id?: unknown } | undefined)?.id;
+      return typeof id === 'string' && /^[A-Za-z0-9._:/@+-]{1,200}$/.test(id) ? { id } : null;
+    }).then(r => r.id);
+  }
+
   /** The models the answers of a live conversation can be said with (`speech.voices`). */
   async speechVoices(): Promise<unknown> {
     return this.typed('speech.voices', {}, v => (typeof v === 'object' && v !== null ? v : null));

@@ -78,6 +78,7 @@ function makeCalls() {
     openSpeechStream: vi.fn(() => Promise.resolve(null)),
     openConversation: vi.fn((_chat: string, _options?: { speakers?: boolean; voice?: string }) => Promise.resolve(null)),
     speechVoices: vi.fn(() => Promise.resolve<{ id: string; title: string }[] | null>(null)),
+    conversationModel: vi.fn(() => Promise.resolve<string | null>(null)),
     dictationModels: vi.fn(() => Promise.resolve(null)),
     refreshFeatures: vi.fn(() => Promise.resolve()),
     sidebarNodes: vi.fn(() => Promise.resolve<{ nodes: Record<string, boolean>; version: number } | null>(null)),

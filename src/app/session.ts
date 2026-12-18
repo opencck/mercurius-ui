@@ -179,6 +179,8 @@ export interface Session {
    * voices are not told apart; `voice` — the model the answers are said with, one of speechVoices().
    */
   openConversation(chat: string, options?: { speakers?: boolean; voice?: string }): Promise<ConversationLink | null>;
+  /** The model a live conversation is recognised with (always the server's); null — none or not told. */
+  conversationModel(): Promise<string | null>;
   /** The models of speech synthesis the device may choose for the answers (`conversation.voice`); null — none. */
   speechVoices(): Promise<{ id: string; title: string }[] | null>;
   /** The open nodes of the list of chats as the server keeps them; null — the server keeps none (no `sidebar`) or refused. */
@@ -752,6 +754,7 @@ export function createSession(options: SessionOptions): Session {
         },
       };
     },
+    conversationModel: () => (has('conversation') ? client.conversationModel().catch(() => null) : Promise.resolve(null)),
     async speechVoices() {
       if (!has('conversation.voice')) {
         return null;

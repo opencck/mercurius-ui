@@ -65,15 +65,24 @@ describe('the voice in the settings', () => {
   });
 });
 
-describe('the line of the dictation model', () => {
-  it('carries the switch of the voices beside the model', async () => {
+describe('the part of the live conversation', () => {
+  it('names the model of the server it is recognised with and carries the switch of the voices, apart from the dictation', async () => {
     const session = fakeSession({ features: ['conversation', 'conversation.speakers', 'dictation.models'] });
     session.dictationModels = () => Promise.resolve({ models: [{ id: 'parakeet:asr', title: 'asr (parakeet)', traits: ['stream'] }], default: 'parakeet:asr' });
+    session.conversationModel = () => Promise.resolve('parakeet:unified-asr-0.6b');
     const w = mount(VoiceSettings, { props: { session, settings: createSettings(memoryStorage()) }, global });
     await flushPromises();
-    const row = w.get('[data-voice-row]');
-    expect(row.find('[data-dictation-model]').exists()).toBe(true);
-    expect(row.find('[data-speakers-setting]').exists()).toBe(true);
+    const talk = w.get('[data-talk-settings]');
+    expect(talk.get('[data-talk-model]').text()).toContain('unified-asr-0.6b');
+    expect(talk.get('[data-talk-model]').text()).toContain('parakeet');
+    expect(talk.find('[data-speakers-setting]').exists()).toBe(true);
+    expect(talk.find('[data-dictation-model]').exists(), 'the dictation is a part of its own').toBe(false);
+  });
+
+  it('is not there without live conversations', async () => {
+    const w = mount(VoiceSettings, { props: { session: fakeSession({ features: ['dictation.models'] }), settings: createSettings(memoryStorage()) }, global });
+    await flushPromises();
+    expect(w.find('[data-talk-settings]').exists()).toBe(false);
   });
 });
 
