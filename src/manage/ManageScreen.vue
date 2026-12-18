@@ -5,9 +5,10 @@ import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { personalChat, type Session } from '../app/session.js';
 import MessageText from '../components/MessageText.js';
 import { t } from '../i18n.js';
-import { settingsView, type AgentSection, type ManageRead, type ManageView } from '../protocol/index.js';
+import { settingsView, type AgentSection, type ManageRead, type ManageView, type ModelsBoard as ModelsBoardData } from '../protocol/index.js';
 import { own } from '../state/index.js';
 import ManageSection from './ManageSection.vue';
+import ModelsBoard from './ModelsBoard.vue';
 import './words.js';
 
 // Management from the client app: the settings, skills and MCP of a project, then the sections of the agent this
@@ -57,6 +58,9 @@ const chosen = ref<string | null>(null);
 const place = computed(() => all.value.find(p => p.key === chosen.value) ?? all.value[0] ?? null);
 
 const view = shallowRef<ManageView | null>(null);
+/** the section «Модели» of a server that gives it as data: tabs instead of blocks */
+const board = shallowRef<ModelsBoardData | null>(null);
+const boarded = (p: Place | null): boolean => p !== null && typeof p.read === 'object' && p.read.kind === 'agent' && p.read.section === 'models' && props.session.has('manage.models');
 const error = ref('');
 const loading = ref(false);
 let reads = 0;
@@ -70,6 +74,18 @@ async function load(): Promise<void> {
     return;
   }
   loading.value = true;
+  if (boarded(p)) {
+    const read = await props.session.manageModels();
+    if (n !== reads) {
+      return;
+    }
+    loading.value = false;
+    view.value = null;
+    board.value = 'error' in read ? null : read;
+    error.value = 'error' in read ? read.error : '';
+    return;
+  }
+  board.value = null;
   const got = p.read === 'settings'
     ? await props.session.settings().then(s => ('error' in s ? s : settingsView(s, t)))
     : await props.session.manage(p.read);
@@ -174,6 +190,7 @@ watch(answer, (a) => {
           </template>
         </div>
         <p v-if="error !== ''" class="rounded bg-error/10 px-3 py-2 text-sm text-error" role="alert" data-manage-error>{{ error }}</p>
+        <ModelsBoard v-else-if="board !== null && boarded(place)" :board="board" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
         <p v-else-if="view === null" class="text-sm text-muted">{{ t('manage.loading') }}</p>
         <ManageSection v-else :view="view" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
       </template>

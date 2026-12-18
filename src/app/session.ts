@@ -7,7 +7,7 @@ import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-mo
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
-  type MachineCode, type ManageRead, type ManageView, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
+  type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
@@ -151,6 +151,8 @@ export interface Session {
   setChatContext(chat: string, context: string): Promise<boolean>;
   /** A management section; a refusal or a broken answer — its text, for the place of the section. */
   manage(what: ManageRead): Promise<ManageView | { error: string }>;
+  /** The models of the agent for the section «Модели» (`manage.models`). */
+  manageModels(): Promise<ModelsBoard | { error: string }>;
   /** The models of the catalog for the list of a category (spec: brief/models.md#списки-категорий-в-клиентском-приложении, main repository). */
   modelCatalog(category: string, query: string): Promise<{ id: string; detail: string }[]>;
   /** The settings of the agent for a form (owner of the agent only); a refusal — its text. */
@@ -701,6 +703,7 @@ export function createSession(options: SessionOptions): Session {
       return true;
     }).then(done => done === true) : Promise.resolve(false)),
     manage: (what) => client.manage(what, t).catch((e: unknown) => ({ error: messageOf(e) })),
+    manageModels: () => client.manageModels().catch((e: unknown) => ({ error: messageOf(e) })),
     modelCatalog: (category, query) => client.manageCatalog(category, query).catch(() => []),
     settings: () => client.settings().catch((e: unknown) => ({ error: messageOf(e) })),
     machineCode: (os, arch) => client.machineCode(os, arch).catch((e: unknown) => ({ error: messageOf(e) })),

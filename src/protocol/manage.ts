@@ -173,11 +173,65 @@ export function decodeManageAgent(v: unknown): ManageView | null {
 }
 
 /** The sections of the agent the member may open, in the order they are shown. */
-export const AGENT_SECTIONS = ['skills', 'mcp', 'settings', 'members', 'machines', 'jobs', 'models', 'modules', 'keys', 'version'] as const;
+export const AGENT_SECTIONS = ['skills', 'mcp', 'settings', 'members', 'machines', 'jobs', 'models', 'spend', 'modules', 'keys', 'version'] as const;
 export type AgentSection = (typeof AGENT_SECTIONS)[number];
 
 export const decodeSections = (v: unknown): AgentSection[] =>
   Array.isArray(v) ? AGENT_SECTIONS.filter(s => v.includes(s)) : [];
+
+/** A model reference as the agent names it, safe to put in a command. */
+export const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/;
+
+/** The models of the agent for the section «Модели» (`manage.models`). */
+export interface ModelsBoard {
+  categories: { category: string; setting: string; models: { id: string; detail: string }[] }[];
+  roles: { role: string; model: string; by: string }[];
+  history: { id: number; role: string; model: string; at: number }[];
+  /** the model of a live conversation: named (null — the agent's choice), taken now, the stream models; the voices */
+  talk: { choice: string | null; now: string | null; options: string[]; speakers: boolean } | null;
+}
+
+const modelId = (v: unknown): string | null => (typeof v === 'string' && MODEL_ID.test(v) ? v : null);
+const short = (v: unknown, max = 100): string => (typeof v === 'string' ? v.slice(0, max) : '');
+
+/**
+ * The answer of `manage.models`: what is not of its shape is left out — a model whose name could change a command is
+ * not shown, so no action is made of it.
+ *
+ * spec: brief/client-app.md#раздел-модели (main repository)
+ */
+export function decodeModelsBoard(v: unknown): ModelsBoard | null {
+  if (typeof v !== 'object' || v === null) {
+    return null;
+  }
+  const o = v as Record<string, unknown>;
+  const list = (x: unknown): unknown[] => (Array.isArray(x) ? x.slice(0, MAX_ROWS) : []);
+  const categories = list(o.categories).flatMap((c) => {
+    const r = c as { category?: unknown; setting?: unknown; models?: unknown } | null;
+    if (typeof r?.category !== 'string' || !/^[a-z]{1,20}$/.test(r.category)) {
+      return [];
+    }
+    const models = list(r.models).flatMap((m) => {
+      const id = modelId((m as { id?: unknown } | null)?.id);
+      return id === null ? [] : [{ id, detail: short((m as { detail?: unknown }).detail) }];
+    });
+    return [{ category: r.category, setting: short(r.setting, 64), models }];
+  });
+  const roles = list(o.roles).flatMap((x) => {
+    const r = x as { role?: unknown; model?: unknown; by?: unknown } | null;
+    return typeof r?.role === 'string' && typeof r.model === 'string' ? [{ role: short(r.role, 20), model: short(r.model, 200), by: short(r.by, 100) }] : [];
+  });
+  const history = list(o.history).flatMap((x) => {
+    const r = x as { id?: unknown; role?: unknown; model?: unknown; at?: unknown } | null;
+    return typeof r?.id === 'number' && Number.isInteger(r.id) && r.id > 0 && typeof r.at === 'number'
+      ? [{ id: r.id, role: short(r.role, 20), model: short(r.model, 200), at: r.at }] : [];
+  });
+  const t = o.talk as { choice?: unknown; now?: unknown; options?: unknown; speakers?: unknown } | null | undefined;
+  const talk = typeof t === 'object' && t !== null
+    ? { choice: modelId(t.choice), now: modelId(t.now), options: list(t.options).flatMap(x => (modelId(x) === null ? [] : [x as string])), speakers: t.speakers !== false }
+    : null;
+  return { categories, roles, history, talk };
+}
 
 /** A positive project id or null — no project. */
 export const projectParam = (project: number | null): { project: number | null } => ({ project: project === null ? null : int(project, 1) });

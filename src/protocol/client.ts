@@ -16,7 +16,7 @@ import {
 } from './api.js';
 import { Connection, systemClock, type Clock, type Dial, type State } from './connection.js';
 import { decodeEvent, decodeNotice, type ChatEvent, type Notice } from './events.js';
-import { decodeManageAgent, decodeManageMcp, decodeManageProject, decodeManageSkills, projectParam, type AgentSection, type ManageView } from './manage.js';
+import { decodeManageAgent, decodeManageMcp, decodeManageProject, decodeManageSkills, decodeModelsBoard, projectParam, type AgentSection, type ManageView, type ModelsBoard } from './manage.js';
 
 /** What a management section reads. */
 export type ManageRead =
@@ -452,6 +452,11 @@ export class AppClient {
 
   async speechStreamCancel(stream: string): Promise<void> {
     await this.typed('speech.stream.cancel', { stream }, () => true);
+  }
+
+  /** The models of the agent for the section «Модели» (`manage.models`, the owner of the agent). */
+  async manageModels(): Promise<ModelsBoard> {
+    return this.typed('manage.models', {}, decodeModelsBoard);
   }
 
   /** The models of the catalog that fit a category, for adding one to its list (the owner of the agent). */

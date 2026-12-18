@@ -62,6 +62,20 @@ describe('the management screen', () => {
     expect(view.text()).toContain('deploy');
   });
 
+  // spec: brief/client-app.md#раздел-модели (main repository)
+  it('shows the models in tabs when the server gives them as data, and the spend as a section of its own', async () => {
+    const session = fakeSession({ chats: [], manage: ['models', 'spend'], features: ['manage', 'manage.models'] });
+    const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global });
+    await flushPromises();
+    expect(view.findAll('[data-manage-place]').map(b => b.text())).toEqual(['Models', 'Spending']);
+    expect(view.find('[data-models-board]').exists()).toBe(true);
+    expect(session.calls.manage).not.toHaveBeenCalled();
+    await view.get('[data-manage-place="a.spend"]').trigger('click');
+    await flushPromises();
+    expect(view.find('[data-models-board]').exists()).toBe(false);
+    expect(session.calls.manage).toHaveBeenCalledWith({ kind: 'agent', section: 'spend' });
+  });
+
   it('shows no section of the agent to a member without the right', async () => {
     const session = fakeSession({ chats: [], manage: [] });
     const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global });

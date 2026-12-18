@@ -1,5 +1,5 @@
-import type { AgentSection, ManageRead, Setting } from '../../src/protocol/index.js';
-import { sampleManage, sampleSettings } from '../../stories/manage-sample.js';
+import type { AgentSection, ManageRead, ModelsBoard, Setting } from '../../src/protocol/index.js';
+import { sampleBoard, sampleManage, sampleSettings } from '../../stories/manage-sample.js';
 import { vi } from 'vitest';
 import { computed, ref, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import type { Session } from '../../src/app/session.js';
@@ -85,6 +85,7 @@ function makeCalls() {
     putSidebarNodes: vi.fn((_nodes: Record<string, boolean>) => Promise.resolve<number | null>(null)),
     putLayout: vi.fn((_project: number | null, _layout: Record<string, unknown>) => Promise.resolve<number | null>(1)),
     manage: vi.fn((what: ManageRead) => Promise.resolve(sampleManage(what))),
+    manageModels: vi.fn(() => Promise.resolve<ModelsBoard | { error: string }>(sampleBoard)),
     modelCatalog: vi.fn((_category: string, _query: string) => Promise.resolve([{ id: 'openrouter:acme/eye', detail: '32K' }])),
     settings: vi.fn(() => Promise.resolve<Setting[] | { error: string }>(sampleSettings)),
     machineCode: vi.fn(() => Promise.resolve({ code: 'c0de', server: 'https://a.example', serverKey: 'SHA256:' + 'a'.repeat(64), expires: 1765454400 })),
