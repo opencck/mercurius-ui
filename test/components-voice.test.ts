@@ -76,3 +76,21 @@ describe('the line of the dictation model', () => {
     expect(row.find('[data-speakers-setting]').exists()).toBe(true);
   });
 });
+
+describe('the provider of a model in the settings', () => {
+  it('is told apart from the name', async () => {
+    const { modelParts } = await import('../src/app/dictation-models.js');
+    expect(modelParts('parakeet:unified-asr-0.6b')).toEqual({ name: 'unified-asr-0.6b', provider: 'parakeet' });
+    expect(modelParts('openrouter:acme/voice')).toEqual({ name: 'acme/voice', provider: 'openrouter' });
+    expect(modelParts('heygen/heygen-voice-1-turbo:free'), 'a name of OpenRouter without its provider').toEqual({ name: 'heygen/heygen-voice-1-turbo:free', provider: 'openrouter' });
+    expect(modelParts('local:en-ru-uk')).toEqual({ name: 'en-ru-uk', provider: 'tinyasr' });
+  });
+
+  it('is shown beside the voice of the answers', async () => {
+    const session = fakeSession({ features: ['conversation', 'conversation.voice'] });
+    session.speechVoices = () => Promise.resolve([{ id: 'heygen/heygen-voice-1-turbo:free', title: 'x' }]);
+    const w = mount(VoiceSettings, { props: { session, settings: createSettings(memoryStorage({ 'mercurius.voiceModel': 'heygen/heygen-voice-1-turbo:free' })) }, global });
+    await flushPromises();
+    expect(w.get('[data-voice-model-button]').text()).toContain('openrouter');
+  });
+});

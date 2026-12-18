@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { useLocalDictation, type DictationModel, type DictationModelList } from '../app/dictation-models.js';
+import { modelParts, useLocalDictation, type DictationModel, type DictationModelList } from '../app/dictation-models.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { SettingsStore } from '../settings/index.js';
@@ -29,7 +29,11 @@ const localModels = computed(() => {
 const mark = (m: DictationModel): string => t(m.local === true ? 'dictation.model.local' : m.traits.includes('stream') ? 'dictation.model.stream' : 'dictation.model.whole');
 const icon = (m: DictationModel): string => (m.local === true ? 'i-lucide-laptop' : m.traits.includes('stream') ? 'i-lucide-audio-lines' : 'i-lucide-mic');
 const items = computed(() => [...localModels.value.map(m => ({ ...m, local: true })), ...(list.value?.models ?? [])]
-  .map(m => ({ id: m.id, label: m.title, detail: mark(m), icon: icon(m) })));
+  .map((m) => {
+    // the provider beside the name: the same model may come from several
+    const { name, provider } = modelParts(m.id, m.local === true);
+    return { id: m.id, label: m.local === true ? m.title : name, detail: `${provider} · ${mark(m)}`, icon: icon(m) };
+  }));
 const shown = computed(() => list.value !== null || localModels.value.length > 0);
 </script>
 

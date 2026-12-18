@@ -21,6 +21,20 @@ export interface DictationModelList {
   default: string | null;
 }
 
+/**
+ * A model as the settings name it: the model and its provider apart. `provider:model` gives both; a name of
+ * OpenRouter without its provider (`author/model:free`) is OpenRouter's; a model of this computer is tinyasr's.
+ *
+ * spec: brief/client-app.md#голос-в-настройках-клиента (main repository)
+ */
+export function modelParts(id: string, local = false): { name: string; provider: string } {
+  if (local || id.startsWith('local:')) {
+    return { name: id.startsWith('local:') ? id.slice('local:'.length) : id, provider: 'tinyasr' };
+  }
+  const named = /^([a-z][a-z0-9_-]*):(.+)$/.exec(id);
+  return named === null ? { name: id, provider: 'openrouter' } : { name: named[2]!, provider: named[1]! };
+}
+
 /** Models of this computer start so; the server never names one so. */
 export const LOCAL_PREFIX = 'local:';
 /** A model reference as the agent names it: provider:model, a local one of the carrier as local:<name>. */

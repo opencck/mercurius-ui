@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { SettingsStore } from '../settings/index.js';
+import { modelParts } from '../app/dictation-models.js';
 import DictationModelPicker from './DictationModelPicker.vue';
 import ModelPick from './ModelPick.vue';
 import '../chat/words.js';
@@ -19,7 +20,10 @@ onMounted(async () => {
 });
 const canVoice = computed(() => props.session.has('conversation.voice') && voices.value.length > 0);
 const canSpeakers = computed(() => props.session.has('conversation.speakers'));
-const voiceItems = computed(() => voices.value.map(v => ({ id: v.id, label: v.title, icon: 'i-lucide-volume-2' })));
+const voiceItems = computed(() => voices.value.map((v) => {
+  const { name, provider } = modelParts(v.id);
+  return { id: v.id, label: name, detail: provider, icon: 'i-lucide-volume-2' };
+}));
 const speakers = computed({
   get: () => props.settings.state.speakers === 'on',
   set: (on: boolean) => props.settings.set('speakers', on ? 'on' : 'off'),
@@ -28,12 +32,12 @@ const speakers = computed({
 
 <template>
   <div class="flex flex-col gap-3" data-voice-settings>
-    <!-- the switch of the voices on the line of the dictation model, when it is shown -->
-    <div class="flex items-end gap-3" data-voice-row>
-      <DictationModelPicker class="min-w-0 flex-1" :session="session" :settings="settings" />
-      <label v-if="canSpeakers" class="flex h-8 shrink-0 items-center gap-2 text-xs text-muted" :title="t('voice.settings.speakersHint')" data-speakers-setting>
-        <span>{{ t('voice.settings.speakers') }}</span>
+    <!-- the switch of the voices right under the dictation model: a line of its own keeps the menu narrow -->
+    <div class="flex flex-col gap-1.5" data-voice-row>
+      <DictationModelPicker :session="session" :settings="settings" />
+      <label v-if="canSpeakers" class="flex items-center gap-2 text-xs text-muted" :title="t('voice.settings.speakersHint')" data-speakers-setting>
         <USwitch v-model="speakers" size="sm" :aria-label="t('voice.settings.speakers')" />
+        <span>{{ t('voice.settings.speakers') }}</span>
       </label>
     </div>
     <ModelPick
