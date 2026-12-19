@@ -32,6 +32,7 @@ function host(id: string, o: Partial<WindowHost> = {}): WindowHost {
     id, places: true, dragOut: true,
     open: vi.fn(), focus: vi.fn(), close: vi.fn(),
     pointer: vi.fn(() => Promise.resolve(null)), place: vi.fn(() => Promise.resolve(null)), setPlace: vi.fn(), onMoved: () => () => {},
+    closeOther: vi.fn(), onClosed: () => () => {},
     ...o,
   };
 }
@@ -187,6 +188,39 @@ describe('windows of the app', () => {
     await settle(10);
     expect(fresh.ready.value).toBe(true);
     expect(fresh.self.value).toMatchObject({ view: 'console', chats: ['ws:b'] });
+  });
+
+  it('keeps the windows of each project: a switch closes those of the one before and opens those of the new one', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', [], { project: 1 }), rec('w-a', ['ws:a'], { project: 1 }), rec('w-b', ['ws:b'], { project: 2 })]);
+    const posted: unknown[] = [];
+    const hostMain = host('main');
+    const main = createAppWindow({ session: s, host: hostMain, view: 'console', channel: { post: x => posted.push(x), listen: () => () => {} }, storage: memoryStorage() });
+    made = [main];
+    expect(hostMain.open).toHaveBeenCalledTimes(1);
+    expect(hostMain.open).toHaveBeenCalledWith('w-a', null, null);
+    expect(main.reachable.value.map(w => w.id)).toEqual(['w-a']);
+
+    main.place.set({ shown: null, project: 2 });
+    await settle(10);
+    expect(hostMain.closeOther).toHaveBeenCalledWith('w-a');
+    expect(posted).toContainEqual({ kind: 'close', from: 'main', to: 'w-a' });
+    expect(hostMain.open).toHaveBeenLastCalledWith('w-b', null, null);
+    expect(main.reachable.value.map(w => w.id)).toEqual(['w-b']);
+    // the windows of project 1 are kept for the next time
+    await settle(1000);
+    expect(s.agent.value.windows.items.map(w => w.id)).toEqual(['main', 'w-a', 'w-b']);
+  });
+
+  it('forgets a window the person closed, with its tabs', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', []), rec('w2', ['ws:b'])]);
+    let closed: ((id: string) => void) | null = null;
+    const hostMain = host('main', { onClosed: (fn) => { closed = fn; return () => {}; } });
+    made = [createAppWindow({ session: s, host: hostMain, view: 'chat', channel: bus()({}), storage: memoryStorage() })];
+    closed!('w2');
+    await settle(10);
+    expect(s.agent.value.windows.items.map(w => w.id)).toEqual(['main']);
   });
 
   it('reads the window of a web page from its address', () => {

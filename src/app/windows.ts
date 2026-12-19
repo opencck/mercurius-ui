@@ -4,6 +4,9 @@
 // where it was let go (the desktop; the web opens windows only from a menu, a browser blocks one opened by a drag). A
 // window whose last tab left closes, the first one stays. The windows are kept on the server, the same on every device
 // of the member: the view, the project, the tabs and the place of each.
+// The other windows belong to a project: the member keeps the windows of each project, and when the first window
+// switches the project the windows of the one before close (kept) and those of the new one open at their places. A
+// window other than the first closed by the person goes with its tabs; the first one closes the app.
 // The windows of one device speak over a BroadcastChannel: who takes a tab, who holds a chat. A window that does not
 // answer is not open here (another device, or closed): its record is changed for it.
 // spec: brief/client-app.md#окна-приложения (main repository)
@@ -39,6 +42,10 @@ export interface WindowHost {
   setPlace: (place: WindowPlace) => void;
   /** This window moved or changed its size. */
   onMoved: (fn: () => void) => () => void;
+  /** Closes another window of the app, its record kept (the first window switched the project). */
+  closeOther: (id: string) => void;
+  /** The person closed another window of the app (the desktop tells the first window). */
+  onClosed: (fn: (id: string) => void) => () => void;
 }
 
 /** The windows of the web: the first one is the page, another one — the page with `?window=<id>` in a window of its own. */
@@ -63,6 +70,9 @@ export function webWindowHost(search: string = typeof location === 'undefined' ?
     place: () => Promise.resolve(null),
     setPlace() {},
     onMoved: () => () => {},
+    // a window of the browser is asked over the channel to close itself
+    closeOther() {},
+    onClosed: () => () => {},
   };
 }
 
@@ -76,7 +86,11 @@ type Signal =
   | { kind: 'here'; chat: string; from: string; to: string; ask: number }
   /** a window open on this device says so (at its start, then now and then); `gone` — it closes */
   | { kind: 'alive'; from: string }
-  | { kind: 'gone'; from: string };
+  | { kind: 'gone'; from: string }
+  /** the first window asks a window of another project to close, its record kept */
+  | { kind: 'close'; from: string; to: string }
+  /** the person closed this window: its record goes */
+  | { kind: 'closed'; from: string };
 
 /** The channel between the windows of one device; a test gives its own. */
 export interface WindowChannel {
@@ -110,8 +124,11 @@ function readSignal(v: unknown): Signal | null {
   }
   const s = v as Record<string, unknown>;
   const kind = s.kind;
-  if (kind === 'alive' || kind === 'gone') {
-    return !validWindowId(s.from) ? null : kind === 'alive' ? { kind: 'alive', from: s.from } : { kind: 'gone', from: s.from };
+  if (kind === 'alive' || kind === 'gone' || kind === 'closed') {
+    return !validWindowId(s.from) ? null : { kind, from: s.from } as Signal;
+  }
+  if (kind === 'close') {
+    return validWindowId(s.from) && validWindowId(s.to) ? { kind, from: s.from, to: s.to } : null;
   }
   if ((kind !== 'take' && kind !== 'taken' && kind !== 'focus' && kind !== 'here') || typeof s.chat !== 'string' || s.chat === '' || s.chat.length > 200
     || !validWindowId(s.from) || !validWindowId(s.to)) {
@@ -196,7 +213,11 @@ export function createAppWindow(options: {
   const ready = ref(adopted || main);
   /** the windows open on this device, by when they last said so */
   const seen = ref<Record<string, number>>({});
-  const reachable = computed(() => others.value.filter(w => host.places || (seen.value[w.id] ?? 0) > Date.now() - 3 * ALIVE_EVERY));
+  /** the windows of the project of this window: those of other projects are closed now */
+  const reachable = computed(() => others.value.filter(w => w.project === self.value.project
+    && (host.places || (seen.value[w.id] ?? 0) > Date.now() - 3 * ALIVE_EVERY)));
+  /** this window is closed by the app (another project), not by the person: its record stays */
+  let closingByApp = false;
   const others = computed(() => session.agent.value.windows.items.filter(w => w.id !== id));
   const takeFns = new Set<(chat: string) => void>();
   const takenFns = new Set<(chat: string) => void>();
@@ -204,6 +225,8 @@ export function createAppWindow(options: {
   let saving = 0;
   let placed = false;
   let opened = false;
+  /** the project whose windows the first window brought up */
+  let shownProject: number | null | undefined;
   let disposed = false;
   let asks = 0;
   const waiting = new Map<string, () => void>();
@@ -288,6 +311,19 @@ export function createAppWindow(options: {
   }
 
   const stop = channel.listen((s) => {
+    if (s.kind === 'closed') {
+      if (main) {
+        void session.removeWindow(s.from);
+      }
+      return;
+    }
+    if (s.kind === 'close') {
+      if (s.to === id && !main) {
+        closingByApp = true;
+        host.close();
+      }
+      return;
+    }
     if (s.kind === 'alive' || s.kind === 'gone') {
       if (s.from !== id) {
         const fresh = s.kind === 'alive' && seen.value[s.from] === undefined;
@@ -457,14 +493,47 @@ export function createAppWindow(options: {
       placed = true;
       host.setPlace(kept.place);
     }
-    // the first window brings up the others of the member when the app starts (the desktop)
-    if (main && !opened && host.places) {
+    // the first window brings up the windows of its project when the app starts (the desktop)
+    if (main && !opened && host.places && adopted) {
       opened = true;
-      for (const other of w.items.filter(o => o.id !== id)) {
+      shownProject = self.value.project;
+      for (const other of w.items.filter(o => o.id !== id && o.project === self.value.project)) {
         host.open(other.id, null, other.place);
       }
     }
   }, { immediate: true });
+  // the first window switched the project: the windows of the one before close, kept; those of the new one open
+  const stopProject = watch(() => self.value.project, (project) => {
+    if (!main || !opened || project === shownProject) {
+      return;
+    }
+    shownProject = project;
+    for (const other of others.value) {
+      if (other.project === project) {
+        if (host.places) {
+          host.open(other.id, null, other.place);
+        }
+      } else {
+        channel.post({ kind: 'close', from: id, to: other.id });
+        host.closeOther(other.id);
+      }
+    }
+  });
+  // the person closed another window: its tabs go with it
+  const stopClosed = host.onClosed((other) => {
+    if (main && other !== id) {
+      void session.removeWindow(other);
+    }
+  });
+  // a window of the web closed by the person says so as it goes (the desktop tells the first window itself)
+  const onHide = (): void => {
+    if (!main && !closingByApp && !disposed && !host.places) {
+      channel.post({ kind: 'closed', from: id });
+    }
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', onHide);
+  }
   channel.post({ kind: 'alive', from: id });
   const aliveTimer = setInterval(() => channel.post({ kind: 'alive', from: id }), ALIVE_EVERY);
   const stopOnline = watch(() => session.agent.value.connection === 'online' && enabled.value, (on) => {
@@ -517,6 +586,11 @@ export function createAppWindow(options: {
     dispose() {
       disposed = true;
       clearInterval(aliveTimer);
+      stopProject();
+      stopClosed();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('pagehide', onHide);
+      }
       channel.post({ kind: 'gone', from: id });
       stop();
       stopTaken();

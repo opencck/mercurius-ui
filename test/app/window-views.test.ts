@@ -24,6 +24,7 @@ function host(id: string): WindowHost {
     id, places: false, dragOut: false,
     open: vi.fn(), focus: vi.fn(), close: vi.fn(),
     pointer: () => Promise.resolve(null), place: () => Promise.resolve(null), setPlace: vi.fn(), onMoved: () => () => {},
+    closeOther: vi.fn(), onClosed: () => () => {},
   };
 }
 const posted: unknown[] = [];
