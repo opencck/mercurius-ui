@@ -212,6 +212,25 @@ describe('windows of the app', () => {
     expect(s.agent.value.windows.items.map(w => w.id)).toEqual(['main', 'w-a', 'w-b']);
   });
 
+  it('closes in the web the windows of the project left, kept', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', [], { project: 1 }), rec('w-a', ['ws:a'], { project: 1 })]);
+    const posted: unknown[] = [];
+    const main = createAppWindow({ session: s, host: host('main', { places: false }), view: 'chat', channel: { post: x => posted.push(x), listen: () => () => {} }, storage: memoryStorage() });
+    made = [main];
+    main.place.set({ shown: null, project: 2 });
+    await settle(10);
+    expect(posted).toContainEqual({ kind: 'close', from: 'main', to: 'w-a' });
+  });
+
+  it('forgets the windows left without tabs when the first window starts', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', []), rec('w-empty', []), rec('w2', ['ws:b'])]);
+    made = [createAppWindow({ session: s, host: host('main'), view: 'chat', channel: bus()({}), storage: memoryStorage() })];
+    await settle(10);
+    expect(s.agent.value.windows.items.map(w => w.id)).toEqual(['main', 'w2']);
+  });
+
   it('forgets a window the person closed, with its tabs', async () => {
     vi.useFakeTimers();
     const s = session([rec('main', []), rec('w2', ['ws:b'])]);

@@ -225,6 +225,8 @@ export function createAppWindow(options: {
   let saving = 0;
   let placed = false;
   let opened = false;
+  let swept = false;
+  let brought = false;
   /** the project whose windows the first window brought up */
   let shownProject: number | null | undefined;
   let disposed = false;
@@ -493,10 +495,20 @@ export function createAppWindow(options: {
       placed = true;
       host.setPlace(kept.place);
     }
+    // a window without tabs has nothing to show: the first window forgets such records once read
+    if (main && !swept && enabled.value) {
+      swept = true;
+      for (const empty of w.items.filter(o => o.id !== id && o.chats.length === 0)) {
+        void session.removeWindow(empty.id);
+      }
+    }
     // the first window brings up the windows of its project when the app starts (the desktop)
-    if (main && !opened && host.places && adopted) {
+    if (main && !opened && adopted) {
       opened = true;
       shownProject = self.value.project;
+    }
+    if (main && opened && !brought && host.places) {
+      brought = true;
       for (const other of w.items.filter(o => o.id !== id && o.project === self.value.project)) {
         host.open(other.id, null, other.place);
       }
