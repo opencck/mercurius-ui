@@ -185,8 +185,12 @@ const TURN_EVERY = 5000;
 
 export function useChatInfo(session: Session, chat: () => string, status: () => string) {
   const info = ref<ChatInfo | null>(null);
-  async function load(): Promise<void> {
+  /** `fresh` — something changed: the header kept a moment ago is not enough */
+  async function load(fresh = true): Promise<void> {
     const at = chat();
+    if (fresh) {
+      session.forgetInfo(at);
+    }
     const got = await session.chatInfo(at);
     if (at === chat()) {
       info.value = got;
@@ -195,7 +199,8 @@ export function useChatInfo(session: Session, chat: () => string, status: () => 
   // a string, so a new state of the agent with the same chat and link reads nothing again
   watch(() => `${chat()}\n${session.agent.value.connection === 'online' ? 1 : 0}`, () => {
     info.value = null;
-    void load();
+    // opening a chat again a moment later takes the header read then
+    void load(false);
   }, { immediate: true });
   watch(status, (now, before) => {
     if (before === 'working' && now !== 'working') {

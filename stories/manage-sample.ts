@@ -1,4 +1,4 @@
-import type { ManageRead, ManageView, ModelsBoard, Setting } from '../src/protocol/index.js';
+import type { ManageRead, ManageView, ModelsBoard, ProjectPage, Setting } from '../src/protocol/index.js';
 
 // What a server would answer to the management reads, already decoded: for the stories and the tests.
 const act = (id: string, label: string, command: string, over: Partial<ManageView['actions'][number]> = {}) =>
@@ -61,4 +61,16 @@ export const sampleBoard: ModelsBoard = {
   roles: [{ role: 'cheap', model: 'openrouter:google/gemini-flash', by: 'list' }, { role: 'main', model: 'anthropic:claude-sonnet', by: 'list' }, { role: 'strong', model: 'anthropic:claude-opus', by: 'owner' }],
   history: [{ id: 7, role: 'main', model: 'openrouter:google/gemini-pro', at: 1_766_000_000 }],
   talk: { choice: null, now: 'parakeet:unified-asr-0.6b', options: ['parakeet:unified-asr-0.6b', 'nemotron:streaming'], speakers: true },
+};
+
+export const samplePage: ProjectPage = {
+  id: 3, name: 'Site', goal: 'Ship the site', about: 'Shop on Vue', timezone: 'Europe/Moscow', status: 'active', quiet: null, level: 'Owner',
+  edit: ['rename', 'brief', 'share', 'unshare', 'goal', 'status', 'timezone', 'quiet', 'grant_tool', 'revoke_tool', 'set_limit'],
+  tools: { granted: ['web_search', 'run_command'], available: ['browser', 'git'] },
+  limits: [{ key: 'max_turns', label: 'Steps in a run', value: '750' }, { key: 'daily_spend_usd', label: 'Spend a day, $', value: null }],
+  members: [{ id: 1, name: 'Ann', access: 'own' }, { id: 7, name: 'Bob', access: 'write' }],
+  people: [{ id: 9, name: 'Cid' }],
+  places: [{ id: 'telegram:-100:5', kind: 'telegram', title: 'Team #5', mirror: true, mirrorCommand: 'telegram:-100#5' }, { id: 'ws:ws:c9', kind: 'ws', title: 'Design', mirror: false, mirrorCommand: 'ws:ws:c9' }],
+  jobs: [{ title: 'Report', schedule: '0 9 * * *', state: 'on' }],
+  actions: [],
 };

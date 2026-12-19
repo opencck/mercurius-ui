@@ -97,6 +97,63 @@ const CARRIERS = /^\s*\/(secret|set|claude|antigravity|gemini|export|import|proj
 // spec: brief/client-app.md#секрет-набранный-в-приложении (main repository) — секрет не остаётся на устройстве
 export const mayCarrySecret = (text: string): boolean => text.split(BREAKS).some(line => CARRIERS.test(line));
 
+/** The settings of a project as data, for the form of the client (`manage.project`). */
+export interface ProjectPage {
+  id: number;
+  name: string;
+  goal: string;
+  about: string;
+  timezone: string | null;
+  status: string;
+  quiet: string | null;
+  /** the member's level: Read, Write, Full, Owner */
+  level: string;
+  /** what `project.edit` takes from this member */
+  edit: string[];
+  tools: { granted: string[]; available: string[] } | null;
+  limits: { key: string; label: string; value: string | null }[];
+  members: { id: number; name: string; access: string }[];
+  /** who may be given access: for who may give it */
+  people: { id: number; name: string }[];
+  places: { id: string; kind: string; title: string; mirror: boolean | null; mirrorCommand: string | null }[];
+  jobs: { title: string; schedule: string; state: ManageState }[];
+  actions: ManageAction[];
+}
+
+const names = (v: unknown, max = 128): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '' && x.length <= max).slice(0, MAX_ROWS) : []);
+
+/**
+ * `manage.project` as the form of the client reads it; what is not of its shape is left out.
+ *
+ * spec: brief/client-app.md#параметры-проекта-в-управлении (main repository)
+ */
+export function decodeProjectPage(v: unknown): ProjectPage | null {
+  if (!isObj(v) || str(v.name, 200) === null || typeof v.project !== 'number' || !Number.isSafeInteger(v.project) || v.project < 1) {
+    return null;
+  }
+  const list = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.slice(0, MAX_ROWS).filter(isObj) : []);
+  const tools = isObj(v.tools) ? { granted: names(v.tools.granted), available: names(v.tools.available) } : null;
+  const mirrorCommand = (x: unknown): string | null => (typeof x === 'string' && /^[A-Za-z0-9_-]{1,20}:[A-Za-z0-9:_@.-]{1,120}(#[A-Za-z0-9._-]{1,64})?$/.test(x) ? x : null);
+  return {
+    id: v.project,
+    name: text(v.name),
+    goal: text(v.goal),
+    about: text(v.about),
+    timezone: typeof v.timezone === 'string' && v.timezone !== '' ? v.timezone.slice(0, 64) : null,
+    status: text(v.status),
+    quiet: typeof v.quiet === 'string' && v.quiet !== '' ? v.quiet.slice(0, 32) : null,
+    level: text(v.level),
+    edit: names(v.edit, 32),
+    tools,
+    limits: list(v.limits).flatMap(l => (typeof l.key === 'string' ? [{ key: l.key.slice(0, 40), label: text(l.label) || l.key.slice(0, 40), value: typeof l.value === 'string' ? l.value.slice(0, 40) : null }] : [])),
+    members: list(v.members).flatMap(m => (typeof m.id === 'number' && Number.isSafeInteger(m.id) ? [{ id: m.id, name: text(m.name), access: text(m.access) }] : [])),
+    people: list(v.people).flatMap(m => (typeof m.id === 'number' && Number.isSafeInteger(m.id) ? [{ id: m.id, name: text(m.name) }] : [])),
+    places: list(v.places).map(p => ({ id: text(p.id), kind: text(p.kind), title: text(p.title), mirror: typeof p.mirror === 'boolean' ? p.mirror : null, mirrorCommand: mirrorCommand(p.mirrorCommand) })),
+    jobs: list(v.jobs).map(j => ({ title: text(j.title), schedule: text(j.schedule), state: stateOf(j.state) })),
+    actions: decodeActions(v.actions),
+  };
+}
+
 /** `manage.project` → the settings of a project; `words` names the blocks in the member's language. */
 export function decodeManageProject(v: unknown, words: (key: string) => string): ManageView | null {
   if (!isObj(v) || str(v.name, 200) === null) {
@@ -122,17 +179,28 @@ export function decodeManageProject(v: unknown, words: (key: string) => string):
 }
 
 /** `manage.skills` → one block of skills: where each comes from, whether it is on. */
-export function decodeManageSkills(v: unknown, words: (key: string) => string): ManageView | null {
+export function decodeManageSkills(v: unknown, words: (key: string) => string, project = false): ManageView | null {
   if (!isObj(v) || !Array.isArray(v.items)) {
     return null;
   }
-  const rows = list(v.items).map((s) => {
+  const items = list(v.items).map((s) => {
     const source = text(s.source);
     const detail = [text(s.about), source === '' ? '' : words('manage.source.' + source)].filter(x => x !== '').join(' · ');
     const enabled = bool(s.enabled);
-    return row(text(s.name), detail, enabled === null ? null : enabled ? 'on' : 'off', decodeActions(s.actions));
+    return { source, row: row(text(s.name), detail, enabled === null ? null : enabled ? 'on' : 'off', decodeActions(s.actions)) };
   });
-  return { title: words('manage.skills'), actions: decodeActions(v.actions), blocks: [block(words('manage.skills'), rows)] };
+  if (!project) {
+    return { title: words('manage.skills'), actions: decodeActions(v.actions), blocks: [block(words('manage.skills'), items.map(i => i.row))] };
+  }
+  // spec: brief/client-app.md#разделы-управления (main repository) — in a project its own skills are managed; those of
+  //       the agent are only shown there: turning one off there would turn it off everywhere
+  const own = items.filter(i => i.source === 'project').map(i => i.row);
+  const shared = items.filter(i => i.source !== 'project').map(i => ({ ...i.row, actions: i.row.actions.filter(a => a.id === 'skill_show') }));
+  return {
+    title: words('manage.skills.project'),
+    actions: decodeActions(v.actions),
+    blocks: [block(words('manage.skills.project'), own), block(words('manage.skills.agent') + ' — ' + words('manage.skills.agentHint'), shared)],
+  };
 }
 
 /** `manage.mcp` → the connected servers (state, error, tools, names of secrets) and the ones that can be connected. */

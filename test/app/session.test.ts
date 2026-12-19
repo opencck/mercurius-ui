@@ -97,6 +97,41 @@ describe('the session of a carrier', () => {
     session.stop();
   });
 
+  // spec: brief/client-app.md#пределы-частоты-в-клиенте (main repository)
+  it('does not read a chat and its header again when it is opened again a moment later', async () => {
+    const chat = personalChat(5);
+    let at = 1_000_000;
+    const agent = fakeAgent({
+      'app.hello': () => ({ ...HELLO, features: ['info', 'marks'] }),
+      'chats.list': () => ({ items: [] }),
+      'chat.history': () => ({ items: [], next: null }),
+      'chat.info': () => ({ project: null, model: 'm', effort: null, usage: null }),
+      'chats.read': () => ({ ok: true }),
+      'chats.limit': () => { throw new Error('x'); },
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example', now: () => at });
+    session.start('wss://a.example/connect/ws');
+    await settle();
+    await session.open(chat);
+    await session.chatInfo(chat);
+    session.close(chat);
+    at += 5000;
+    await session.open(chat);
+    await session.chatInfo(chat);
+    await settle();
+    const count = (m: string) => agent.calls.filter(c => c.method === m).length;
+    expect(count('chat.history')).toBe(1);
+    expect(count('chat.info')).toBe(1);
+    at += 20000;
+    await session.open(chat);
+    session.forgetInfo(chat);
+    await session.chatInfo(chat);
+    await settle();
+    expect(count('chat.history'), 'a while later it is read again').toBe(2);
+    expect(count('chat.info'), 'a changed header is read again').toBe(2);
+    session.stop();
+  });
+
   // spec: brief/client-app.md#подробности-шага (main repository)
   it('asks for what is behind a step once, and again only when the question itself failed', async () => {
     const answers: Record<number, () => unknown> = {

@@ -7,7 +7,7 @@ import UModal from '@nuxt/ui/components/Modal.vue';
 import { DockviewVue, type DockviewTheme, type DockviewApi, type DockviewReadyEvent, type IDockviewPanel } from 'dockview-vue';
 import 'dockview-vue/dist/styles/dockview.css';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
-import { DEED_ICONS, deedsOf, mayManage, type Deed } from '../app/chat-deeds.js';
+import { DEED_ICONS, deedsOf, mayManage, type Deed, chatSettings } from '../app/chat-deeds.js';
 import type { MenuSections } from '../app/context-menu.js';
 import { createDrafts, type Drafts } from '../app/drafts.js';
 import { createInputHistory, type InputHistory } from '../app/history.js';
@@ -16,6 +16,7 @@ import { createPlace, type PlaceStore } from '../app/place.js';
 import type { Session } from '../app/session.js';
 import { MARK_ICONS, chatsOfProject, markOf, type ChatMark } from '../app/sidebar.js';
 import ChatAsk from '../chat/ChatAsk.vue';
+import ChatMembers from '../chat/ChatMembers.vue';
 import { matchesParts } from '../chat/model-filter.js';
 import { t } from '../i18n.js';
 import type { FileRef } from '../protocol/index.js';
@@ -136,7 +137,15 @@ const canRename = (chat: string): boolean => {
 // a chat made shared, left or deleted from here: the question, then the deed; the pane of a deleted one goes with it
 const deed = ref<{ chat: string; what: Deed } | null>(null);
 const deedChat = computed(() => (deed.value === null ? null : own(agent.value.chats, deed.value.chat) ?? null));
-/** What the menu of a console adds: share or leave, the archive, delete — as the member may. */
+/** the shared chat whose members are shown */
+const membersOf = ref<string | null>(null);
+const membersItem = computed(() => (membersOf.value === null ? null : own(agent.value.chats, membersOf.value) ?? null));
+/**
+ * What the menu of a console adds, as the menu of the chat in the chat view: pin, the members, answering only when
+ * mentioned and the mirror of the project of a shared chat; share or leave, the archive, delete — as the member may.
+ *
+ * spec: brief/client-app.md#вид-консоль (main repository) — меню вкладки как меню чата
+ */
 function chatMenu(chat: string): MenuSections {
   const item = own(agent.value.chats, chat);
   if (item === undefined || agent.value.connection !== 'online') {
@@ -145,6 +154,7 @@ function chatMenu(chat: string): MenuSections {
   const row = (what: Deed) => ({ label: t('action.' + what), icon: DEED_ICONS[what], danger: what === 'delete', run: () => { deed.value = { chat, what }; } });
   const deeds = deedsOf(props.session, item);
   return [
+    chatSettings(props.session, item, t, () => { membersOf.value = chat; }),
     [
       ...deeds.filter(d => d !== 'delete').map(row),
       ...(mayManage(item) ? [{ label: t('action.archive'), icon: 'i-lucide-archive', run: () => void archive(chat) }] : []),
@@ -735,5 +745,6 @@ const presetItems = computed(() => [[
         </ul>
       </template>
     </UModal>
+    <ChatMembers v-if="membersItem !== null && membersItem.kind === 'shared'" :open="true" :session="session" :chat="membersItem" @close="membersOf = null" />
   </div>
 </template>

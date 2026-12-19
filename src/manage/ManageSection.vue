@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
-import { ref } from 'vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
+import USwitch from '@nuxt/ui/components/Switch.vue';
+import { computed, ref } from 'vue';
+import { matchesParts } from '../chat/model-filter.js';
+import RowMenu from '../kit/RowMenu.vue';
+import SearchField from '../kit/SearchField.vue';
 import ConfirmDialog from '../chat/ConfirmDialog.vue';
 import ModelCatalogInput from './ModelCatalogInput.vue';
 import { t } from '../i18n.js';
@@ -13,9 +18,11 @@ import './words.js';
 // asks first. What to send is the server's command; the screen sends it.
 // spec: brief/client-app.md#изменение-командой (main repository)
 // spec: brief/client-app.md#секрет-набранный-в-приложении (main repository) — ввод секрета скрыт и не остаётся на экране
-defineProps<{
+const props = defineProps<{
   view: ManageView;
   disabled: boolean;
+  /** what the search starts with: what the search of the management found */
+  query?: string;
   /** the models of a category for an input of a model; none — the name is typed */
   catalog?: ((category: string, query: string) => Promise<{ id: string; detail: string }[]>) | undefined;
 }>();
@@ -25,6 +32,27 @@ const emit = defineEmits<{ run: [command: string] }>();
 const open = ref<{ key: string; action: ManageAction } | null>(null);
 const value = ref('');
 const asking = ref<ManageAction | null>(null);
+
+// a row keeps one main control: a switch where its actions turn one thing on and off, else its first plain action;
+// the rest wait behind «⋯». A long section gets a search over the titles and the words of its rows.
+// spec: brief/client-app.md#разделы-управления (main repository)
+const TOGGLES = ['skill', 'mcp', 'mirror'];
+const toggleOf = (actions: ManageAction[]): ManageAction | null => actions.find(a => a.input === null && !a.danger && TOGGLES.some(t => a.id === t + '_on' || a.id === t + '_off')) ?? null;
+const mainOf = (actions: ManageAction[]): ManageAction | null => (toggleOf(actions) !== null ? null : actions.find(a => !a.danger) ?? null);
+const restOf = (actions: ManageAction[]): ManageAction[] => {
+  const keep = [toggleOf(actions), mainOf(actions)];
+  return actions.filter(a => !keep.includes(a));
+};
+const search = ref(props.query ?? '');
+const rowCount = computed(() => props.view.blocks.reduce((n, b) => n + b.rows.length, 0));
+const blocks = computed(() => props.view.blocks.map((b, i) => ({ ...b, at: i, shown: b.rows.map((r, j) => ({ ...r, at: j })).filter(r => matchesParts(search.value, `${r.title} ${r.detail}`)) })));
+const folded = ref<Record<number, boolean>>({});
+function act(key: string, actions: ManageAction[], id: string): void {
+  const a = actions.find(x => x.id === id);
+  if (a !== undefined) {
+    choose(key, a);
+  }
+}
 
 const color = (s: ManageState): 'success' | 'error' | 'warning' | 'neutral' => (s === 'on' || s === 'running' ? 'success' : s === 'failed' ? 'error' : s === 'pending' ? 'warning' : 'neutral');
 
@@ -90,35 +118,69 @@ function cancelled(): void {
       <p v-if="open.action.input!.kind === 'secret'" class="text-xs text-muted">{{ t('manage.secretNote') }}</p>
     </form>
 
-    <section v-for="(b, i) in view.blocks" :key="i" class="flex flex-col gap-1" data-manage-block>
-      <div class="flex items-center gap-2">
-        <h3 class="text-sm font-medium text-highlighted">{{ b.title }}</h3>
-        <UButton v-for="a in b.actions" :key="a.id" size="xs" variant="ghost" :color="a.danger ? 'error' : 'primary'" :disabled="disabled" :data-manage-action="a.id" @click="choose('b' + i, a)">{{ a.label }}</UButton>
+    <SearchField v-if="rowCount > 6 || search !== ''" v-model="search" name="manage-filter" :placeholder="t('manage.find')" />
+    <p v-if="search !== '' && blocks.every(b => b.shown.length === 0)" class="text-xs text-muted">{{ t('manage.nothing') }}</p>
+
+    <section v-for="b in blocks" v-show="search === '' || b.shown.length > 0" :key="b.at" class="flex flex-col gap-1" data-manage-block>
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <button
+          type="button" class="flex min-w-0 items-center gap-1 text-sm font-medium text-highlighted" :aria-expanded="!folded[b.at]"
+          @click="folded[b.at] = !folded[b.at]"
+        >
+          <UIcon :name="folded[b.at] ? 'i-lucide-chevron-right' : 'i-lucide-chevron-down'" class="shrink-0 text-dimmed" />
+          <span class="truncate">{{ b.title }}</span>
+          <span class="text-xs font-normal text-dimmed tabular-nums">{{ b.rows.length }}</span>
+        </button>
+        <span class="flex-1" />
+        <UButton
+          v-for="a in b.actions" :key="a.id" size="xs" variant="soft" :icon="a.input !== null ? 'i-lucide-plus' : undefined" :color="a.danger ? 'error' : 'primary'"
+          :disabled="disabled" :data-manage-action="a.id" @click="choose('b' + b.at, a)"
+        >
+          {{ a.label }}
+        </UButton>
       </div>
-      <p v-if="b.rows.length === 0" class="text-xs text-muted">{{ t('manage.empty') }}</p>
-      <ul class="divide-y divide-default rounded border border-default">
-        <li v-for="(r, j) in b.rows" :key="j" class="flex flex-col gap-1 px-3 py-2" data-manage-row>
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="min-w-0 truncate text-sm font-medium">{{ r.title }}</span>
-            <UBadge v-if="r.state !== null" size="sm" variant="subtle" :color="color(r.state)" data-manage-state>{{ t('manage.state.' + r.state) }}</UBadge>
-            <span class="flex-1" />
-            <UButton v-for="a in r.actions" :key="a.id" size="xs" variant="outline" :color="a.danger ? 'error' : 'neutral'" :disabled="disabled" :data-manage-action="a.id" @click="choose('r' + i + '.' + j, a)">{{ a.label }}</UButton>
-          </div>
-          <p v-if="r.detail !== ''" class="text-xs break-words text-muted">{{ r.detail }}</p>
-          <form v-if="open?.key === 'r' + i + '.' + j" class="flex gap-2" data-manage-input @submit.prevent="submit">
-            <input v-model="value" :type="open.action.input!.kind === 'secret' ? 'password' : 'text'" autocomplete="off" :aria-label="open.action.input!.label" class="min-w-0 flex-1 rounded border border-default bg-default px-2 py-1 text-sm" :placeholder="open.action.input!.placeholder || open.action.input!.label">
-            <UButton type="submit" size="xs" :disabled="disabled || value.trim() === ''">{{ t('manage.run') }}</UButton>
-          </form>
-        </li>
-      </ul>
       <ModelCatalogInput
-        v-if="open?.key === 'b' + i && open.action.input!.kind === 'model'" v-model="value" :category="open.action.input!.category ?? ''"
+        v-if="open?.key === 'b' + b.at && open.action.input!.kind === 'model'" v-model="value" :category="open.action.input!.category ?? ''"
         :catalog="catalog" :label="open.action.input!.label" :placeholder="open.action.input!.placeholder" :disabled="disabled" @submit="submit"
       />
-      <form v-else-if="open?.key === 'b' + i" class="flex gap-2" data-manage-input @submit.prevent="submit">
+      <form v-else-if="open?.key === 'b' + b.at" class="flex gap-2" data-manage-input @submit.prevent="submit">
         <input v-model="value" :type="open.action.input!.kind === 'secret' ? 'password' : 'text'" autocomplete="off" :aria-label="open.action.input!.label" class="min-w-0 flex-1 rounded border border-default bg-default px-2 py-1 text-sm" :placeholder="open.action.input!.placeholder || open.action.input!.label">
         <UButton type="submit" size="xs" :disabled="disabled || value.trim() === ''">{{ t('manage.run') }}</UButton>
       </form>
+      <template v-if="!folded[b.at]">
+        <p v-if="b.rows.length === 0" class="text-xs text-muted">{{ t('manage.empty') }}</p>
+        <ul v-else class="flex flex-col">
+          <li v-for="r in b.shown" :key="r.at" class="flex flex-col gap-1 rounded px-2 py-1.5 hover:bg-elevated/50" data-manage-row>
+            <div class="flex min-w-0 items-center gap-2">
+              <div class="flex min-w-0 flex-1 flex-col">
+                <div class="flex min-w-0 items-center gap-2">
+                  <span class="min-w-0 truncate text-sm">{{ r.title }}</span>
+                  <UBadge v-if="r.state !== null && toggleOf(r.actions) === null" size="sm" variant="subtle" :color="color(r.state)" data-manage-state>{{ t('manage.state.' + r.state) }}</UBadge>
+                </div>
+                <p v-if="r.detail !== ''" class="line-clamp-2 text-xs break-words text-dimmed" :title="r.detail">{{ r.detail }}</p>
+              </div>
+              <USwitch
+                v-if="toggleOf(r.actions) !== null" :model-value="toggleOf(r.actions)!.id.endsWith('_off')" size="sm" :disabled="disabled"
+                :aria-label="toggleOf(r.actions)!.label + ': ' + r.title" :data-manage-action="toggleOf(r.actions)!.id" @update:model-value="choose('r' + b.at + '.' + r.at, toggleOf(r.actions)!)"
+              />
+              <UButton
+                v-if="mainOf(r.actions) !== null" size="xs" variant="ghost" color="neutral" :disabled="disabled" :data-manage-action="mainOf(r.actions)!.id"
+                @click="choose('r' + b.at + '.' + r.at, mainOf(r.actions)!)"
+              >
+                {{ mainOf(r.actions)!.label }}
+              </UButton>
+              <RowMenu
+                :label="t('manage.more')" :disabled="disabled" :actions="restOf(r.actions).map(a => ({ id: a.id, label: a.label, danger: a.danger }))"
+                @act="act('r' + b.at + '.' + r.at, r.actions, $event)"
+              />
+            </div>
+            <form v-if="open?.key === 'r' + b.at + '.' + r.at" class="flex gap-2" data-manage-input @submit.prevent="submit">
+              <input v-model="value" :type="open.action.input!.kind === 'secret' ? 'password' : 'text'" autocomplete="off" :aria-label="open.action.input!.label" class="min-w-0 flex-1 rounded border border-default bg-default px-2 py-1 text-sm" :placeholder="open.action.input!.placeholder || open.action.input!.label">
+              <UButton type="submit" size="xs" :disabled="disabled || value.trim() === ''">{{ t('manage.run') }}</UButton>
+            </form>
+          </li>
+        </ul>
+      </template>
     </section>
 
     <ConfirmDialog :open="asking !== null" :title="asking?.label ?? ''" :text="asking?.confirm || t('manage.sure')" :action="asking?.label ?? ''" danger @confirm="confirmed" @cancel="cancelled" />

@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
 import ManageScreen from '../../src/manage/ManageScreen.vue';
+import RowMenu from '../../src/kit/RowMenu.vue';
 import { useLang } from '../../src/i18n.js';
 import { commandOf, decodeAction, decodeManageMcp, decodeManageProject, decodeManageSkills, decodeSections, mayCarrySecret, settingsView } from '../../src/protocol/index.js';
 import { createDrafts } from '../../src/app/drafts.js';
@@ -122,7 +123,10 @@ describe('the management screen', () => {
     const session = fakeSession({ chats: [], manage: ['mcp'] });
     const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global, attachTo: document.body });
     await flushPromises();
-    await view.get('[data-manage-action="off"]').trigger('click');
+    // a dangerous action waits behind «⋯»
+    const menu = view.findAllComponents(RowMenu).find(m => (m.props('actions') as { id: string }[]).some(a => a.id === 'off'))!;
+    menu.vm.$emit('act', 'off');
+    await flushPromises();
     expect(session.calls.send).not.toHaveBeenCalled();
     document.body.querySelector<HTMLElement>('[data-confirm-ok]')!.click();
     await flushPromises();

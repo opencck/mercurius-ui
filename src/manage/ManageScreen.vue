@@ -1,62 +1,143 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
-import USelect from '@nuxt/ui/components/Select.vue';
-import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
+import UModal from '@nuxt/ui/components/Modal.vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { createPlace, type PlaceStore } from '../app/place.js';
 import { personalChat, type Session } from '../app/session.js';
 import MessageText from '../components/MessageText.js';
+import PickList from '../components/PickList.vue';
+import type { PickSection } from '../components/pick.js';
 import { t } from '../i18n.js';
-import { settingsView, type AgentSection, type ManageRead, type ManageView, type ModelsBoard as ModelsBoardData } from '../protocol/index.js';
+import PickButton from '../kit/PickButton.vue';
+import { settingsView, type AgentSection, type ManageRead, type ManageView, type ModelsBoard as ModelsBoardData, type ProjectPage } from '../protocol/index.js';
+import { defaultStorage } from '../settings/index.js';
 import { own } from '../state/index.js';
 import ManageSection from './ManageSection.vue';
 import ModelsBoard from './ModelsBoard.vue';
+import ProjectSettings from './ProjectSettings.vue';
 import './words.js';
 
-// Management from the client app: the settings, skills and MCP of a project, then the sections of the agent this
-// member may open (the server names them in `app.hello`). Every change is a command the server made, sent to the
-// member's own chat: the same code, rights, cards and journal as in a messenger; the answer of the agent shows under
-// the section with the buttons of its card, and the section is read again.
+// Management from the client app, in two groups: the project — chosen in the head of its group, the same project as
+// the chat view and the console view show (one place on the device) — with its settings, skills and MCP; then the
+// sections of the agent this member may open (the server names them in `app.hello`). The section open is kept on the
+// device too. A search over the sections, the projects and the settings of the agent opens what was found (Ctrl+K).
+// A change is made in place where the server takes it (`project.edit`), else it is a command the server made, sent
+// to the member's own chat: the same code, rights, cards and journal as in a messenger; the answer of the agent shows
+// over the section with the buttons of its card, and the section is read again.
 // spec: brief/client-app.md#изменение-командой (main repository)
+// spec: brief/client-app.md#разделы-управления (main repository)
 const props = defineProps<{
   session: Session;
   openLink: (url: string) => void;
   resolveImage?: (src: string) => string | null;
+  /** the place on the device shared with the chat view and the console view */
+  placeStore?: PlaceStore;
 }>();
 
-type Place = { key: string; label: string; read: ManageRead | 'settings' };
+type Place = { key: string; label: string; icon: string; group: 'project' | 'agent'; read: ManageRead | 'settings' };
 
+const SECTION_KEY = 'mercurius.manage';
+const storage = defaultStorage();
+const placeStore = props.placeStore ?? createPlace();
 const agent = computed(() => props.session.agent.value);
 const offered = computed(() => agent.value.features.includes('manage'));
-const project = ref<number | 'none'>('none');
-const projectId = computed(() => (project.value === 'none' ? null : project.value));
-const projectItems = computed(() => [
-  { label: t('manage.noProject'), value: 'none' as const },
-  ...Object.values(agent.value.projects).sort((a, b) => a.name.localeCompare(b.name)).map(p => ({ label: p.name, value: p.id })),
-]);
-
-const places = computed<Place[]>(() => {
-  const out: Place[] = [];
-  const p = projectId.value;
-  if (p !== null) {
-    out.push({ key: 'project', label: t('manage.projectSettings'), read: { kind: 'project', project: p } });
-    out.push({ key: 'p.skills', label: t('manage.skills'), read: { kind: 'skills', project: p } });
-    out.push({ key: 'p.mcp', label: t('manage.mcp'), read: { kind: 'mcp', project: p } });
+const known = (id: number | null): number | null => (id !== null && Object.hasOwn(agent.value.projects, id) ? id : null);
+const projectId = ref<number | null>(placeStore.get().project);
+// a project gone (or not yet known) is none: the list of projects comes after the hello
+watch(() => agent.value.projects, () => {
+  if (projectId.value !== null && Object.keys(agent.value.projects).length > 0 && known(projectId.value) === null) {
+    projectId.value = null;
   }
-  return out;
+});
+/** chooses the project here and for the chat and the console views */
+function chooseProject(value: string): void {
+  const id = value === '' ? null : Number(value);
+  projectId.value = id;
+  const now = placeStore.get();
+  const inIt = now.shown?.kind === 'chat' && own(agent.value.chats, now.shown.id)?.project === id;
+  placeStore.set({ shown: inIt ? now.shown : id === null ? null : { kind: 'project', id }, project: id });
+  if (chosen.value?.startsWith('p.') === true && id === null) {
+    chosen.value = null;
+  }
+}
+const projectItems = computed(() => Object.values(agent.value.projects).sort((a, b) => a.name.localeCompare(b.name))
+  .map(p => ({ id: String(p.id), label: p.name, icon: 'i-lucide-folder' })));
+
+const ICONS: Record<string, string> = {
+  settings: 'i-lucide-sliders-horizontal', members: 'i-lucide-users', machines: 'i-lucide-monitor-smartphone', jobs: 'i-lucide-calendar-clock',
+  models: 'i-lucide-cpu', spend: 'i-lucide-wallet', modules: 'i-lucide-blocks', keys: 'i-lucide-key-round', version: 'i-lucide-info',
+  skills: 'i-lucide-book-open', mcp: 'i-lucide-plug',
+};
+const places = computed<Place[]>(() => {
+  const p = projectId.value;
+  return p === null ? [] : [
+    { key: 'p.project', label: t('manage.projectPart'), icon: 'i-lucide-sliders-horizontal', group: 'project', read: { kind: 'project', project: p } },
+    { key: 'p.skills', label: t('manage.skills'), icon: ICONS.skills!, group: 'project', read: { kind: 'skills', project: p } },
+    { key: 'p.mcp', label: t('manage.mcp'), icon: ICONS.mcp!, group: 'project', read: { kind: 'mcp', project: p } },
+  ];
 });
 const agentPlaces = computed<Place[]>(() => agent.value.manage.map((s: AgentSection): Place => {
-  const label = t('manage.' + s);
+  const base = { key: 'a.' + s, label: t('manage.' + s), icon: ICONS[s] ?? 'i-lucide-box', group: 'agent' as const };
   if (s === 'settings') {
-    return { key: 'a.settings', label, read: 'settings' };
+    return { ...base, read: 'settings' };
   }
   if (s === 'skills' || s === 'mcp') {
-    return { key: 'a.' + s, label, read: { kind: s, project: null } };
+    return { ...base, read: { kind: s, project: null } };
   }
-  return { key: 'a.' + s, label, read: { kind: 'agent', section: s } };
+  return { ...base, read: { kind: 'agent', section: s } };
 }));
 const all = computed(() => [...places.value, ...agentPlaces.value]);
-const chosen = ref<string | null>(null);
+const chosen = ref<string | null>(storage.get(SECTION_KEY));
+watch(chosen, (key) => {
+  if (key !== null) {
+    storage.set(SECTION_KEY, key);
+  }
+});
 const place = computed(() => all.value.find(p => p.key === chosen.value) ?? all.value[0] ?? null);
+const sectionItems = computed(() => all.value.map(p => ({ id: p.key, label: p.label, icon: p.icon, detail: t(p.group === 'project' ? 'manage.group.projectNav' : 'manage.group.agentNav') })));
+/** what the search of a section starts with: what was found by the search of the management */
+const focus = ref('');
 
+// --- the search of the management (Ctrl+K)
+const searching = ref(false);
+const settingNames = ref<string[]>([]);
+async function openSearch(): Promise<void> {
+  searching.value = true;
+  if (settingNames.value.length === 0 && agent.value.manage.includes('settings')) {
+    const got = await props.session.settings();
+    settingNames.value = 'error' in got ? [] : got.map(x => x.key);
+  }
+}
+const searchSections = computed<PickSection[]>(() => [
+  { title: t('manage.group.projectNav'), items: [...places.value.map(p => ({ id: p.key, label: p.label, icon: p.icon })), ...projectItems.value.map(p => ({ ...p, id: 'project:' + p.id, detail: t('manage.chooseProject') }))] },
+  { title: t('manage.group.agentNav'), items: agentPlaces.value.map(p => ({ id: p.key, label: p.label, icon: p.icon })) },
+  { title: t('manage.settings'), items: settingNames.value.map(k => ({ id: 'setting:' + k, label: k, icon: 'i-lucide-sliders-horizontal' })) },
+]);
+function found(id: string): void {
+  searching.value = false;
+  if (id.startsWith('project:')) {
+    chooseProject(id.slice('project:'.length));
+    chosen.value = 'p.project';
+  } else if (id.startsWith('setting:')) {
+    focus.value = id.slice('setting:'.length);
+    chosen.value = 'a.settings';
+  } else {
+    focus.value = '';
+    chosen.value = id;
+  }
+}
+function keys(e: KeyboardEvent): void {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    void openSearch();
+  }
+}
+onMounted(() => window.addEventListener('keydown', keys));
+onUnmounted(() => window.removeEventListener('keydown', keys));
+
+/** the settings of the project as data, when the server gives them so: a form instead of blocks */
+const page = shallowRef<ProjectPage | null>(null);
 const view = shallowRef<ManageView | null>(null);
 /** the section «Модели» of a server that gives it as data: tabs instead of blocks */
 const board = shallowRef<ModelsBoardData | null>(null);
@@ -86,6 +167,18 @@ async function load(): Promise<void> {
     return;
   }
   board.value = null;
+  if (typeof p.read === 'object' && p.read.kind === 'project') {
+    const read = await props.session.projectPage(p.read.project);
+    if (n !== reads) {
+      return;
+    }
+    loading.value = false;
+    view.value = null;
+    page.value = 'error' in read ? null : read;
+    error.value = 'error' in read ? read.error : '';
+    return;
+  }
+  page.value = null;
   const got = p.read === 'settings'
     ? await props.session.settings().then(s => ('error' in s ? s : settingsView(s, t)))
     : await props.session.manage(p.read);
@@ -101,7 +194,7 @@ async function load(): Promise<void> {
   }
 }
 
-watch(() => place.value?.key, () => void load());
+watch(() => [place.value?.key, projectId.value], () => void load());
 onMounted(() => {
   void load();
   if (personal.value !== null) {
@@ -149,24 +242,51 @@ watch(answer, (a) => {
 
 <template>
   <div class="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row" data-manage-screen>
-    <nav class="flex shrink-0 flex-col gap-1 border-b border-default p-2 sm:w-60 sm:border-e sm:border-b-0" :aria-label="t('manage.title')">
-      <USelect v-model="project" :items="projectItems" size="sm" class="w-full" :aria-label="t('manage.project')" data-manage-project />
-      <div class="flex gap-1 overflow-x-auto sm:flex-col sm:overflow-visible">
-        <button
-          v-for="p in places" :key="p.key" type="button" class="shrink-0 rounded px-2 py-1 text-start text-sm"
-          :class="place?.key === p.key ? 'bg-elevated font-medium' : 'text-muted hover:bg-elevated'" :data-manage-place="p.key" @click="chosen = p.key"
-        >
-          {{ p.label }}
-        </button>
-        <p v-if="agentPlaces.length > 0" class="hidden px-2 pt-3 text-xs text-dimmed uppercase sm:block">{{ t('manage.agent') }}</p>
-        <button
-          v-for="p in agentPlaces" :key="p.key" type="button" class="shrink-0 rounded px-2 py-1 text-start text-sm"
-          :class="place?.key === p.key ? 'bg-elevated font-medium' : 'text-muted hover:bg-elevated'" :data-manage-place="p.key" @click="chosen = p.key"
-        >
-          {{ p.label }}
-        </button>
+    <nav class="flex shrink-0 flex-col gap-2 border-b border-default p-2 sm:w-60 sm:overflow-y-auto sm:border-e sm:border-b-0" :aria-label="t('manage.title')">
+      <button
+        type="button" class="flex items-center gap-2 rounded border border-default px-2 py-1 text-start text-sm text-dimmed hover:bg-elevated"
+        :title="t('manage.searchHint')" data-manage-search-open @click="openSearch"
+      >
+        <UIcon name="i-lucide-search" class="shrink-0" />
+        <span class="min-w-0 flex-1 truncate">{{ t('manage.search') }}</span>
+        <kbd class="hidden rounded border border-default px-1 text-xs sm:inline">Ctrl K</kbd>
+      </button>
+      <!-- a narrow screen: the project and the section as two choices in one line -->
+      <div class="flex gap-2 sm:hidden">
+        <PickButton
+          class="min-w-0 flex-1" name="manage-project" :items="projectItems" :value="projectId === null ? '' : String(projectId)" :auto="t('manage.noProject')"
+          :placeholder="t('manage.chooseProject')" @choose="chooseProject"
+        />
+        <PickButton class="min-w-0 flex-1" name="manage-section" :items="sectionItems" :value="place?.key ?? ''" :placeholder="t('manage.title')" @choose="chosen = $event; focus = ''" />
       </div>
+      <section class="hidden flex-col gap-0.5 sm:flex" :aria-label="t('manage.group.projectNav')" data-manage-group="project">
+        <p class="px-2 pt-1 text-xs text-dimmed uppercase">{{ t('manage.group.projectNav') }}</p>
+        <PickButton
+          name="manage-project-wide" :items="projectItems" :value="projectId === null ? '' : String(projectId)" :auto="t('manage.noProject')"
+          :placeholder="t('manage.chooseProject')" @choose="chooseProject"
+        />
+        <button
+          v-for="p in places" :key="p.key" type="button" class="flex items-center gap-2 rounded px-2 py-1 text-start text-sm"
+          :class="place?.key === p.key ? 'bg-elevated font-medium' : 'text-muted hover:bg-elevated'" :data-manage-place="p.key" @click="chosen = p.key; focus = ''"
+        >
+          <UIcon :name="p.icon" class="shrink-0" /><span class="truncate">{{ p.label }}</span>
+        </button>
+      </section>
+      <section v-if="agentPlaces.length > 0" class="hidden flex-col gap-0.5 sm:flex" :aria-label="t('manage.group.agentNav')" data-manage-group="agent">
+        <p class="px-2 pt-2 text-xs text-dimmed uppercase">{{ t('manage.group.agentNav') }}</p>
+        <button
+          v-for="p in agentPlaces" :key="p.key" type="button" class="flex items-center gap-2 rounded px-2 py-1 text-start text-sm"
+          :class="place?.key === p.key ? 'bg-elevated font-medium' : 'text-muted hover:bg-elevated'" :data-manage-place="p.key" @click="chosen = p.key; focus = ''"
+        >
+          <UIcon :name="p.icon" class="shrink-0" /><span class="truncate">{{ p.label }}</span>
+        </button>
+      </section>
     </nav>
+    <UModal v-model:open="searching" :title="t('manage.search')" :description="t('manage.searchHint')" :ui="{ content: 'max-w-md', body: 'p-0 sm:p-0' }">
+      <template #body>
+        <PickList name="manage-found" class="w-full! max-w-none!" :sections="searchSections" :placeholder="t('manage.searchHint')" @pick="found" />
+      </template>
+    </UModal>
 
     <main ref="pane" class="min-h-0 min-w-0 flex-1 overflow-y-auto p-4">
       <p v-if="!offered" class="text-sm text-muted" data-manage-old>{{ t('manage.old') }}</p>
@@ -190,9 +310,13 @@ watch(answer, (a) => {
           </template>
         </div>
         <p v-if="error !== ''" class="rounded bg-error/10 px-3 py-2 text-sm text-error" role="alert" data-manage-error>{{ error }}</p>
+        <ProjectSettings
+          v-else-if="page !== null && typeof place.read === 'object' && place.read.kind === 'project'" :session="session" :page="page"
+          :disabled="agent.connection !== 'online' || waiting" @changed="load" @run="run"
+        />
         <ModelsBoard v-else-if="board !== null && boarded(place)" :board="board" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
         <p v-else-if="view === null" class="text-sm text-muted">{{ t('manage.loading') }}</p>
-        <ManageSection v-else :view="view" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
+        <ManageSection v-else :key="place.key + focus" :view="view" :query="focus" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
       </template>
       <p v-else class="text-sm text-muted">{{ t('manage.empty') }}</p>
     </main>

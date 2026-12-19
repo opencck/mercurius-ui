@@ -7,7 +7,7 @@ import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-mo
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
-  type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
+  type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
@@ -134,6 +134,8 @@ export interface Session {
   project(project: number): Promise<ProjectInfo | null>;
   projectFiles(project: number, path: string): Promise<ProjectFiles | null>;
   chatInfo(chat: string): Promise<ChatInfo | null>;
+  /** The header of a chat changed (a turn ended, its model was chosen): the next reading asks the server. */
+  forgetInfo(chat: string): void;
   /** What is behind the line of a step; null — nothing to show (no right, let go by its age, an older server). */
   stepDetail(chat: string, step: number, full?: boolean): Promise<StepDetail | null>;
   /** the steps of a run by its number (a link of another messenger); null — none, not this member's, or the agent cannot */
@@ -152,6 +154,10 @@ export interface Session {
   setChatContext(chat: string, context: string): Promise<boolean>;
   /** A management section; a refusal or a broken answer — its text, for the place of the section. */
   manage(what: ManageRead): Promise<ManageView | { error: string }>;
+  /** The settings of a project as data, for its form. */
+  projectPage(project: number): Promise<ProjectPage | { error: string }>;
+  /** One change of a project; `error` — it did not reach the server. */
+  projectEdit(project: number, action: string, args: Record<string, string | number>): Promise<{ ok: boolean; text: string } | { error: string }>;
   /** The models of the agent for the section «Модели» (`manage.models`). */
   manageModels(): Promise<ModelsBoard | { error: string }>;
   /** The models of the catalog for the list of a category (spec: brief/models.md#списки-категорий-в-клиентском-приложении, main repository). */
@@ -192,7 +198,18 @@ export interface Session {
   putSidebarNodes(nodes: Record<string, boolean>): Promise<number | null>;
 }
 
-const messageOf = (e: unknown): string => (e instanceof RpcError || e instanceof Error ? e.message : String(e)).slice(0, 300);
+/** the server's answer to too many calls a minute: said in words, not as its code */
+const TOO_OFTEN = -32005;
+const messageOf = (e: unknown): string => (e instanceof RpcError && e.code === TOO_OFTEN ? t('error.tooOften')
+  : (e instanceof RpcError || e instanceof Error ? e.message : String(e))).slice(0, 300);
+/**
+ * A chat opened again so soon is not read again: its page came a moment ago and the chat is followed, so what
+ * happens there comes as events. Switching the views quickly made a reading per chat per switch and ran into the
+ * bound of the server.
+ *
+ * spec: brief/client-app.md#пределы-частоты-в-клиенте (main repository)
+ */
+const FRESH_MS = 15000;
 
 export function createSession(options: SessionOptions): Session {
   const state = shallowRef<ClientState>(agentAdded(emptyState(), newAgent(AGENT, options.server)));
@@ -235,6 +252,10 @@ export function createSession(options: SessionOptions): Session {
     error.value = messageOf(e);
   };
   const has = (feature: string): boolean => agent.value.features.includes(feature);
+  /** when the page of each chat was read last; forgotten when the link is down, since events were missed then */
+  const loadedAt = new Map<string, number>();
+  /** the header of each chat read a moment ago, and a reading going now: asked again, it is not asked twice */
+  const infos = new Map<string, { at: number; got: Promise<ChatInfo | null> }>();
 
   const client = new AppClient({
     dial: options.dial,
@@ -242,6 +263,10 @@ export function createSession(options: SessionOptions): Session {
     ...(options.newId === undefined ? {} : { newId: options.newId }),
     listener: {
       state: (next, detail) => {
+        if (next !== 'online') {
+          loadedAt.clear();
+          infos.clear();
+        }
         apply(s => connectionChanged(s, AGENT, next, detail));
         options.onState?.(next, detail);
       },
@@ -340,6 +365,7 @@ export function createSession(options: SessionOptions): Session {
 
   async function load(chat: string): Promise<void> {
     try {
+      loadedAt.set(chat, now());
       const page = await client.history(chat);
       apply(s => pageReceived(s, AGENT, chat, page, false));
     } catch (e) {
@@ -560,8 +586,12 @@ export function createSession(options: SessionOptions): Session {
       active.value = chat;
       client.follow(chat);
       if (client.state === 'online' && client.hello !== null) {
-        markRead(chat, true);
-        await load(chat);
+        // a chat with nothing unread is marked once in a while, not on every opening
+        const unread = (own(agent.value.chats, chat)?.unread ?? 0) > 0;
+        markRead(chat, unread);
+        if (now() - (loadedAt.get(chat) ?? -Infinity) >= FRESH_MS) {
+          await load(chat);
+        }
       }
     },
     close(chat) {
@@ -689,7 +719,21 @@ export function createSession(options: SessionOptions): Session {
     runSteps: run => (has('runs') ? client.runSteps(run).catch(() => null) : Promise.resolve(null)),
     runStep: (run, step) => (has('runs') ? client.runStep(run, step).catch(() => null) : Promise.resolve(null)),
     stepDetail: (chat, step, full = false) => (has('steps') ? details(chat, step, full) : Promise.resolve(null)),
-    chatInfo: (chat) => (has('info') ? client.chatInfo(chat).catch(() => null) : Promise.resolve(null)),
+    chatInfo: (chat) => {
+      if (!has('info')) {
+        return Promise.resolve(null);
+      }
+      const kept = infos.get(chat);
+      if (kept !== undefined && now() - kept.at < FRESH_MS) {
+        return kept.got;
+      }
+      const got = client.chatInfo(chat).catch(() => null);
+      infos.set(chat, { at: now(), got });
+      return got;
+    },
+    forgetInfo: (chat) => {
+      infos.delete(chat);
+    },
     chatModels: (chat) => (has('model') ? ask(() => client.chatModels(chat)) : Promise.resolve(null)),
     setChatModel: (chat, model, category) => (has('model') ? ask(async () => {
       await client.setChatModel(chat, model, category);
@@ -706,6 +750,8 @@ export function createSession(options: SessionOptions): Session {
     }).then(done => done === true) : Promise.resolve(false)),
     manage: (what) => client.manage(what, t).catch((e: unknown) => ({ error: messageOf(e) })),
     manageModels: () => client.manageModels().catch((e: unknown) => ({ error: messageOf(e) })),
+    projectPage: project => client.projectPage(project).catch((e: unknown) => ({ error: messageOf(e) })),
+    projectEdit: (project, action, args) => client.projectEdit(project, action, args).catch((e: unknown) => ({ error: messageOf(e) })),
     modelCatalog: (category, query) => client.manageCatalog(category, query).catch(() => []),
     settings: () => client.settings().catch((e: unknown) => ({ error: messageOf(e) })),
     machineCode: (os, arch) => client.machineCode(os, arch).catch((e: unknown) => ({ error: messageOf(e) })),

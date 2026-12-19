@@ -1,5 +1,5 @@
-import type { AgentSection, ManageRead, ModelsBoard, Setting } from '../../src/protocol/index.js';
-import { sampleBoard, sampleManage, sampleSettings } from '../../stories/manage-sample.js';
+import type { AgentSection, ManageRead, ModelsBoard, ProjectPage, Setting } from '../../src/protocol/index.js';
+import { sampleBoard, sampleManage, samplePage, sampleSettings } from '../../stories/manage-sample.js';
 import { vi } from 'vitest';
 import { computed, ref, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import type { Session } from '../../src/app/session.js';
@@ -59,6 +59,7 @@ function makeCalls() {
     members: vi.fn(() => Promise.resolve([{ id: 5, name: 'Ann', creator: true }])),
     project: vi.fn((id: number) => Promise.resolve({ id, name: 'Site', goal: 'Ship it', status: 'active', access: 'own', owner: { id: 5, name: 'Ann' }, members: [{ id: 5, name: 'Ann', level: 'own' }, { id: 7, name: 'Bob', level: 'write' }] })),
     projectFiles: vi.fn(() => Promise.resolve({ path: '', items: [{ name: 'docs', dir: true, size: 0, modified: null }, { name: 'a.md', dir: false, size: 2048, modified: null }] })),
+    forgetInfo: vi.fn(),
     chatInfo: vi.fn(() => Promise.resolve<ChatInfo | null>({ project: null, model: 'model-x', effort: 'high', usage: '$0.10', context: { used: 60000, limit: 100000 }, choice: null })),
     stepDetail: vi.fn((_chat: string, _step: number) => Promise.resolve<StepDetail | null>(null)),
     runSteps: vi.fn((_run: number) => Promise.resolve<RunSteps | null>(null)),
@@ -87,6 +88,8 @@ function makeCalls() {
     putLayout: vi.fn((_project: number | null, _layout: Record<string, unknown>) => Promise.resolve<number | null>(1)),
     manage: vi.fn((what: ManageRead) => Promise.resolve(sampleManage(what))),
     manageModels: vi.fn(() => Promise.resolve<ModelsBoard | { error: string }>(sampleBoard)),
+    projectPage: vi.fn((_p: number) => Promise.resolve<ProjectPage | { error: string }>(samplePage)),
+    projectEdit: vi.fn((_p: number, _a: string, _x: Record<string, string | number>) => Promise.resolve<{ ok: boolean; text: string } | { error: string }>({ ok: true, text: 'done' })),
     modelCatalog: vi.fn((_category: string, _query: string) => Promise.resolve([{ id: 'openrouter:acme/eye', detail: '32K' }])),
     settings: vi.fn(() => Promise.resolve<Setting[] | { error: string }>(sampleSettings)),
     machineCode: vi.fn(() => Promise.resolve({ code: 'c0de', server: 'https://a.example', serverKey: 'SHA256:' + 'a'.repeat(64), expires: 1765454400 })),

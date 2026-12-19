@@ -16,7 +16,7 @@ import {
 } from './api.js';
 import { Connection, systemClock, type Clock, type Dial, type State } from './connection.js';
 import { decodeEvent, decodeNotice, type ChatEvent, type Notice } from './events.js';
-import { decodeManageAgent, decodeManageMcp, decodeManageProject, decodeManageSkills, decodeModelsBoard, projectParam, type AgentSection, type ManageView, type ModelsBoard } from './manage.js';
+import { decodeManageAgent, decodeManageMcp, decodeManageProject, decodeManageSkills, decodeModelsBoard, decodeProjectPage, projectParam, type AgentSection, type ManageView, type ModelsBoard, type ProjectPage } from './manage.js';
 
 /** What a management section reads. */
 export type ManageRead =
@@ -393,12 +393,26 @@ export class AppClient {
       case 'project':
         return this.typed('manage.project', { project: what.project }, v => decodeManageProject(v, words));
       case 'skills':
-        return this.typed('manage.skills', projectParam(what.project), v => decodeManageSkills(v, words));
+        return this.typed('manage.skills', projectParam(what.project), v => decodeManageSkills(v, words, what.project !== null));
       case 'mcp':
         return this.typed('manage.mcp', projectParam(what.project), v => decodeManageMcp(v, words));
       case 'agent':
         return this.typed('manage.agent', { section: what.section }, decodeManageAgent);
     }
+  }
+
+  /** The settings of a project as data, for its form. */
+  async projectPage(project: number): Promise<ProjectPage> {
+    return this.typed('manage.project', { project }, decodeProjectPage);
+  }
+
+  /**
+   * One change of a project (`project.edit`): its answer in words, `ok` false when it was refused by the checks.
+   *
+   * spec: brief/client-app.md#параметры-проекта-в-управлении (main repository)
+   */
+  async projectEdit(project: number, action: string, args: Record<string, string | number>): Promise<{ ok: boolean; text: string }> {
+    return this.typed('project.edit', { project, action, ...args }, v => (isObj(v) && typeof v.ok === 'boolean' && typeof v.text === 'string' ? { ok: v.ok, text: v.text.slice(0, 2000) } : null));
   }
 
   /** A file to send with a message: its id for `submit` and the path to PUT its bytes to. */

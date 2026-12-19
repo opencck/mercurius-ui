@@ -24,3 +24,24 @@ export function deedsOf(session: Session, chat: ChatItem): Deed[] {
 
 export const runDeed = (session: Session, chat: string, deed: Deed): Promise<boolean> =>
   (deed === 'share' ? session.shareChat(chat) : deed === 'leave' ? session.leaveChat(chat) : session.deleteChat(chat));
+
+/** One item of a menu of a chat: what it says, its icon, whether it is checked, what it does. */
+export type ChatSetting = { label: string; icon: string; checked?: boolean; run: () => void };
+
+/**
+ * What a member sets on a chat, the same in every menu of it (the list of the chat view, the tab of a console): pin,
+ * the members, answering only when mentioned and the mirror of the project of a shared chat — as the member may.
+ *
+ * spec: brief/client-app.md#вид-консоль (main repository) — меню вкладки как меню чата
+ */
+export function chatSettings(session: Session, chat: ChatItem, words: (key: string) => string, members: () => void): ChatSetting[] {
+  const shared = chat.kind === 'shared';
+  const manages = mayManage(chat);
+  return [
+    ...(session.has('marks') ? [{ label: words(chat.pinned ? 'action.unpin' : 'action.pin'), icon: chat.pinned ? 'i-lucide-pin-off' : 'i-lucide-pin', run: () => void session.pinChat(chat.id, !chat.pinned) }] : []),
+    ...(shared ? [{ label: words('action.members'), icon: 'i-lucide-users', run: members }] : []),
+    ...(shared && manages ? [{ label: words('action.mentionOnly'), icon: 'i-lucide-at-sign', checked: chat.mentionOnly, run: () => void session.setMentionOnly(chat.id, !chat.mentionOnly) }] : []),
+    ...(shared && manages && chat.project !== null && session.has('mirror') && chat.mirror !== undefined
+      ? [{ label: words('action.mirror'), icon: 'i-lucide-repeat', checked: chat.mirror, run: () => void session.setMirror(chat.id, chat.mirror !== true) }] : []),
+  ];
+}

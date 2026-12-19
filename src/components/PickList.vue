@@ -1,10 +1,9 @@
 <script lang="ts">
-/** One line to pick: `detail` is dim and found by the search too, `dot` marks what is on screen already. */
-export type PickItem = { id: string; label: string; icon?: string; detail?: string; unread?: number; working?: boolean; dot?: boolean };
-export type PickSection = { title?: string; items: PickItem[] };
+export type { PickItem, PickSection } from './pick.js';
 </script>
 
 <script setup lang="ts">
+import type { PickSection } from './pick.js';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { matchesParts } from '../chat/model-filter.js';

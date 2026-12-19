@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
-import { deedsOf, mayManage } from '../../src/app/chat-deeds.js';
+import { chatSettings, deedsOf, mayManage } from '../../src/app/chat-deeds.js';
 import ChatActions from '../../src/chat/ChatActions.vue';
 import { decodeChat } from '../../src/protocol/index.js';
 import { chat, fakeSession } from './fake-session.js';
@@ -71,5 +71,21 @@ describe('what a member may do with a chat', () => {
     expect(session.calls.setMirror).toHaveBeenCalledWith('ws:c1', true);
     const older = mount(ChatActions, { props: { session: fakeSession({ chats: [item], features: [] }), chat: item }, global });
     expect(((older.getComponent(UDropdownMenu).props() as Record<string, unknown>).items as { label: string }[][]).flat().map(i => i.label), 'a server without the mirror').not.toContain('Mirror of the project');
+  });
+});
+
+// spec: brief/client-app.md#вид-консоль (main repository) — меню вкладки как меню чата
+describe('what a member sets on a chat in every menu of it', () => {
+  it('offers the members, answering when mentioned and the mirror of a shared chat to who manages it', () => {
+    const session = fakeSession({ features: ['marks', 'mirror'] });
+    const item = chat('ws:c1', { kind: 'shared', project: 3, canManage: true, mentionOnly: false, mirror: true });
+    let members = 0;
+    const items = chatSettings(session, item, k => k, () => { members++; });
+    expect(items.map(i => [i.label, i.checked])).toEqual([['action.pin', undefined], ['action.members', undefined], ['action.mentionOnly', false], ['action.mirror', true]]);
+    items[1]!.run();
+    items[3]!.run();
+    expect(members).toBe(1);
+    expect(session.calls.setMirror).toHaveBeenCalledWith('ws:c1', false);
+    expect(chatSettings(session, chat('ws:c1', { kind: 'shared', project: 3, canManage: false }), k => k, () => undefined).map(i => i.label), 'who does not manage it').toEqual(['action.pin', 'action.members']);
   });
 });

@@ -15,6 +15,13 @@ export {
 } from './render/index.js';
 export type { DiffFile, DiffLine, MdBlockPart, MdNode, MdTag, RenderContext, Token } from './render/index.js';
 export { default as AppShell } from './components/AppShell.vue';
+export { default as NoticeBar } from './kit/NoticeBar.vue';
+export { default as PickButton } from './kit/PickButton.vue';
+export { default as InlineEdit } from './kit/InlineEdit.vue';
+export { default as MultiPick } from './kit/MultiPick.vue';
+export { default as SearchField } from './kit/SearchField.vue';
+export { default as RowMenu } from './kit/RowMenu.vue';
+export { default as FieldRow } from './kit/FieldRow.vue';
 export { default as MessageText } from './components/MessageText.js';
 export { default as SettingsMenu } from './components/SettingsMenu.vue';
 export { default as SettingsPanel } from './components/SettingsPanel.vue';
