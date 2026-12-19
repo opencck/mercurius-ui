@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
+import { mayManage } from '../app/chat-deeds.js';
 import type { Drafts } from '../app/drafts.js';
 import { useFileDrop } from '../app/drop.js';
 import { useTextDrop } from '../app/text-drop.js';
@@ -99,6 +100,11 @@ watch(() => props.chat, (chat, before) => {
     <div v-if="drop.dragging.value" class="pointer-events-none absolute inset-1 z-30 flex items-center justify-center rounded border-2 border-dashed border-primary bg-default/80 text-sm" data-drop-zone>{{ t('dropHere') }}</div>
     <ChatHeader :session="session" :chat="chat" :item="personal ? null : item" :title="title" @sidebar="emit('sidebar')" @project="emit('project', $event)" @members="emit('members', chat)" @gone="emit('gone')" />
     <p v-if="!online" class="shrink-0 bg-warning/10 px-3 py-1 text-center text-xs text-warning" data-offline>{{ t('offline') }}</p>
+    <!-- spec: brief/client-app.md#архив-чатов (main repository) — an archived chat says so and is brought back here -->
+    <p v-if="item?.archived === true" class="flex shrink-0 flex-wrap items-center justify-center gap-2 bg-elevated/60 px-3 py-1 text-xs text-muted" data-archived>
+      <span>{{ t('chat.archived') }}</span>
+      <UButton v-if="mayManage(item)" size="xs" variant="soft" icon="i-lucide-archive-restore" :disabled="!online" data-unarchive @click="session.archiveChat(chat, false)">{{ t('action.unarchive') }}</UButton>
+    </p>
     <ChatFeed
       :session="session"
       :chat="chat"

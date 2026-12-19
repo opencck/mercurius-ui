@@ -453,6 +453,18 @@ describe('the input', () => {
     expect(session.calls.send.mock.calls[0]?.[2]).toMatchObject({ files: [{ name: 'a.txt' }, { name: 'b.txt' }] });
   });
 
+  // spec: brief/client-app.md#архив-чатов (main repository)
+  it('says an archived chat is in the archive and brings it back', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { archived: true, canManage: true })], pages: { 'ws:c1': [message('m1')] } });
+    const view = mount(ChatScreen, { props: { session, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), start: 'ws:c1' }, global });
+    await flushPromises();
+    expect(view.get('[data-archived]').text()).toContain('archive');
+    await view.get('[data-unarchive]').trigger('click');
+    expect(session.calls.archiveChat).toHaveBeenCalledWith('ws:c1', false);
+    expect(view.get('[data-archive="none"]').text()).toContain('1');
+    view.unmount();
+  });
+
   it('takes files dropped on the feed into the input', async () => {
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1')] } });
     const view = mount(ChatScreen, { props: { session, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), start: 'ws:c1' }, global });

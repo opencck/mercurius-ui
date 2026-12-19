@@ -293,9 +293,12 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
             </li>
           </ul>
           <template v-if="g.archived.length > 0">
-            <button type="button" class="mt-1 flex items-center gap-1 px-2 text-xs text-dimmed hover:text-default" :aria-expanded="g.archiveOpen" :data-archive="g.project ?? 'none'" @click="fold(archiveNodeOf(g.project), !g.archiveOpen)">
-              <UIcon :name="g.archiveOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" />
-              {{ t('archive') }} ({{ g.archived.length }})
+            <!-- the archive of the group: seen as a row of its own, its chats come back by their menu or in the chat -->
+            <button type="button" class="mt-1 flex w-full items-center gap-1.5 rounded px-2 py-1 text-xs text-muted hover:bg-elevated/60 hover:text-default" :aria-expanded="g.archiveOpen" :data-archive="g.project ?? 'none'" @click="fold(archiveNodeOf(g.project), !g.archiveOpen)">
+              <UIcon :name="g.archiveOpen ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'" class="shrink-0" />
+              <UIcon name="i-lucide-archive" class="shrink-0" />
+              <span>{{ t('archive') }}</span>
+              <span class="ms-auto rounded bg-elevated px-1.5 tabular-nums">{{ g.archived.length }}</span>
             </button>
             <ul v-if="g.archiveOpen">
               <li v-for="c in g.archived" :key="c.chat.id">
