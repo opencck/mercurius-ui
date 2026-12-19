@@ -10,3 +10,4 @@ export * from './invite.js';
 export * from './rpc.js';
 export * from './socket.js';
 export * from './manage.js';
+export * from './windows.js';

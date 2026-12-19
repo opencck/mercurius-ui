@@ -191,8 +191,8 @@ describe('the state of the client app', () => {
     s = chatsLoaded(s, 'a1', [c('ws:c1', '2026-12-01'), c('ws:c2', '2026-12-09'), c('ws:c3', '2026-12-10', true)]);
     expect(chatsOf(s.agents.a1!, null).map(x => x.id)).toEqual(['ws:c2', 'ws:c1', 'ws:c3']);
     s = layoutLoaded(s, 'a1', 2, { schema: 1, panes: [], tree: {} }, 4);
-    expect(noticeReceived(s, 'a1', { type: 'layout.changed', project: 2, version: 4 })).toBe(s);
-    s = noticeReceived(s, 'a1', { type: 'layout.changed', project: 2, version: 5 });
+    expect(noticeReceived(s, 'a1', { type: 'layout.changed', project: 2, version: 4, window: 'main' })).toBe(s);
+    s = noticeReceived(s, 'a1', { type: 'layout.changed', project: 2, version: 5, window: 'main' });
     expect(s.agents.a1!.layouts['2']).toMatchObject({ version: 5, stale: true });
   });
 

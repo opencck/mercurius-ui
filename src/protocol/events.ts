@@ -92,7 +92,10 @@ export type Notice =
   | { type: 'chats.changed' }
   /** the model or the effort chosen for a chat changed, here or anywhere: read its header again */
   | { type: 'chat.choice'; chat: string }
-  | { type: 'layout.changed'; project: number | null; version: number }
+  /** `window` — the window of the app the layout belongs to (spec: brief/client-app.md#окна-приложения) */
+  | { type: 'layout.changed'; project: number | null; version: number; window: string }
+  /** the windows of the app of the member changed: read them again */
+  | { type: 'windows.changed' }
   /** the open nodes of the list changed on another device of the member */
   | { type: 'sidebar.changed'; version: number };
 
@@ -359,7 +362,11 @@ export function decodeNotice(method: string, params: unknown): Notice | null {
   if (method === 'layout.changed' && isObj(params)) {
     const project = params.project === null || params.project === undefined ? null : int(params.project, 1);
     const version = int(params.version, 0);
-    return version === null || (params.project !== null && params.project !== undefined && project === null) ? null : { type: 'layout.changed', project, version };
+    const window = params.window === undefined ? 'main' : typeof params.window === 'string' && /^[a-z0-9-]{1,32}$/.test(params.window) ? params.window : null;
+    return version === null || window === null || (params.project !== null && params.project !== undefined && project === null) ? null : { type: 'layout.changed', project, version, window };
+  }
+  if (method === 'windows.changed') {
+    return { type: 'windows.changed' };
   }
   return null;
 }

@@ -87,7 +87,7 @@ describe('the place shown, kept for both views', () => {
       props: { session, images, openLink: () => undefined, drafts: createDrafts(storage), history: createInputHistory(storage), place }, global, attachTo: document.body,
     });
     await flushPromises();
-    expect(session.calls.layout).toHaveBeenCalledWith(8);
+    expect(session.calls.layout).toHaveBeenCalledWith(8, 'main');
     expect(view.get('[role="tab"][aria-selected="true"]').attributes('data-console-tab-chat'), 'the chat of the chat view is the console on screen').toBe('ws:c3');
 
     await view.get('[data-console-tab-chat="ws:c2"]').trigger('click');
@@ -96,7 +96,7 @@ describe('the place shown, kept for both views', () => {
     session.calls.layout.mockResolvedValue({ layout: preset('one', []) as unknown as Record<string, unknown>, version: 1, dropped: [] });
     view.getComponent(ProjectMenu).vm.$emit('pick', 5);
     await flushPromises();
-    expect(session.calls.layout).toHaveBeenLastCalledWith(5);
+    expect(session.calls.layout).toHaveBeenLastCalledWith(5, 'main');
     expect(place.get(), 'a project without consoles shows its page in the chat view').toEqual({ shown: { kind: 'project', id: 5 }, project: 5 });
     view.getComponent(ProjectMenu).vm.$emit('pick', null);
     await flushPromises();

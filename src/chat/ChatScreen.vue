@@ -9,12 +9,14 @@ import type { Session } from '../app/session.js';
 import { useMedia } from '../app/media.js';
 import { useStartRun } from '../app/start-run.js';
 import { createViewer, type StartRun } from '../app/viewer.js';
+import type { AppWindow } from '../app/windows.js';
 import { t } from '../i18n.js';
 import type { FileRef } from '../protocol/index.js';
 import { own, personalChat } from '../state/index.js';
 import ChatMembers from './ChatMembers.vue';
 import ChatPane from './ChatPane.vue';
 import ChatSidebar from './ChatSidebar.vue';
+import ChatTabs from './ChatTabs.vue';
 import ViewerPanel from '../viewer/ViewerPanel.vue';
 import ProjectPage from './ProjectPage.vue';
 import './words.js';
@@ -35,6 +37,8 @@ const props = defineProps<{
   start?: string | null;
   /** a run a link named: it opens in the panel */
   startRun?: StartRun | null;
+  /** the window of the app this view is in: its tabs of chats (spec: brief/client-app.md#окна-приложения) */
+  win?: AppWindow | undefined;
 }>();
 const emit = defineEmits<{ started: []; startedRun: [] }>();
 
@@ -44,8 +48,10 @@ const personal = computed(() => (agent.value.member === null ? null : personalCh
 const drafts = props.drafts ?? createDrafts();
 // the chat view opens where it (or the console view) was left: the place is one for both and kept on the device
 // spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — одно место на оба вида
-const place = props.place ?? createPlace();
-const kept = place.get().shown;
+const place = props.place ?? props.win?.place ?? createPlace();
+const tabbed = computed(() => props.win?.enabled.value === true);
+const keptActive = props.win?.self.value.active ?? null;
+const kept: Shown = keptActive !== null && tabbed.value ? { kind: 'chat', id: keptActive } : place.get().shown;
 const keptGone = kept?.kind === 'chat' && agent.value.connection === 'online' && Object.keys(agent.value.chats).length > 0
   && kept.id !== personal.value && !Object.hasOwn(agent.value.chats, kept.id);
 const picked = ref<Shown>(keptGone ? null : kept);
@@ -70,9 +76,75 @@ watch(activeChat, chat => viewer.keep(chat));
 useStartRun({ session: () => props.session, viewer, start: () => props.startRun ?? null, started: () => emit('startedRun') });
 
 function openChat(id: string): void {
-  pick({ kind: 'chat', id });
   narrowOpen.value = false;
+  const win = props.win;
+  if (win === undefined || !tabbed.value || win.self.value.chats.includes(id)) {
+    win?.update({ active: id });
+    pick({ kind: 'chat', id });
+    return;
+  }
+  // a chat is in one window of the member: the window that holds it comes forward, else it is a tab of this one
+  void win.focusElsewhere(id).then((elsewhere) => {
+    if (!elsewhere) {
+      win.update({ chats: [...win.self.value.chats, id], active: id });
+      pick({ kind: 'chat', id });
+    }
+  });
 }
+
+/** Closes a tab: the one before it opens; the last tab of a window that is not the first closes the window. */
+function closeTab(chat: string): void {
+  const win = props.win;
+  if (win === undefined) {
+    return;
+  }
+  const rest = win.self.value.chats.filter(c => c !== chat);
+  if (rest.length === 0) {
+    win.release(chat);
+    pick(null);
+    return;
+  }
+  const at = win.self.value.chats.indexOf(chat);
+  win.update({ chats: rest, active: win.self.value.active === chat ? rest[Math.max(0, at - 1)] ?? null : win.self.value.active });
+}
+
+// the open tab of the window is the chat shown: it changes when a tab is taken from or given to another window
+watch(() => props.win?.self.value.active ?? null, (active) => {
+  if (!tabbed.value) {
+    return;
+  }
+  if (active !== null && activeChat.value !== active) {
+    pick({ kind: 'chat', id: active });
+  } else if (active === null && picked.value?.kind === 'chat' && !(props.win?.self.value.chats ?? []).includes(picked.value.id)) {
+    pick(null);
+  }
+});
+
+// a tab of another window let go over this one: it moves here
+const ownDrag = ref(false);
+const dropZone = ref(false);
+function onDragOver(e: DragEvent): void {
+  if (props.win === undefined || ownDrag.value || !props.win.carriesTab(e.dataTransfer)) {
+    return;
+  }
+  e.preventDefault();
+  if (e.dataTransfer !== null) {
+    e.dataTransfer.dropEffect = 'move';
+  }
+  dropZone.value = true;
+}
+function onDrop(e: DragEvent): void {
+  dropZone.value = false;
+  const got = props.win?.dropped(e.dataTransfer) ?? null;
+  if (got === null) {
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  props.win!.took(got.chat, got.from);
+  pick({ kind: 'chat', id: got.chat });
+}
+const titleOfChat = (chat: string): string => (chat === personal.value ? t('privateChat') : own(agent.value.chats, chat)?.title ?? chat);
 
 /** The chat a run went in; on a narrow window the panel over it goes. */
 function openFromRun(id: string): void {
@@ -143,32 +215,36 @@ watch(() => agent.value.connection === 'online', (online) => {
 </script>
 
 <template>
-  <div class="flex min-h-0 min-w-0 flex-1" data-chat-screen>
+  <div class="flex min-h-0 min-w-0 flex-1" data-chat-screen @dragstart="ownDrag = true" @dragend="ownDrag = false">
     <aside class="hidden w-72 shrink-0 border-e border-default lg:block">
-      <ChatSidebar :session="session" :active="activeChat" :active-project="activeProject" @open="openChat" @files="openWith" @project="openProject" @members="membersOf = $event" />
+      <ChatSidebar :session="session" :active="activeChat" :active-project="activeProject" :win="win" @open="openChat" @files="openWith" @project="openProject" @members="membersOf = $event" />
     </aside>
     <USlideover v-model:open="narrowOpen" side="left" :title="t('chats')" class="lg:hidden" :ui="{ body: 'p-0 sm:p-0' }">
       <template #body>
-        <ChatSidebar :session="session" :active="activeChat" :active-project="activeProject" @open="openChat" @project="openProject" @members="membersOf = $event" />
+        <ChatSidebar :session="session" :active="activeChat" :active-project="activeProject" :win="win" @open="openChat" @project="openProject" @members="membersOf = $event" />
       </template>
     </USlideover>
-    <ChatPane
-      v-if="shown?.kind === 'chat'"
-      ref="pane"
-      :session="session"
-      :chat="shown.id"
-      :images="images"
-      :viewer="viewer"
-      :drafts="drafts"
-      :open-link="openLink"
-      :download="download"
-      @sidebar="narrowOpen = true"
-      @project="openProject"
-      @members="membersOf = $event"
-      @gone="picked = null"
-    />
-    <ProjectPage v-else-if="shown?.kind === 'project'" :session="session" :project="shown.id" @open="openChat" @sidebar="narrowOpen = true" @members="membersOf = $event" />
-    <p v-else class="flex flex-1 items-center justify-center text-sm text-muted">{{ t('state.' + agent.connection) }}</p>
+    <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" @dragover.capture="onDragOver" @dragleave.self="dropZone = false" @drop.capture="onDrop">
+      <ChatTabs v-if="win !== undefined && tabbed" :session="session" :win="win" :title-of="titleOfChat" @open="openChat" @close="closeTab" />
+      <div v-if="dropZone" class="pointer-events-none absolute inset-1 z-30 flex items-center justify-center rounded border-2 border-dashed border-primary bg-default/80 text-sm" data-window-drop>{{ t('window.dropHere') }}</div>
+      <ChatPane
+        v-if="shown?.kind === 'chat'"
+        ref="pane"
+        :session="session"
+        :chat="shown.id"
+        :images="images"
+        :viewer="viewer"
+        :drafts="drafts"
+        :open-link="openLink"
+        :download="download"
+        @sidebar="narrowOpen = true"
+        @project="openProject"
+        @members="membersOf = $event"
+        @gone="picked = null"
+      />
+      <ProjectPage v-else-if="shown?.kind === 'project'" :session="session" :project="shown.id" @open="openChat" @sidebar="narrowOpen = true" @members="membersOf = $event" />
+      <p v-else class="flex flex-1 items-center justify-center text-sm text-muted">{{ t('state.' + agent.connection) }}</p>
+    </div>
     <ViewerPanel :viewer="viewer" :session="session" :images="images" :download="download" :mode="wide ? 'side' : 'full'" opens-chats @open="openFromRun" />
     <ChatMembers v-if="membersItem !== null && membersItem.kind === 'shared'" :open="true" :session="session" :chat="membersItem" @close="membersOf = null" />
   </div>

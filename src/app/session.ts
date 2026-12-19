@@ -6,14 +6,14 @@
 import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-models.js';
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, RpcError, systemClock, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
+  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
 import { offlineWriter, QUEUE_FRESH, readOffline, type OfflineStore } from './offline.js';
 import {
-  agentAdded, chatMarked, chatsLoaded, layoutLoaded, sidebarLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
+  agentAdded, chatMarked, chatsLoaded, layoutLoaded, sidebarLoaded, windowKept, windowRemoved, windowsLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
   offlineRestored, own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
   unreadBumped, type AgentState, type ClientState,
 } from '../state/index.js';
@@ -168,10 +168,16 @@ export interface Session {
   machineCode(os: string, arch: string): Promise<MachineCode | { error: string }>;
   /** the commands of the member, asked once per session */
   commands(): Promise<Command[]>;
-  /** The layout of the console view of a project (null — chats without a project) as the server keeps it. */
-  layout(project: number | null): Promise<Layout | null>;
-  /** Keeps the layout of a project on the server; the new version, or null when it was refused. */
-  putLayout(project: number | null, layout: Record<string, unknown>): Promise<number | null>;
+  /** The layout of the console view of a project (null — chats without a project) in a window, as the server keeps it. */
+  layout(project: number | null, window?: string): Promise<Layout | null>;
+  /** Keeps the layout of a project in a window on the server; the new version, or null when it was refused. */
+  putLayout(project: number | null, layout: Record<string, unknown>, window?: string): Promise<number | null>;
+  /** The windows of the app of the member, read again (`windows` in the features); null — refused or not offered. */
+  windows(): Promise<AppWindowRecord[] | null>;
+  /** Keeps a window; it is in the state at once. */
+  putWindow(window: AppWindowRecord): Promise<AppWindowRecord | null>;
+  /** Forgets a window of the app. */
+  removeWindow(id: string): Promise<boolean>;
   /**
    * The text of a dictation (a sound recorded holding the space bar) for an input; null — refused or not recognised,
    * the reason in `error`.
@@ -756,11 +762,31 @@ export function createSession(options: SessionOptions): Session {
     modelCatalog: (category, query) => client.manageCatalog(category, query).catch(() => []),
     settings: () => client.settings().catch((e: unknown) => ({ error: messageOf(e) })),
     machineCode: (os, arch) => client.machineCode(os, arch).catch((e: unknown) => ({ error: messageOf(e) })),
-    layout: (project) => ask(async () => {
-      const got = await client.layout(project);
-      apply(s => layoutLoaded(s, AGENT, project, got.layout, got.version, got.dropped));
+    layout: (project, window = MAIN_WINDOW) => ask(async () => {
+      const got = await client.layout(project, window);
+      apply(s => layoutLoaded(s, AGENT, project, got.layout, got.version, got.dropped, window));
       return got;
     }),
+    // spec: brief/client-app.md#окна-приложения (main repository)
+    windows: () => (has('windows') ? ask(async () => {
+      const items = await client.windows();
+      apply(s => windowsLoaded(s, AGENT, items));
+      return items;
+    }) : Promise.resolve(null)),
+    putWindow: (window) => {
+      if (!has('windows')) {
+        return Promise.resolve(null);
+      }
+      apply(s => windowKept(s, AGENT, window));
+      return client.putWindow(window).catch(() => null);
+    },
+    removeWindow: (id) => {
+      if (!has('windows')) {
+        return Promise.resolve(false);
+      }
+      apply(s => windowRemoved(s, AGENT, id));
+      return client.removeWindow(id).catch(() => false);
+    },
     async dictate(sound, type, model) {
       const put = options.putFile;
       const me = agent.value.member;
@@ -849,9 +875,9 @@ export function createSession(options: SessionOptions): Session {
       apply(s => sidebarLoaded(s, AGENT, version));
       return version;
     }) : Promise.resolve(null)),
-    putLayout: (project, layout) => ask(async () => {
-      const version = await client.putLayout(project, layout);
-      apply(s => layoutLoaded(s, AGENT, project, layout, version));
+    putLayout: (project, layout, window = MAIN_WINDOW) => ask(async () => {
+      const version = await client.putLayout(project, layout, window);
+      apply(s => layoutLoaded(s, AGENT, project, layout, version, [], window));
       return version;
     }),
     commands() {

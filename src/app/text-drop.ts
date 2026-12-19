@@ -24,9 +24,10 @@ function watch(): void {
   window.addEventListener('drop', over);
 }
 
-/** Whether a drag carries text to insert: not files, not a pane or a tab. */
+/** Whether a drag carries text to insert: not files, not a pane or a tab (also one of another window of the app). */
 export function carriesText(dt: DataTransfer | null | undefined): boolean {
-  return Array.from(dt?.types ?? []).includes('text/plain') && !hasFiles(dt) && origin?.closest('[draggable="true"]') == null;
+  const types = Array.from(dt?.types ?? []);
+  return types.includes('text/plain') && !types.includes('application/x-mercurius-tab') && !hasFiles(dt) && origin?.closest('[draggable="true"]') == null;
 }
 
 /**

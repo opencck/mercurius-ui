@@ -17,6 +17,8 @@ import ChatCreate from './ChatCreate.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import SidebarRow from './SidebarRow.vue';
 import { fill } from './words.js';
+import { windowItems } from '../app/windows-menu.js';
+import type { AppWindow } from '../app/windows.js';
 
 // The left side of the chat view: the private chat with the agent, search, a new chat, the pinned chats, then chats
 // without a project and each project with its chats; archived ones folded at the end of their group. Several chats of
@@ -25,7 +27,7 @@ import { fill } from './words.js';
 // chats it has, the unread and a running turn; what the member unfolded is kept on the server for all their devices.
 // spec: brief/client-app.md#вид-чат (main repository) — слева проекты и их чаты
 // spec: brief/client-app.md#чаты-клиентского-приложения (main repository) — выбор нескольких чатов
-const props = defineProps<{ session: Session; active: string | null; activeProject: number | null }>();
+const props = defineProps<{ session: Session; active: string | null; activeProject: number | null; /** the window of the app the list is in */ win?: AppWindow | undefined }>();
 const emit = defineEmits<{ open: [chat: string]; files: [chat: string, files: File[]]; project: [project: number]; members: [chat: string] }>();
 
 // files — from the system or a picture of another chat — dropped on a chat of the list open it and wait in its input
@@ -192,8 +194,11 @@ async function create(kind: 'private' | 'shared', title: string, project: number
 
 /** What the list adds to the menu of a row: the chosen chats together, or this one alone. */
 function rowMenu(c: SidebarChat): MenuSections {
+  // spec: brief/client-app.md#окна-приложения (main repository) — a chat of the list opens in a new window
+  const held = props.win?.others.value.some(w => w.chats.includes(c.chat.id)) ?? true;
+  const windows = held ? [] : windowItems(props.win, c.chat.id, id => own(agent.value.chats, id)?.title ?? id, false);
   if (c.chat.kind === 'place' || !online.value) {
-    return [];
+    return windows.length > 0 ? [windows] : [];
   }
   if (chosen.value.has(c.chat.id) && selection.value.ids.length > 1) {
     const n = selection.value.ids.length;
@@ -204,6 +209,7 @@ function rowMenu(c: SidebarChat): MenuSections {
   }
   const manages = mayManage(c.chat);
   return [
+    windows,
     [
       ...deedsOf(props.session, c.chat).filter(d => d !== 'delete').map(d => ({ label: t('action.' + d), icon: DEED_ICONS[d], run: () => { deed.value = { chat: c.chat.id, what: d }; } })),
       ...(manages ? [{ label: t(c.chat.archived ? 'action.unarchive' : 'action.archive'), icon: 'i-lucide-archive', run: () => void props.session.archiveChat(c.chat.id, !c.chat.archived) }] : []),

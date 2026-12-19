@@ -1,4 +1,4 @@
-import type { AgentSection, ManageRead, ModelsBoard, ProjectPage, Setting } from '../../src/protocol/index.js';
+import type { AgentSection, AppWindowRecord, ManageRead, ModelsBoard, ProjectPage, Setting } from '../../src/protocol/index.js';
 import { sampleBoard, sampleManage, samplePage, sampleSettings } from '../../stories/manage-sample.js';
 import { vi } from 'vitest';
 import { computed, ref, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
@@ -75,7 +75,10 @@ function makeCalls() {
     retry: vi.fn(),
     drop: vi.fn(),
     press: vi.fn(() => Promise.resolve()),
-    layout: vi.fn((_project: number | null) => Promise.resolve<{ layout: Record<string, unknown>; version: number; dropped: string[] } | null>({ layout: {}, version: 0, dropped: [] })),
+    layout: vi.fn((_project: number | null, _window?: string) => Promise.resolve<{ layout: Record<string, unknown>; version: number; dropped: string[] } | null>({ layout: {}, version: 0, dropped: [] })),
+    windows: vi.fn(() => Promise.resolve<AppWindowRecord[] | null>(null)),
+    putWindow: vi.fn((w: AppWindowRecord) => Promise.resolve<AppWindowRecord | null>(w)),
+    removeWindow: vi.fn((_id: string) => Promise.resolve(true)),
     dictate: vi.fn((_sound: Blob, _type: string) => Promise.resolve<string | null>('dictated words')),
     openSpeechStream: vi.fn(() => Promise.resolve(null)),
     openConversation: vi.fn((_chat: string, _options?: { speakers?: boolean; voice?: string }) => Promise.resolve(null)),
@@ -85,7 +88,7 @@ function makeCalls() {
     refreshFeatures: vi.fn(() => Promise.resolve()),
     sidebarNodes: vi.fn(() => Promise.resolve<{ nodes: Record<string, boolean>; version: number } | null>(null)),
     putSidebarNodes: vi.fn((_nodes: Record<string, boolean>) => Promise.resolve<number | null>(null)),
-    putLayout: vi.fn((_project: number | null, _layout: Record<string, unknown>) => Promise.resolve<number | null>(1)),
+    putLayout: vi.fn((_project: number | null, _layout: Record<string, unknown>, _window?: string) => Promise.resolve<number | null>(1)),
     manage: vi.fn((what: ManageRead) => Promise.resolve(sampleManage(what))),
     manageModels: vi.fn(() => Promise.resolve<ModelsBoard | { error: string }>(sampleBoard)),
     projectPage: vi.fn((_p: number) => Promise.resolve<ProjectPage | { error: string }>(samplePage)),

@@ -25,6 +25,8 @@ import InlineTitle from '../components/InlineTitle.vue';
 import ChatMenu from './ChatMenu.vue';
 import { useStartRun } from '../app/start-run.js';
 import { createViewer, type StartRun } from '../app/viewer.js';
+import { windowItems } from '../app/windows-menu.js';
+import type { AppWindow } from '../app/windows.js';
 import ViewerPanel from '../viewer/ViewerPanel.vue';
 import ConsolePane from './ConsolePane.vue';
 import ConsoleTab from './ConsoleTab.vue';
@@ -53,8 +55,13 @@ const props = defineProps<{
   place?: PlaceStore;
   /** a run a link named: it opens in the panel */
   startRun?: StartRun | null;
+  /** the window of the app this view is in: its own layout, consoles moved between windows */
+  win?: AppWindow | undefined;
 }>();
 const emit = defineEmits<{ startedRun: [] }>();
+// spec: brief/client-app.md#окна-приложения (main repository) — a layout of each window, consoles moved between them
+const winId = props.win?.id ?? 'main';
+const tiled = computed(() => props.win?.enabled.value === true);
 
 /** a change of the layout is written this long after the last one */
 const SAVE_AFTER = 1000;
@@ -66,8 +73,8 @@ const history = props.history ?? createInputHistory();
 // the console view opens on the project the chat view (or itself) was left in, and tells the project and the console
 // on screen back: the place is one for both views and kept on the device
 // spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — одно место на оба вида
-const place = props.place ?? createPlace();
-const projectId = ref<number | null>(place.get().project ?? null);
+const place = props.place ?? props.win?.place ?? createPlace();
+const projectId = ref<number | null>(place.get().project ?? props.win?.self.value.project ?? null);
 /** the chat of the active pane of the tiling */
 const activeWide = ref<string | null>(null);
 const api = shallowRef<DockviewApi | null>(null);
@@ -155,6 +162,7 @@ function chatMenu(chat: string): MenuSections {
   const deeds = deedsOf(props.session, item);
   return [
     chatSettings(props.session, item, t, () => { membersOf.value = chat; }),
+    windowItems(props.win, chat, titleOf),
     [
       ...deeds.filter(d => d !== 'delete').map(row),
       ...(mayManage(item) ? [{ label: t('action.archive'), icon: 'i-lucide-archive', run: () => void archive(chat) }] : []),
@@ -281,24 +289,35 @@ watch(activeChat, () => {
 async function load(): Promise<void> {
   const at = projectId.value;
   ready = false;
-  if (agent.value.connection !== 'online') {
-    // no link yet: a default for now, read when the link is up (the watch below), no error to show
-    apply(preset('one', chats.value.slice(0, 1)));
+  // a window that is not the first one reads its layout once it knows its own tabs: a new window starts with them
+  if (props.win !== undefined && !props.win.main && tiled.value && !agent.value.windows.loaded) {
     return;
   }
-  const got = await props.session.layout(at);
+  if (agent.value.connection !== 'online') {
+    // no link yet: a default for now, read when the link is up (the watch below), no error to show
+    apply(fallback());
+    return;
+  }
+  const got = await props.session.layout(at, winId);
   if (at !== projectId.value) {
     return;
   }
   if (got === null) {
-    apply(preset('one', chats.value.slice(0, 1)));
+    apply(fallback());
     return;
   }
   writtenVersion = got.version;
   dropped.value = got.dropped.length > 0;
-  apply(readEnvelope(got.layout) ?? preset('one', chats.value.slice(0, 1)));
+  const read = readEnvelope(got.layout);
+  apply(read === null || read.panes.length === 0 ? fallback() : read);
   ready = true;
   tell();
+}
+
+/** A layout to start with: a window given its tabs shows them, else the first chat of the project. */
+function fallback(): Envelope {
+  const own = props.win?.self.value.chats ?? [];
+  return own.length > 0 && !(props.win?.main ?? true) ? preset(own.length > 1 ? 'columns' : 'one', own) : preset('one', chats.value.slice(0, 1));
 }
 
 /** Writes the layout of the project, if it changed since it was last read or written. */
@@ -309,7 +328,7 @@ function write(at: number | null, next: Envelope): void {
   }
   lastJson = json;
   writing += 1;
-  void props.session.putLayout(at, next as unknown as Record<string, unknown>).then((v) => {
+  void props.session.putLayout(at, next as unknown as Record<string, unknown>, winId).then((v) => {
     writing -= 1;
     if (v !== null) {
       writtenVersion = v;
@@ -323,7 +342,7 @@ function write(at: number | null, next: Envelope): void {
 
 /** Reads the layout again when a device other than this one changed it. */
 function takeChange(): void {
-  const known = own(agent.value.layouts, layoutKey(projectId.value));
+  const known = own(agent.value.layouts, layoutKey(projectId.value, winId));
   if (known?.stale === true && known.version !== writtenVersion) {
     void load();
   }
@@ -351,6 +370,40 @@ function onReady(e: DockviewReadyEvent): void {
   e.api.onDidLayoutChange(() => {
     readOpened();
     save();
+    tellWindow();
+  });
+  // spec: brief/client-app.md#окна-приложения (main repository) — a console dragged to another window moves there; let
+  //       go out of every window — a new window (the desktop)
+  e.api.onWillDragPanel((drag) => {
+    const chat = (drag.panel.params as { chat?: string } | undefined)?.chat;
+    if (props.win !== undefined && tiled.value && chat !== undefined && drag.nativeEvent instanceof DragEvent) {
+      props.win.dragStart(drag.nativeEvent, chat);
+      draggedChat = chat;
+    }
+  });
+  e.api.onUnhandledDragOver((over) => {
+    if (props.win !== undefined && tiled.value && over.nativeEvent instanceof DragEvent && props.win.carriesTab(over.nativeEvent.dataTransfer)) {
+      over.accept();
+    }
+  });
+  e.api.onDidDrop((drop) => {
+    const got = drop.nativeEvent instanceof DragEvent ? props.win?.dropped(drop.nativeEvent.dataTransfer) ?? null : null;
+    if (got === null || props.win === undefined) {
+      return;
+    }
+    const at = drop.group ?? e.api.activeGroup;
+    const where = drop.position === 'center' ? undefined : drop.position;
+    if (!e.api.panels.some(p => (p.params as { chat?: string } | undefined)?.chat === got.chat)) {
+      e.api.addPanel({
+        id: paneId(),
+        component: CONSOLE_COMPONENT,
+        title: titleOf(got.chat),
+        params: { chat: got.chat },
+        renderer: 'always',
+        ...(at === undefined ? {} : { position: where === undefined ? { referenceGroup: at.id } : { referenceGroup: at.id, direction: where } }),
+      });
+    }
+    props.win.took(got.chat, got.from);
   });
   // the pane made active (a click, Ctrl+Alt+arrows, a chat opened from the palette) gets the caret in its input, so the
   // person types at once; the focus is not taken from a field or a dialog outside the tiling
@@ -395,12 +448,18 @@ watch(() => agent.value.connection === 'online', (online) => {
     void load();
   }
 });
+// the windows were read: a window waiting for its tabs reads its layout now
+watch(() => agent.value.windows.loaded, (loaded) => {
+  if (loaded && !ready) {
+    void load();
+  }
+});
 
 // another device of the member changed the layout of this project: take it
 // The server tells every device of the member, the writing one too, and the notice comes before the answer to the
 // write: while a write of this view is on its way the notice waits for its version, or the view would take its own
 // change for another's and build its consoles anew.
-watch(() => own(agent.value.layouts, layoutKey(projectId.value)), () => {
+watch(() => own(agent.value.layouts, layoutKey(projectId.value, winId)), () => {
   if (writing === 0) {
     takeChange();
   }
@@ -612,7 +671,38 @@ let media: MediaQueryList | null = null;
 const onMedia = (e: MediaQueryListEvent): void => {
   narrow.value = e.matches;
 };
+// --- the windows of the app: the consoles of this window are its tabs; one taken by another window goes from here
+let draggedChat: string | null = null;
+function onDragEnd(): void {
+  if (draggedChat !== null) {
+    props.win?.dragEnd(draggedChat);
+    draggedChat = null;
+  }
+}
+/** Tells the window the chats of its consoles and the one on screen. */
+function tellWindow(): void {
+  if (props.win === undefined || !tiled.value || narrow.value || !ready) {
+    return;
+  }
+  const panes = (api.value?.panels ?? []).map(p => (p.params as { chat?: string } | undefined)?.chat).filter((c): c is string => c !== undefined);
+  props.win.update({ view: 'console', chats: panes, active: activeWide.value ?? panes[0] ?? null });
+}
+const stopTaken = props.win?.onTaken((chat) => {
+  if (narrow.value) {
+    dropNarrow(c => c === chat);
+    return;
+  }
+  const panel = api.value?.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === chat);
+  if (panel !== undefined) {
+    api.value?.removePanel(panel);
+  }
+});
+const stopTake = props.win?.onTake((chat) => {
+  openChat(chat);
+});
+
 onMounted(() => {
+  window.addEventListener('dragend', onDragEnd, true);
   window.addEventListener('keydown', onKey);
   media = window.matchMedia(NARROW);
   media.addEventListener('change', onMedia);
@@ -620,6 +710,9 @@ onMounted(() => {
   screen.value?.addEventListener('wheel', onWheel, { passive: false });
 });
 onUnmounted(() => {
+  window.removeEventListener('dragend', onDragEnd, true);
+  stopTaken?.();
+  stopTake?.();
   window.removeEventListener('keydown', onKey);
   media?.removeEventListener('change', onMedia);
   if (saveTimer !== null) {

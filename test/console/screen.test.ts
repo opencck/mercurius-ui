@@ -252,7 +252,7 @@ describe('the console view on a narrow screen', () => {
     session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 3, dropped: [] });
     // the server tells every device of the member, the writing one too, before it answers the write
     session.calls.putLayout.mockImplementation(() => {
-      session.set(s => noticeReceived(s, 'main', { type: 'layout.changed', project: null, version: 4 }));
+      session.set(s => noticeReceived(s, 'main', { type: 'layout.changed', project: null, version: 4, window: 'main' }));
       return Promise.resolve(4);
     });
     const view = screen(session);
@@ -266,7 +266,7 @@ describe('the console view on a narrow screen', () => {
     expect(session.calls.layout, 'the layout is not read again').toHaveBeenCalledTimes(1);
     expect(view.get('[data-console]').element, 'the console stays as it is').toBe(node);
 
-    session.set(s => noticeReceived(s, 'main', { type: 'layout.changed', project: null, version: 9 }));
+    session.set(s => noticeReceived(s, 'main', { type: 'layout.changed', project: null, version: 9, window: 'main' }));
     await flushPromises();
     expect(session.calls.layout, 'a change of another device is taken').toHaveBeenCalledTimes(2);
     view.unmount();

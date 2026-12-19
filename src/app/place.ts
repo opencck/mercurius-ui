@@ -17,9 +17,9 @@ export interface PlaceStore {
 const NONE: Place = { shown: null, project: null };
 const isProject = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 
-function read(storage: SettingsStorage): Place {
+function read(storage: SettingsStorage, key: string): Place {
   try {
-    const v = JSON.parse(storage.get(PLACE_KEY) ?? 'null') as { shown?: { kind?: unknown; id?: unknown } | null; project?: unknown } | null;
+    const v = JSON.parse(storage.get(key) ?? 'null') as { shown?: { kind?: unknown; id?: unknown } | null; project?: unknown } | null;
     if (v === null || typeof v !== 'object') {
       return NONE;
     }
@@ -39,11 +39,16 @@ function read(storage: SettingsStorage): Place {
   }
 }
 
-export function createPlace(storage: SettingsStorage = defaultStorage()): PlaceStore {
+/**
+ * The place of a window of the app: the first window keeps it as before, another one under its own key — each window
+ * shows its own chat and project (spec: brief/client-app.md#окна-приложения).
+ */
+export function createPlace(storage: SettingsStorage = defaultStorage(), window = 'main'): PlaceStore {
+  const key = window === 'main' ? PLACE_KEY : PLACE_KEY + '.' + window;
   return {
-    get: () => read(storage),
+    get: () => read(storage, key),
     set: (place) => {
-      storage.set(PLACE_KEY, JSON.stringify(place));
+      storage.set(key, JSON.stringify(place));
     },
   };
 }

@@ -4,6 +4,7 @@
 // spec: brief/client-app.md#протокол-клиентского-приложения (main repository)
 // spec: brief/client-app.md#раскладка-панелей (main repository)
 // spec: brief/client-app.md#досылка-и-квитанции (main repository) — a send keeps its clientId until its receipt
+import type { AppWindowRecord } from '../protocol/windows.js';
 import type { AgentSection } from '../protocol/manage.js';
 import type { ChatItem, Hello, HistoryPage, Limits, Project, Receipt } from '../protocol/api.js';
 import type { Outgoing } from '../protocol/client.js';
@@ -50,6 +51,8 @@ export type AgentState = {
   choices: Record<string, number>;
   /** the open nodes of the list of chats: the version last read or written, and whether another device changed them */
   sidebar: { version: number; stale: boolean };
+  /** the windows of the app of the member; `stale` — another window or device changed them (spec: brief/client-app.md#окна-приложения) */
+  windows: { items: AppWindowRecord[]; loaded: boolean; stale: number };
 };
 
 export type ClientState = { agents: Record<string, AgentState>; current: string | null };
@@ -77,9 +80,12 @@ export const emptyState = (): ClientState => ({ agents: record(), current: null 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
   id, title, server, connection: 'idle', detail: null, greeted: false, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], manage: [],
   projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false, choices: record(), sidebar: { version: 0, stale: false },
+  windows: { items: [], loaded: false, stale: 0 },
 });
 
-export const layoutKey = (project: number | null): string => (project === null ? 'none' : String(project));
+/** The key of a layout: its project, and its window when it is not the first one. */
+export const layoutKey = (project: number | null, window = 'main'): string =>
+  (project === null ? 'none' : String(project)) + (window === 'main' ? '' : '@' + window);
 
 /** The personal chat of a member: the chat of the messenger ws the WebSocket API writes into. */
 export const personalChat = (memberId: number): string => `ws:p${memberId}`;
@@ -208,7 +214,10 @@ export const noticeReceived = (s: ClientState, id: string, notice: Notice): Clie
     if (notice.type === 'sidebar.changed') {
       return notice.version > a.sidebar.version ? { ...a, sidebar: { version: notice.version, stale: true } } : a;
     }
-    const key = layoutKey(notice.project);
+    if (notice.type === 'windows.changed') {
+      return { ...a, windows: { ...a.windows, stale: a.windows.stale + 1 } };
+    }
+    const key = layoutKey(notice.project, notice.window);
     const known = own(a.layouts, key);
     if (known !== undefined && known.version >= notice.version) {
       return a;
@@ -221,8 +230,19 @@ export const noticeReceived = (s: ClientState, id: string, notice: Notice): Clie
 export const sidebarLoaded = (s: ClientState, id: string, version: number): ClientState =>
   withAgent(s, id, a => ({ ...a, sidebar: { version: Math.max(version, a.sidebar.version), stale: false } }));
 
-export const layoutLoaded = (s: ClientState, id: string, project: number | null, layout: Record<string, unknown>, version: number, dropped: string[] = []): ClientState =>
-  withAgent(s, id, a => ({ ...a, layouts: put(a.layouts, layoutKey(project), { layout, version, dropped, stale: false }) }));
+export const layoutLoaded = (s: ClientState, id: string, project: number | null, layout: Record<string, unknown>, version: number, dropped: string[] = [], window = 'main'): ClientState =>
+  withAgent(s, id, a => ({ ...a, layouts: put(a.layouts, layoutKey(project, window), { layout, version, dropped, stale: false }) }));
+
+/** The windows of the app as the server gave them. */
+export const windowsLoaded = (s: ClientState, id: string, items: AppWindowRecord[]): ClientState =>
+  withAgent(s, id, a => ({ ...a, windows: { ...a.windows, items, loaded: true } }));
+
+/** A window as this window kept it, before the server answered: the others see it at once. */
+export const windowKept = (s: ClientState, id: string, w: AppWindowRecord): ClientState =>
+  withAgent(s, id, a => ({ ...a, windows: { ...a.windows, items: a.windows.items.some(o => o.id === w.id) ? a.windows.items.map(o => (o.id === w.id ? w : o)) : [...a.windows.items, w] } }));
+
+export const windowRemoved = (s: ClientState, id: string, window: string): ClientState =>
+  withAgent(s, id, a => ({ ...a, windows: { ...a.windows, items: a.windows.items.filter(o => o.id !== window) } }));
 
 // --- sends
 

@@ -14,6 +14,7 @@ import {
   type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatContext, decodeChatContexts, decodeChatEffort, decodeChatInfo, decodeRunSteps, decodeStepDetail, type RunSteps, type StepDetail, type ChatContexts, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
   decodeProjectInfo, type ChatInfo, type ChatMember, type ChatModels, type ProjectFiles, type ProjectInfo,
 } from './api.js';
+import { decodeKeptWindow, decodeWindows, MAIN_WINDOW, type AppWindowRecord } from './windows.js';
 import { Connection, systemClock, type Clock, type Dial, type State } from './connection.js';
 import { decodeEvent, decodeNotice, type ChatEvent, type Notice } from './events.js';
 import { decodeManageAgent, decodeManageMcp, decodeManageProject, decodeManageSkills, decodeModelsBoard, decodeProjectPage, projectParam, type AgentSection, type ManageView, type ModelsBoard, type ProjectPage } from './manage.js';
@@ -346,13 +347,29 @@ export class AppClient {
     return this.typed('chat.stop', { chat }, decodeStopped);
   }
 
-  async layout(project: number | null): Promise<Layout> {
-    return this.typed('layout.get', { project }, decodeLayout);
+  /** The layout of a project in a window of the app (the first one without `window`). */
+  async layout(project: number | null, window: string = MAIN_WINDOW): Promise<Layout> {
+    return this.typed('layout.get', { project, ...(window === MAIN_WINDOW ? {} : { window }) }, decodeLayout);
   }
 
-  /** Keeps the layout of a project; the new version. */
-  async putLayout(project: number | null, layout: Record<string, unknown>): Promise<number> {
-    return this.typed('layout.put', { project, layout }, decodeVersion);
+  /** Keeps the layout of a project in a window of the app; the new version. */
+  async putLayout(project: number | null, layout: Record<string, unknown>, window: string = MAIN_WINDOW): Promise<number> {
+    return this.typed('layout.put', { project, layout, ...(window === MAIN_WINDOW ? {} : { window }) }, decodeVersion);
+  }
+
+  /** The windows of the app of the member (`windows` in the features). spec: brief/client-app.md#окна-приложения */
+  async windows(): Promise<AppWindowRecord[]> {
+    return this.typed('windows.list', {}, decodeWindows);
+  }
+
+  /** Keeps a window; as the server kept it. */
+  async putWindow(window: AppWindowRecord): Promise<AppWindowRecord> {
+    return this.typed('windows.put', { window }, decodeKeptWindow);
+  }
+
+  /** Forgets a window; the first one stays. */
+  async removeWindow(id: string): Promise<boolean> {
+    return this.typed('windows.remove', { id }, decodeOk);
   }
 
   async commands(): Promise<Command[]> {

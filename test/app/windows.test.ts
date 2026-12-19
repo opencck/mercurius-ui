@@ -1,0 +1,169 @@
+// spec: brief/client-app.md#окна-приложения (main repository)
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createAppWindow, webWindowHost, type AppWindow, type WindowChannel, type WindowHost } from '../../src/app/windows.js';
+import type { AppWindowRecord } from '../../src/protocol/windows.js';
+import { memoryStorage } from '../../src/settings/index.js';
+import { windowKept, windowRemoved, windowsLoaded } from '../../src/state/index.js';
+import { chat, fakeSession } from '../chat/fake-session.js';
+
+type Signal = Parameters<WindowChannel['post']>[0];
+
+/** The channel of one device: what a window posts, the others hear (not the one that posted). */
+function bus() {
+  const ears = new Set<{ fn: (s: Signal) => void; owner: object }>();
+  return (owner: object): WindowChannel => ({
+    post: (s) => queueMicrotask(() => {
+      for (const ear of [...ears]) {
+        if (ear.owner !== owner) {
+          ear.fn(s);
+        }
+      }
+    }),
+    listen(fn) {
+      const ear = { fn, owner };
+      ears.add(ear);
+      return () => ears.delete(ear);
+    },
+  });
+}
+
+function host(id: string, o: Partial<WindowHost> = {}): WindowHost {
+  return {
+    id, places: true, dragOut: true,
+    open: vi.fn(), focus: vi.fn(), close: vi.fn(),
+    pointer: vi.fn(() => Promise.resolve(null)), place: vi.fn(() => Promise.resolve(null)), setPlace: vi.fn(), onMoved: () => () => {},
+    ...o,
+  };
+}
+
+/** A session of a fake whose windows live in its state, as the real one keeps them. */
+function session(items: AppWindowRecord[] = []) {
+  const s = fakeSession({ chats: [chat('ws:a'), chat('ws:b')], features: ['windows'] });
+  s.state.value = windowsLoaded(s.state.value, 'main', items);
+  const removeWindow = vi.fn((id: string) => {
+    s.state.value = windowRemoved(s.state.value, 'main', id);
+    return Promise.resolve(true);
+  });
+  return Object.assign(s, {
+    putWindow: vi.fn((w: AppWindowRecord) => {
+      s.state.value = windowKept(s.state.value, 'main', w);
+      return Promise.resolve(w);
+    }),
+    removeWindow,
+    windows: vi.fn(() => Promise.resolve(s.agent.value.windows.items)),
+    spies: { removeWindow },
+  });
+}
+
+const rec = (id: string, chats: string[], o: Partial<AppWindowRecord> = {}): AppWindowRecord => ({ id, view: 'chat', project: null, chats, active: chats.at(-1) ?? null, place: null, ...o });
+const settle = async (ms = 0): Promise<void> => {
+  await vi.advanceTimersByTimeAsync(ms);
+};
+
+let made: AppWindow[] = [];
+afterEach(() => {
+  for (const w of made) {
+    w.dispose();
+  }
+  made = [];
+  vi.useRealTimers();
+});
+
+describe('windows of the app', () => {
+  it('gives a tab to another open window, which takes it; the emptied window goes', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', ['ws:a']), rec('w2', ['ws:b'])]);
+    const channel = bus();
+    const hostMain = host('main');
+    const host2 = host('w2');
+    const main = createAppWindow({ session: s, host: hostMain, view: 'chat', channel: channel({}), storage: memoryStorage() });
+    const second = createAppWindow({ session: s, host: host2, view: 'chat', channel: channel({}), storage: memoryStorage() });
+    made = [main, second];
+    const taken = vi.fn();
+    second.onTaken(taken);
+
+    await second.give('ws:b', 'main');
+    expect(main.self.value).toMatchObject({ chats: ['ws:a', 'ws:b'], active: 'ws:b' });
+    expect(second.self.value.chats).toEqual([]);
+    expect(taken).toHaveBeenCalledWith('ws:b');
+    await settle(500);
+    expect(s.spies.removeWindow).toHaveBeenCalledWith('w2');
+    expect(host2.close).toHaveBeenCalled();
+    expect(hostMain.close).not.toHaveBeenCalled();
+  });
+
+  it('opens a new window for a tab dragged out of every window, at the point it was let go', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', ['ws:a', 'ws:b'], { view: 'console' })]);
+    const hostMain = host('main', { pointer: vi.fn(() => Promise.resolve({ at: { x: 2400, y: 300 }, over: false })) });
+    const main = createAppWindow({ session: s, host: hostMain, view: 'console', channel: bus()({}), storage: memoryStorage() });
+    made = [main];
+    const data = new Map<string, string>();
+    main.dragStart({ dataTransfer: { setData: (k: string, v: string) => data.set(k, v) } } as unknown as DragEvent, 'ws:b');
+    main.dragEnd('ws:b');
+    await settle(1000);
+    const fresh = s.agent.value.windows.items.find(w => w.id !== 'main');
+    expect(fresh).toMatchObject({ view: 'console', chats: ['ws:b'], active: 'ws:b' });
+    expect(hostMain.open).toHaveBeenCalledWith(fresh!.id, { x: 2400, y: 300 }, null);
+    expect(main.self.value.chats).toEqual(['ws:a']);
+    expect(hostMain.close).not.toHaveBeenCalled();
+  });
+
+  it('keeps a tab let go over a window of the app, and a drop taken by another window is not doubled', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', ['ws:a', 'ws:b']), rec('w2', ['ws:x'])]);
+    const channel = bus();
+    const hostMain = host('main', { pointer: vi.fn(() => Promise.resolve({ at: { x: 10, y: 10 }, over: true })) });
+    const main = createAppWindow({ session: s, host: hostMain, view: 'chat', channel: channel({}), storage: memoryStorage() });
+    const second = createAppWindow({ session: s, host: host('w2'), view: 'chat', channel: channel({}), storage: memoryStorage() });
+    made = [main, second];
+    const data = new Map<string, string>();
+    const transfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '', types: [...data.keys()] };
+    main.dragStart({ dataTransfer: transfer } as unknown as DragEvent, 'ws:b');
+    const got = second.dropped({ ...transfer, types: [...data.keys()] } as unknown as DataTransfer);
+    expect(got).toEqual({ chat: 'ws:b', from: 'main' });
+    second.took(got!.chat, got!.from);
+    main.dragEnd('ws:b');
+    await settle(1000);
+    expect(second.self.value.chats).toEqual(['ws:x', 'ws:b']);
+    expect(main.self.value.chats).toEqual(['ws:a']);
+    // only the other window brought up at the start: no new one
+    expect(hostMain.open).toHaveBeenCalledTimes(1);
+    expect(hostMain.open).toHaveBeenCalledWith('w2', null, null);
+    expect(main.dropped({ ...transfer, types: [...data.keys()] } as unknown as DataTransfer)).toBeNull();
+  });
+
+  it('brings forward the window that holds a chat, and takes it from a window not open here', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', []), rec('w2', ['ws:b']), rec('w3', ['ws:a'])]);
+    const channel = bus();
+    const hostMain = host('main');
+    const main = createAppWindow({ session: s, host: hostMain, view: 'chat', channel: channel({}), storage: memoryStorage() });
+    const second = createAppWindow({ session: s, host: host('w2'), view: 'chat', channel: channel({}), storage: memoryStorage() });
+    made = [main, second];
+    const here = main.focusElsewhere('ws:b');
+    await settle(10);
+    expect(await here).toBe(true);
+    expect(hostMain.focus).toHaveBeenCalledWith('w2');
+
+    const away = main.focusElsewhere('ws:a');
+    await settle(1000);
+    expect(await away).toBe(false);
+    expect(s.agent.value.windows.items.find(w => w.id === 'w3')?.chats).toEqual([]);
+  });
+
+  it('brings up the other windows at their places when the first one starts', () => {
+    const place = { screen: { x: 1920, y: 0, w: 2560, h: 1400 }, x: 0, y: 0, w: 0.5, h: 1, maximized: false };
+    const s = session([rec('main', [], { place }), rec('w2', ['ws:b'], { place })]);
+    const hostMain = host('main');
+    made = [createAppWindow({ session: s, host: hostMain, view: 'chat', channel: bus()({}), storage: memoryStorage() })];
+    expect(hostMain.setPlace).toHaveBeenCalledWith(place);
+    expect(hostMain.open).toHaveBeenCalledWith('w2', null, place);
+  });
+
+  it('reads the window of a web page from its address', () => {
+    expect(webWindowHost('?window=w-2').id).toBe('w-2');
+    expect(webWindowHost('?window=../x').id).toBe('main');
+    expect(webWindowHost('').id).toBe('main');
+  });
+});
