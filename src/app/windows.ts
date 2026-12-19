@@ -73,7 +73,10 @@ type Signal =
   | { kind: 'take'; chat: string; from: string; to: string }
   | { kind: 'taken'; chat: string; from: string; to: string }
   | { kind: 'focus'; chat: string; from: string; to: string; ask: number }
-  | { kind: 'here'; chat: string; from: string; to: string; ask: number };
+  | { kind: 'here'; chat: string; from: string; to: string; ask: number }
+  /** a window open on this device says so (at its start, then now and then); `gone` — it closes */
+  | { kind: 'alive'; from: string }
+  | { kind: 'gone'; from: string };
 
 /** The channel between the windows of one device; a test gives its own. */
 export interface WindowChannel {
@@ -107,6 +110,9 @@ function readSignal(v: unknown): Signal | null {
   }
   const s = v as Record<string, unknown>;
   const kind = s.kind;
+  if (kind === 'alive' || kind === 'gone') {
+    return !validWindowId(s.from) ? null : kind === 'alive' ? { kind: 'alive', from: s.from } : { kind: 'gone', from: s.from };
+  }
   if ((kind !== 'take' && kind !== 'taken' && kind !== 'focus' && kind !== 'here') || typeof s.chat !== 'string' || s.chat === '' || s.chat.length > 200
     || !validWindowId(s.from) || !validWindowId(s.to)) {
     return null;
@@ -127,6 +133,10 @@ export interface AppWindow {
   readonly self: Ref<AppWindowRecord>;
   /** the other windows of the member */
   readonly others: ComputedRef<AppWindowRecord[]>;
+  /** the other windows a tab can be moved to now: every one on the desktop (it opens them), the open ones in the web */
+  readonly reachable: ComputedRef<AppWindowRecord[]>;
+  /** this window knows its record: kept on the server, or none was there for it */
+  readonly ready: Ref<boolean>;
   /** what this window shows: its own chat and project */
   readonly place: PlaceStore;
   /** Changes this window; kept on the server shortly after. */
@@ -155,6 +165,8 @@ export interface AppWindow {
 }
 
 const SAVE_AFTER = 400;
+/** a window open on this device says so this often; one silent three times as long is not open */
+const ALIVE_EVERY = 5000;
 const ANSWER_WITHIN = 700;
 const newId = (): string => 'w-' + Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, '').padEnd(4, '0');
 
@@ -181,6 +193,10 @@ export function createAppWindow(options: {
   const self = ref<AppWindowRecord>(known ?? blank());
   /** this window took its record as kept: until then it is the blank one, made before the windows were read */
   let adopted = known !== undefined;
+  const ready = ref(adopted || main);
+  /** the windows open on this device, by when they last said so */
+  const seen = ref<Record<string, number>>({});
+  const reachable = computed(() => others.value.filter(w => host.places || (seen.value[w.id] ?? 0) > Date.now() - 3 * ALIVE_EVERY));
   const others = computed(() => session.agent.value.windows.items.filter(w => w.id !== id));
   const takeFns = new Set<(chat: string) => void>();
   const takenFns = new Set<(chat: string) => void>();
@@ -272,6 +288,23 @@ export function createAppWindow(options: {
   }
 
   const stop = channel.listen((s) => {
+    if (s.kind === 'alive' || s.kind === 'gone') {
+      if (s.from !== id) {
+        const fresh = s.kind === 'alive' && seen.value[s.from] === undefined;
+        const next = { ...seen.value };
+        if (s.kind === 'alive') {
+          next[s.from] = Date.now();
+        } else {
+          delete next[s.from];
+        }
+        seen.value = next;
+        // a window that just opened learns of this one at once
+        if (fresh) {
+          channel.post({ kind: 'alive', from: id });
+        }
+      }
+      return;
+    }
     if (s.to !== id) {
       return;
     }
@@ -304,8 +337,9 @@ export function createAppWindow(options: {
     }
     if (to === null) {
       const fresh: AppWindowRecord = { id: newId(), view: self.value.view, project: self.value.project, chats: [chat], active: chat, place: null };
-      await session.putWindow(fresh);
+      // the window opens right away (a browser opens one only on the click itself) and waits for its record
       host.open(fresh.id, at, null);
+      await session.putWindow(fresh);
       leave(chat);
       return;
     }
@@ -398,12 +432,17 @@ export function createAppWindow(options: {
     }
     const kept = w.items.find(o => o.id === id);
     if (kept === undefined) {
-      adopted = true;
-      if (enabled.value) {
-        save();
+      // the first window makes its record; another one waits for the record the window that opened it writes
+      if (main) {
+        adopted = true;
+        ready.value = true;
+        if (enabled.value) {
+          save();
+        }
       }
     } else if (!adopted) {
       adopted = true;
+      ready.value = true;
       self.value = kept;
     } else if (saving === 0 && saveTimer === null && JSON.stringify([kept.chats, kept.active]) !== JSON.stringify([self.value.chats, self.value.active])) {
       const gone = self.value.chats.filter(c => !kept.chats.includes(c));
@@ -426,6 +465,8 @@ export function createAppWindow(options: {
       }
     }
   }, { immediate: true });
+  channel.post({ kind: 'alive', from: id });
+  const aliveTimer = setInterval(() => channel.post({ kind: 'alive', from: id }), ALIVE_EVERY);
   const stopOnline = watch(() => session.agent.value.connection === 'online' && enabled.value, (on) => {
     if (on && !session.agent.value.windows.loaded) {
       void session.windows();
@@ -453,6 +494,8 @@ export function createAppWindow(options: {
     enabled,
     self,
     others,
+    reachable,
+    ready,
     place,
     update,
     give,
@@ -473,6 +516,8 @@ export function createAppWindow(options: {
     carriesTab,
     dispose() {
       disposed = true;
+      clearInterval(aliveTimer);
+      channel.post({ kind: 'gone', from: id });
       stop();
       stopTaken();
       stopStale();

@@ -23,7 +23,7 @@ export function windowItems(win: AppWindow | null | undefined, chat: string, tit
   }
   return [
     { label: t('window.new'), icon: 'i-lucide-app-window', run: () => void win.give(chat, null) },
-    ...(inWindow ? win.others.value.map(w => ({
+    ...(inWindow ? win.reachable.value.map(w => ({
       label: fill('window.moveTo', { name: windowLabel(w, titleOf) }),
       icon: 'i-lucide-square-arrow-out-up-right',
       run: () => void win.give(chat, w.id),

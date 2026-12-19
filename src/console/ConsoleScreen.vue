@@ -290,7 +290,7 @@ async function load(): Promise<void> {
   const at = projectId.value;
   ready = false;
   // a window that is not the first one reads its layout once it knows its own tabs: a new window starts with them
-  if (props.win !== undefined && !props.win.main && tiled.value && !agent.value.windows.loaded) {
+  if (props.win !== undefined && tiled.value && !props.win.ready.value) {
     return;
   }
   if (agent.value.connection !== 'online') {
@@ -448,9 +448,9 @@ watch(() => agent.value.connection === 'online', (online) => {
     void load();
   }
 });
-// the windows were read: a window waiting for its tabs reads its layout now
-watch(() => agent.value.windows.loaded, (loaded) => {
-  if (loaded && !ready) {
+// the window knows its tabs: it reads its layout now
+watch(() => props.win?.ready.value === true, (known) => {
+  if (known && !ready) {
     void load();
   }
 });

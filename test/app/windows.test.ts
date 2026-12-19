@@ -161,6 +161,34 @@ describe('windows of the app', () => {
     expect(hostMain.open).toHaveBeenCalledWith('w2', null, place);
   });
 
+  it('offers in the web only the windows open on this device', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', ['ws:a']), rec('w2', ['ws:b']), rec('w3', [])]);
+    const channel = bus();
+    const main = createAppWindow({ session: s, host: host('main', { places: false }), view: 'chat', channel: channel({}), storage: memoryStorage() });
+    const second = createAppWindow({ session: s, host: host('w2', { places: false }), view: 'chat', channel: channel({}), storage: memoryStorage() });
+    made = [main, second];
+    await settle(10);
+    expect(main.reachable.value.map(w => w.id)).toEqual(['w2']);
+    second.dispose();
+    await settle(10);
+    expect(main.reachable.value).toEqual([]);
+  });
+
+  it('a new window waits for the record its opener writes, and writes no blank one over it', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', [])]);
+    const fresh = createAppWindow({ session: s, host: host('w-new'), view: 'chat', channel: bus()({}), storage: memoryStorage() });
+    made = [fresh];
+    await settle(1000);
+    expect(fresh.ready.value).toBe(false);
+    expect(s.agent.value.windows.items.map(w => w.id)).toEqual(['main']);
+    s.state.value = windowKept(s.state.value, 'main', rec('w-new', ['ws:b'], { view: 'console' }));
+    await settle(10);
+    expect(fresh.ready.value).toBe(true);
+    expect(fresh.self.value).toMatchObject({ view: 'console', chats: ['ws:b'] });
+  });
+
   it('reads the window of a web page from its address', () => {
     expect(webWindowHost('?window=w-2').id).toBe('w-2');
     expect(webWindowHost('?window=../x').id).toBe('main');
