@@ -125,7 +125,7 @@ function readSignal(v: unknown): Signal | null {
   const s = v as Record<string, unknown>;
   const kind = s.kind;
   if (kind === 'alive' || kind === 'gone' || kind === 'closed') {
-    return !validWindowId(s.from) ? null : { kind, from: s.from } as Signal;
+    return !validWindowId(s.from) ? null : { kind, from: s.from };
   }
   if (kind === 'close') {
     return validWindowId(s.from) && validWindowId(s.to) ? { kind, from: s.from, to: s.to } : null;
