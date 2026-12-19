@@ -76,6 +76,19 @@ describe('the chat view in a window', () => {
     view.unmount();
   });
 
+  it('opens a chat another window shows as a tab here too', async () => {
+    const s = session([rec('main', []), rec('w2', ['ws:c1'], { view: 'console' })]);
+    const win = createAppWindow({ session: s, host: host('main'), view: 'chat', channel, storage: memoryStorage() });
+    const view = mount(ChatScreen, { props: { session: s, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), win }, global, attachTo: document.body });
+    await flushPromises();
+    await view.get('[data-chat="ws:c1"]').trigger('click');
+    await flushPromises();
+    expect(win.self.value.chats).toEqual(['ws:c1']);
+    expect(s.agent.value.windows.items.find(w => w.id === 'w2')?.chats).toEqual(['ws:c1']);
+    win.dispose();
+    view.unmount();
+  });
+
   it('takes a tab of another window let go over the chat', async () => {
     const s = session([rec('main', ['ws:c1']), rec('w2', ['ws:c2'])]);
     const win = createAppWindow({ session: s, host: host('main'), view: 'chat', channel, storage: memoryStorage() });

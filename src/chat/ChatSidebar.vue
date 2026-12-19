@@ -195,8 +195,7 @@ async function create(kind: 'private' | 'shared', title: string, project: number
 /** What the list adds to the menu of a row: the chosen chats together, or this one alone. */
 function rowMenu(c: SidebarChat): MenuSections {
   // spec: brief/client-app.md#окна-приложения (main repository) — a chat of the list opens in a new window
-  const held = props.win?.others.value.some(w => w.chats.includes(c.chat.id)) ?? true;
-  const windows = held ? [] : windowItems(props.win, c.chat.id, id => own(agent.value.chats, id)?.title ?? id, false);
+  const windows = windowItems(props.win, c.chat.id, id => own(agent.value.chats, id)?.title ?? id, false);
   if (c.chat.kind === 'place' || !online.value) {
     return windows.length > 0 ? [windows] : [];
   }

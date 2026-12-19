@@ -83,13 +83,10 @@ function openChat(id: string): void {
     pick({ kind: 'chat', id });
     return;
   }
-  // a chat is in one window of the member: the window that holds it comes forward, else it is a tab of this one
-  void win.focusElsewhere(id).then((elsewhere) => {
-    if (!elsewhere) {
-      win.update({ chats: [...win.self.value.chats, id], active: id });
-      pick({ kind: 'chat', id });
-    }
-  });
+  // a chat opened here is a tab of this window, also when another window shows it (decision of the owner of the agent);
+  // a tab dragged or moved to another window still moves
+  win.update({ chats: [...win.self.value.chats, id], active: id });
+  pick({ kind: 'chat', id });
 }
 
 /** Closes a tab: the one before it opens; the last tab of a window that is not the first closes the window. */

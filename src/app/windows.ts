@@ -1,5 +1,6 @@
 // The window of the app this page is, among the other windows of the member. A window shows a view (chat or console)
-// of a project with tabs of chats; a tab is moved, never copied: a chat is in one window of the member at a time. A tab
+// of a project with tabs of chats; a tab dragged or moved is moved, never copied, while a chat opened in a window is a
+// tab of it also when another window shows it (decision of the owner of the agent 2026-12-19). A tab
 // dragged to another window is taken there, at the place of the drop; dragged out of every window — a new window opens
 // where it was let go (the desktop; the web opens windows only from a menu, a browser blocks one opened by a drag). A
 // window whose last tab left closes, the first one stays. The windows are kept on the server, the same on every device
@@ -82,8 +83,6 @@ export const TAB_TYPE = 'application/x-mercurius-tab';
 type Signal =
   | { kind: 'take'; chat: string; from: string; to: string }
   | { kind: 'taken'; chat: string; from: string; to: string }
-  | { kind: 'focus'; chat: string; from: string; to: string; ask: number }
-  | { kind: 'here'; chat: string; from: string; to: string; ask: number }
   /** a window open on this device says so (at its start, then now and then); `gone` — it closes */
   | { kind: 'alive'; from: string }
   | { kind: 'gone'; from: string }
@@ -130,12 +129,9 @@ function readSignal(v: unknown): Signal | null {
   if (kind === 'close') {
     return validWindowId(s.from) && validWindowId(s.to) ? { kind, from: s.from, to: s.to } : null;
   }
-  if ((kind !== 'take' && kind !== 'taken' && kind !== 'focus' && kind !== 'here') || typeof s.chat !== 'string' || s.chat === '' || s.chat.length > 200
+  if ((kind !== 'take' && kind !== 'taken') || typeof s.chat !== 'string' || s.chat === '' || s.chat.length > 200
     || !validWindowId(s.from) || !validWindowId(s.to)) {
     return null;
-  }
-  if (kind === 'focus' || kind === 'here') {
-    return typeof s.ask === 'number' ? { kind, chat: s.chat, from: s.from, to: s.to, ask: s.ask } : null;
   }
   return { kind, chat: s.chat, from: s.from, to: s.to };
 }
@@ -160,8 +156,6 @@ export interface AppWindow {
   update(change: Partial<Omit<AppWindowRecord, 'id'>>): void;
   /** Gives a chat of this window to another one; null — a new window, at `at` (a point of the desktop). */
   give(chat: string, to: string | null, at?: Point | null): Promise<void>;
-  /** Brings forward the window that holds the chat; false — none here holds it (it is taken from its record). */
-  focusElsewhere(chat: string): Promise<boolean>;
   /** Another window gives a chat to this one: the view shows it (the tab is in `self` already). */
   onTake(fn: (chat: string) => void): () => void;
   /** A chat of this window was taken by another one: the view lets its tab go (`self` has it no more). */
@@ -230,7 +224,6 @@ export function createAppWindow(options: {
   /** the project whose windows the first window brought up */
   let shownProject: number | null | undefined;
   let disposed = false;
-  let asks = 0;
   const waiting = new Map<string, () => void>();
 
   function save(): void {
@@ -350,16 +343,8 @@ export function createAppWindow(options: {
       take(s.chat);
       host.focus(id);
       channel.post({ kind: 'taken', chat: s.chat, from: s.from, to: id });
-    } else if (s.kind === 'taken') {
-      // `to` of a taken is the window that took it; this one is `from`
-    } else if (s.kind === 'focus') {
-      if (self.value.chats.includes(s.chat)) {
-        update({ active: s.chat });
-        channel.post({ kind: 'here', chat: s.chat, from: id, to: s.from, ask: s.ask });
-      }
-    } else {
-      waiting.get('here:' + String(s.ask))?.();
     }
+    // a taken is listened apart: it is addressed by its `from`
   });
   // a taken is addressed by its `from`: listened apart
   const stopTaken = channel.listen((s) => {
@@ -395,23 +380,6 @@ export function createAppWindow(options: {
     await session.putWindow({ ...target, chats: [...target.chats.filter(c => c !== chat), chat], active: chat });
     leave(chat);
     host.open(to, null, target.place);
-  }
-
-  async function focusElsewhere(chat: string): Promise<boolean> {
-    const holder = others.value.find(w => w.chats.includes(chat));
-    if (holder === undefined) {
-      return false;
-    }
-    const ask = ++asks;
-    const ok = answered('here:' + String(ask));
-    channel.post({ kind: 'focus', chat, from: id, to: holder.id, ask });
-    if (await ok) {
-      host.focus(holder.id);
-      return true;
-    }
-    // no window here holds it: it is taken from that record, and opened in this one
-    void session.putWindow({ ...holder, chats: holder.chats.filter(c => c !== chat) });
-    return false;
   }
 
   let dragged: string | null = null;
@@ -580,7 +548,6 @@ export function createAppWindow(options: {
     place,
     update,
     give,
-    focusElsewhere,
     onTake(fn) {
       takeFns.add(fn);
       return () => takeFns.delete(fn);

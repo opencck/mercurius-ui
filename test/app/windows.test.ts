@@ -134,25 +134,6 @@ describe('windows of the app', () => {
     expect(main.dropped({ ...transfer, types: [...data.keys()] } as unknown as DataTransfer)).toBeNull();
   });
 
-  it('brings forward the window that holds a chat, and takes it from a window not open here', async () => {
-    vi.useFakeTimers();
-    const s = session([rec('main', []), rec('w2', ['ws:b']), rec('w3', ['ws:a'])]);
-    const channel = bus();
-    const hostMain = host('main');
-    const main = createAppWindow({ session: s, host: hostMain, view: 'chat', channel: channel({}), storage: memoryStorage() });
-    const second = createAppWindow({ session: s, host: host('w2'), view: 'chat', channel: channel({}), storage: memoryStorage() });
-    made = [main, second];
-    const here = main.focusElsewhere('ws:b');
-    await settle(10);
-    expect(await here).toBe(true);
-    expect(hostMain.focus).toHaveBeenCalledWith('w2');
-
-    const away = main.focusElsewhere('ws:a');
-    await settle(1000);
-    expect(await away).toBe(false);
-    expect(s.agent.value.windows.items.find(w => w.id === 'w3')?.chats).toEqual([]);
-  });
-
   it('brings up the other windows at their places when the first one starts', () => {
     const place = { screen: { x: 1920, y: 0, w: 2560, h: 1400 }, x: 0, y: 0, w: 0.5, h: 1, maximized: false };
     const s = session([rec('main', [], { place }), rec('w2', ['ws:b'], { place })]);
