@@ -14,6 +14,8 @@ const props = withDefaults(defineProps<{
   placeholder?: string;
   /** what an empty value shows */
   empty?: string;
+  /** the value as it is read, when it differs from what is edited (a number with its groups and its size) */
+  shown?: string;
   unit?: string;
   max?: number;
   disabled?: boolean;
@@ -22,7 +24,7 @@ const props = withDefaults(defineProps<{
   saveLabel: string;
   cancelLabel: string;
   editLabel: string;
-}>(), { kind: 'line', placeholder: '', empty: '—', unit: '', max: 2000, disabled: false, busy: false, error: '' });
+}>(), { kind: 'line', placeholder: '', empty: '—', shown: '', unit: '', max: 2000, disabled: false, busy: false, error: '' });
 const emit = defineEmits<{ save: [value: string] }>();
 
 const editing = ref(false);
@@ -70,7 +72,7 @@ defineExpose({ done: () => { editing.value = false; } });
       v-if="!editing" type="button" class="group flex w-full min-w-0 items-start gap-1.5 rounded px-1.5 py-1 text-start text-sm hover:bg-elevated/60 disabled:cursor-default disabled:hover:bg-transparent"
       :disabled="disabled" :aria-label="editLabel" :title="disabled ? '' : editLabel" v-bind="{ ['data-' + name + '-value']: '' }" @click="edit"
     >
-      <span class="min-w-0 flex-1 whitespace-pre-wrap break-words" :class="value === '' ? 'text-dimmed' : ''">{{ value === '' ? empty : value }}<span v-if="unit && value !== ''" class="text-dimmed"> {{ unit }}</span></span>
+      <span class="min-w-0 flex-1 whitespace-pre-wrap break-words" :class="value === '' ? 'text-dimmed' : ''">{{ value === '' ? empty : shown || value }}<span v-if="unit && value !== ''" class="text-dimmed"> {{ unit }}</span></span>
       <UIcon v-if="!disabled" name="i-lucide-pencil" class="mt-0.5 size-3.5 shrink-0 text-dimmed opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
     </button>
     <form v-else class="flex flex-col gap-1" @submit.prevent="save">

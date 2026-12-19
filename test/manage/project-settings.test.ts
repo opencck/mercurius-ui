@@ -94,6 +94,16 @@ describe('the settings of a project', () => {
     expect(w.emitted('run')?.[0]).toEqual(['/mirror on ws:ws:c9']);
   });
 
+  it('reads big limits in groups with their size and folds a long list of tools', () => {
+    const page = { ...samplePage, limits: [{ key: 'sandbox.disk_bytes', label: 'Disk', value: '5368709120' }, { key: 'run_timeout', label: 'Run', value: '28800' }],
+      tools: { granted: Array.from({ length: 40 }, (_, i) => 'tool' + i), available: [] } };
+    const w = mount(ProjectSettings, { props: { session: fakeSession({ chats: [] }), page, disabled: false }, global });
+    expect(w.get('[data-limit-sandbox\\.disk_bytes-value]').text()).toContain('(5 GB)');
+    expect(w.get('[data-limit-run_timeout-value]').text()).toContain('(8');
+    expect(w.findAll('[data-project-tools-chip]')).toHaveLength(24);
+    expect(w.get('[data-project-tools-more]').text()).toContain('16');
+  });
+
   it('shows what the level does not allow and does not change it', () => {
     const session = fakeSession({ chats: [] });
     const w = mount(ProjectSettings, { props: { session, page: { ...samplePage, level: 'Write', edit: ['rename', 'brief'] }, disabled: false }, global });

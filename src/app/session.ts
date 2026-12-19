@@ -586,9 +586,10 @@ export function createSession(options: SessionOptions): Session {
       active.value = chat;
       client.follow(chat);
       if (client.state === 'online' && client.hello !== null) {
-        // a chat with nothing unread is marked once in a while, not on every opening
-        const unread = (own(agent.value.chats, chat)?.unread ?? 0) > 0;
-        markRead(chat, unread);
+        // a chat with nothing unread is read on the server already: no mark at each opening
+        if ((own(agent.value.chats, chat)?.unread ?? 0) > 0) {
+          markRead(chat, true);
+        }
         if (now() - (loadedAt.get(chat) ?? -Infinity) >= FRESH_MS) {
           await load(chat);
         }

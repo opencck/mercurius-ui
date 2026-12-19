@@ -58,7 +58,30 @@ const ICONS: Record<string, string> = { telegram: 'i-lucide-send', slack: 'i-luc
 const findMember = ref('');
 const members = computed(() => props.page.members.filter(m => matchesParts(findMember.value, m.name)));
 const newAccess = ref('write');
-const unit = (key: string): string => (key.endsWith('_bytes') ? t('manage.unit.bytes') : key.endsWith('_usd') ? '$' : key.includes('timeout') || key.endsWith('seconds') ? t('manage.unit.seconds') : '');
+/** a limit as it is read: its digits in groups, and the size of bytes or the length of seconds beside */
+function readable(key: string, value: string | null): string {
+  const n = value === null ? NaN : Number(value);
+  if (!Number.isFinite(n)) {
+    return '';
+  }
+  const groups = n.toLocaleString();
+  if (key.endsWith('_bytes') && n >= 1024) {
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    let v = n / 1024;
+    let u = 0;
+    while (v >= 1024 && u < units.length - 1) {
+      v /= 1024;
+      u++;
+    }
+    return `${groups} (${Number(v.toFixed(1))} ${units[u]})`;
+  }
+  if ((key.includes('timeout') || key.endsWith('seconds')) && n >= 120) {
+    const h = Math.floor(n / 3600);
+    const m = Math.round((n % 3600) / 60);
+    return `${groups} (${h > 0 ? `${h} ${t('manage.unit.hours')}` : ''}${h > 0 && m > 0 ? ' ' : ''}${m > 0 ? `${m} ${t('manage.unit.minutes')}` : ''})`;
+  }
+  return groups;
+}
 </script>
 
 <template>
@@ -139,14 +162,14 @@ const unit = (key: string): string => (key.endsWith('_bytes') ? t('manage.unit.b
       <FieldRow :label="t('manage.field.tools')" :hint="t('manage.hint.tools')" name="tools">
         <MultiPick
           name="project-tools" :chosen="page.tools.granted" :items="toolItems" :placeholder="t('manage.find')" :add-label="t('manage.field.addTool')"
-          :remove-label="t('manage.field.removeTool')" :empty="t('manage.field.none')" :disabled="!may('grant_tool')"
+          :remove-label="t('manage.field.removeTool')" :empty="t('manage.field.none')" :more-label="t('manage.field.more')" :less-label="t('manage.field.less')" :disabled="!may('grant_tool')"
           @add="change('tools', 'grant_tool', { tool: $event })" @remove="change('tools', 'revoke_tool', { tool: $event })"
         />
         <p v-if="failed('tools')" class="mt-0.5 text-xs text-error" role="alert">{{ failed('tools') }}</p>
       </FieldRow>
       <FieldRow v-for="l in page.limits" :key="l.key" :label="l.label" :name="'limit-' + l.key">
         <InlineEdit
-          :ref="el => (edits['limit-' + l.key] = el as InstanceType<typeof InlineEdit> | null)" :name="'limit-' + l.key" kind="number" :value="l.value ?? ''" :unit="unit(l.key)"
+          :ref="el => (edits['limit-' + l.key] = el as InstanceType<typeof InlineEdit> | null)" :name="'limit-' + l.key" kind="number" :value="l.value ?? ''" :shown="readable(l.key, l.value)"
           :empty="t('manage.field.byOwner')" :disabled="!may('set_limit')" :busy="busy === 'limit-' + l.key" :error="failed('limit-' + l.key)"
           :save-label="t('manage.save')" :cancel-label="t('cancel')" :edit-label="t('manage.change')"
           @save="$event !== '' && change('limit-' + l.key, 'set_limit', { limit: l.key, value: Number($event) })"

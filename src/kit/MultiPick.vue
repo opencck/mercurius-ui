@@ -21,15 +21,22 @@ const props = withDefaults(defineProps<{
   removeLabel: string;
   empty?: string;
   disabled?: boolean;
-  /** chips shown before the filter line appears */
+  /** chips shown before the filter line appears and the rest folds behind «more» */
   many?: number;
-}>(), { empty: '', disabled: false, many: 12 });
+  /** a word for the folded chips, `{count}` in it */
+  moreLabel?: string;
+  lessLabel?: string;
+}>(), { empty: '', disabled: false, many: 12, moreLabel: '+{count}', lessLabel: '−' });
 const emit = defineEmits<{ add: [id: string]; remove: [id: string] }>();
 
 const open = ref(false);
 const filter = ref('');
 const left = computed(() => props.items.filter(i => !props.chosen.includes(i.id)));
-const shown = computed(() => props.chosen.filter(c => matchesParts(filter.value, c)));
+const all = ref(false);
+const found = computed(() => props.chosen.filter(c => matchesParts(filter.value, c)));
+/** a long list shows its first chips until it is unfolded or filtered */
+const shown = computed(() => (all.value || filter.value !== '' ? found.value : found.value.slice(0, props.many * 2)));
+const folded = computed(() => found.value.length - shown.value.length);
 
 function add(id: string): void {
   open.value = false;
@@ -56,6 +63,8 @@ function add(id: string): void {
           <UIcon name="i-lucide-x" class="size-3" />
         </button>
       </span>
+      <button v-if="folded > 0" type="button" class="rounded px-1.5 py-0.5 text-xs text-primary hover:bg-elevated" v-bind="{ ['data-' + name + '-more']: '' }" @click="all = true">{{ moreLabel.replace('{count}', String(folded)) }}</button>
+      <button v-else-if="all && filter === '' && chosen.length > many * 2" type="button" class="rounded px-1.5 py-0.5 text-xs text-dimmed hover:bg-elevated" @click="all = false">{{ lessLabel }}</button>
       <span v-if="chosen.length === 0 && empty" class="text-xs text-dimmed">{{ empty }}</span>
       <UPopover v-if="left.length > 0" v-model:open="open" :content="{ align: 'start', sideOffset: 4, collisionPadding: 8 }">
         <UButton size="xs" variant="soft" icon="i-lucide-plus" :disabled="disabled" v-bind="{ ['data-' + name + '-add']: '' }">{{ addLabel }}</UButton>

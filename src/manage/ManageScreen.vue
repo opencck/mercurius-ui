@@ -194,7 +194,8 @@ async function load(): Promise<void> {
   }
 }
 
-watch(() => [place.value?.key, projectId.value], () => void load());
+// a string: a new state of the agent with the same section and project reads nothing again
+watch(() => `${place.value?.key ?? ''}|${projectId.value ?? ''}`, () => void load());
 onMounted(() => {
   void load();
   if (personal.value !== null) {
