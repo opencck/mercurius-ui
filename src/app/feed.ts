@@ -30,6 +30,29 @@ export function stepsByMessage(c: Conversation): Map<string, Step[]> {
 
 export type FeedOptions = { session: Session; chat: () => string; guess: number };
 
+/**
+ * The size of an element in the px of the layout, as scrollTop counts them. A console has its own zoom (CSS `zoom`):
+ * getBoundingClientRect gives its rows zoomed while the scroll counts them unzoomed, and the list measured that way
+ * drew the wrong rows — an empty screen with the text above it.
+ * spec: brief/client-app.md#раскладка-панелей (main repository) — масштаб панели
+ */
+export const layoutHeight = (el: Element): number => (el instanceof HTMLElement ? el.offsetHeight : el.getBoundingClientRect().height);
+
+/** The visible box of a scroll element in the px of its layout, told again as it resizes. */
+export function observeLayoutRect(el: HTMLElement | null, cb: (rect: { width: number; height: number }) => void): (() => void) | undefined {
+  if (el === null) {
+    return undefined;
+  }
+  const read = (): void => cb({ width: el.clientWidth, height: el.clientHeight });
+  read();
+  if (typeof ResizeObserver === 'undefined') {
+    return undefined;
+  }
+  const watcher = new ResizeObserver(read);
+  watcher.observe(el);
+  return () => watcher.disconnect();
+}
+
 export function useFeed(o: FeedOptions) {
   const agent = computed(() => o.session.agent.value);
   const conversation: ComputedRef<Conversation> = computed(() => own(agent.value.conversations, o.chat()) ?? emptyConversation(o.chat()));
@@ -46,6 +69,8 @@ export function useFeed(o: FeedOptions) {
     estimateSize: () => o.guess,
     overscan: 6,
     getItemKey: (i: number) => messages.value[i]?.id ?? i,
+    measureElement: (el: Element) => layoutHeight(el),
+    observeElementRect: (instance: { scrollElement: HTMLElement | null }, cb: (rect: { width: number; height: number }) => void) => observeLayoutRect(instance.scrollElement, cb),
     // a page before the first layout (and a test without layout) draws a screenful
     initialRect: { width: 800, height: 800 },
   })));

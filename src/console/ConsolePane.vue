@@ -462,7 +462,8 @@ function onKey(e: KeyboardEvent): void {
         </template>
       </div>
       <div :style="{ height: after + 'px' }" aria-hidden="true" />
-      <div v-if="draft !== null" class="space-y-1 pb-[1lh]" data-console-draft>
+      <!-- a turn with no step and no text yet takes no room: the line of the turn below says it runs -->
+      <div v-if="draft !== null && (draft.steps.length > 0 || draft.text !== '')" class="space-y-1 pb-[1lh]" data-console-draft>
         <ConsoleSteps v-if="draft.steps.length > 0" :steps="draft.steps" live :detail-of="detailOf" :opened="openedOf(live)" @toggle="toggle(live, $event)" @whole="openSteps(null, draft.id, $event)" />
         <div v-if="draft.text !== ''" class="m-line">
           <span class="m-dot">●</span><MessageText :text="draft.text" streaming :open-link="openLink" :resolve-image="resolveImage" class="min-w-0" />
