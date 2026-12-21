@@ -62,4 +62,20 @@ describe('the jobs of the app', () => {
     expect(session.calls.jobContexts).toHaveBeenCalled();
     expect(w.find('[data-jobs-empty]').exists()).toBe(true);
   });
+
+  it('chooses the context with the button of the console: the own context by its mark alone', async () => {
+    const session = fakeSession({ chats: [] });
+    session.calls.jobContexts.mockResolvedValue([{ id: 'member:5', title: 'Личное' }, { id: 'global', title: 'Общее' }, { id: 'project:3', title: 'Отклики' }]);
+    const w = mount(JobsList, { props: { session, context: 'member:5', switchable: true }, global, attachTo: document.body });
+    await flushPromises();
+    expect(w.get('[data-context-select="jobs"]').text(), 'the own context is the expected one').toBe('');
+    await w.get('[data-context-select="jobs"]').trigger('click');
+    await flushPromises();
+    document.body.querySelector<HTMLElement>('[data-context-item="project:3"]')!.click();
+    await flushPromises();
+    expect(w.emitted('context')?.[0]).toEqual(['project:3']);
+    await w.setProps({ context: 'project:3' });
+    await flushPromises();
+    expect(w.get('[data-context-select="jobs"]').text()).toBe('Отклики');
+  });
 });

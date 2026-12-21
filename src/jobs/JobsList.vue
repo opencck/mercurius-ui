@@ -4,8 +4,8 @@ import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
-import PickButton from '../kit/PickButton.vue';
-import type { JobAction, JobContext, JobRow } from '../protocol/index.js';
+import ContextButton from '../chat/ContextButton.vue';
+import type { ChatContextItem, JobAction, JobContext, JobRow } from '../protocol/index.js';
 import './words.js';
 
 // The jobs of one context as a list that keeps itself current: each row tells what a person needs to judge a job
@@ -56,10 +56,25 @@ watch(() => props.context, () => {
 // a job this member sees changed somewhere: the list is read again
 watch(() => props.session.agent.value.jobs, () => void load());
 
-const contextItems = computed(() => contexts.value.map(c => ({
-  id: c.id, label: c.title,
-  icon: c.id === 'global' ? 'i-lucide-users' : c.id.startsWith('project:') ? 'i-lucide-folder' : 'i-lucide-user',
-})));
+/** the contexts of jobs in the shape of the contexts of a conversation: one button and one list for both */
+const asContext = (c: JobContext): ChatContextItem => {
+  const project = c.id.startsWith('project:') ? Number(c.id.slice(8)) : null;
+  return { id: c.id, title: c.title, project, kind: project !== null ? 'project' : c.id === 'global' ? 'global' : 'personal' };
+};
+const contextItems = computed(() => contexts.value.map(asContext));
+const picking = ref(false);
+/** the context of the panel, named as the list names it; before the list is read, by its kind alone */
+const now = computed(() => contextItems.value.find(c => c.id === props.context) ?? asContext({ id: props.context, title: t('jobs.context') }));
+const expected = computed(() => {
+  const member = props.session.agent.value.member;
+  return member === null ? '' : 'member:' + String(member.id);
+});
+function pickContext(id: string): void {
+  picking.value = false;
+  if (id !== props.context) {
+    emit('context', id);
+  }
+}
 
 async function act(row: JobRow, action: JobAction): Promise<void> {
   if (action === 'cancel' && asking.value !== row.id) {
@@ -92,9 +107,9 @@ const when = (iso: string | null, zone: string): string => {
 
 <template>
   <div class="flex min-h-0 flex-col gap-2" data-jobs :data-jobs-context="context">
-    <div v-if="switchable" class="flex items-center gap-2">
-      <span class="text-xs text-dimmed">{{ t('jobs.context') }}</span>
-      <PickButton name="jobs-context" :items="contextItems" :value="context" :placeholder="t('jobs.context')" size="xs" @choose="emit('context', $event)" />
+    <div v-if="switchable" class="flex items-center gap-2 text-xs text-muted" data-jobs-context-row>
+      <ContextButton v-model:open="picking" name="jobs" :now="now" :expected="expected" :items="contextItems" :current="context" @pick="pickContext" />
+      <span class="truncate">{{ t('jobs.title') }}</span>
     </div>
     <p v-if="loading" class="text-sm text-dimmed">{{ t('jobs.loading') }}</p>
     <p v-else-if="error" class="text-sm text-error" role="alert">{{ error }}</p>

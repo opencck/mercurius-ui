@@ -1,12 +1,8 @@
 <script setup lang="ts">
-import UIcon from '@nuxt/ui/components/Icon.vue';
-import UPopover from '@nuxt/ui/components/Popover.vue';
 import { computed, ref, watch } from 'vue';
 import type { Session } from '../app/session.js';
-import { t } from '../i18n.js';
 import type { ChatContexts, ChatInfo } from '../protocol/index.js';
-import ContextList from './ContextList.vue';
-import { contextIcon } from './context-icon.js';
+import ContextButton from './ContextButton.vue';
 import './words.js';
 
 // The context the conversation of a private chat works in, as a choice — what /context does by a command. While the
@@ -59,15 +55,5 @@ async function pick(id: string): Promise<void> {
 </script>
 
 <template>
-  <UPopover v-if="now !== null" v-model:open="open" :content="{ align: 'start', sideOffset: 4, collisionPadding: 8 }">
-    <button
-      type="button" class="inline-flex min-w-0 max-w-40 items-center gap-1 hover:text-default" :class="now.id === expected ? '' : 'text-default'"
-      :title="t('context.choose') + ': ' + now.title" :aria-label="t('context.choose') + ': ' + now.title" data-context-select
-    >
-      <UIcon :name="contextIcon(now.kind)" class="shrink-0" /><span v-if="now.id !== expected" class="truncate">{{ now.title }}</span>
-    </button>
-    <template #content>
-      <ContextList :items="list?.items ?? []" :current="current" @pick="pick" />
-    </template>
-  </UPopover>
+  <ContextButton v-if="now !== null" v-model:open="open" :now="now" :expected="expected" :items="list?.items ?? []" :current="current" @pick="pick" />
 </template>
