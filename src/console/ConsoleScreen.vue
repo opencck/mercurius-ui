@@ -484,7 +484,8 @@ watch(() => agent.value.chats, () => {
     return;
   }
   const personal = agent.value.member === null ? null : personalChat(agent.value.member.id);
-  const gone = (chat: string): boolean => chat !== personal && !Object.hasOwn(agent.value.chats, chat);
+  // a panel of jobs is no chat: the server drops it from the layout when its context is no longer seen
+  const gone = (chat: string): boolean => chat !== personal && !isJobsPane(chat) && !Object.hasOwn(agent.value.chats, chat);
   if (narrow.value) {
     dropNarrow(gone);
     return;

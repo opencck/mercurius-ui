@@ -178,6 +178,23 @@ describe('the console view on a narrow screen', () => {
     view.unmount();
   });
 
+  // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
+  it('opens a panel of jobs without a project and keeps it when the list of chats changes', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {}, features: ['jobs'] });
+    session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 3, dropped: [] });
+    const view = screen(session);
+    await flushPromises();
+    await view.get('[data-console-jobs]').trigger('click');
+    await flushPromises();
+    expect(view.find('[data-jobs]').exists()).toBe(true);
+    const written = session.calls.putLayout.mock.calls[0]?.[1] as { panes: { chat: string }[] } | undefined;
+    expect(written?.panes.map(p => p.chat)).toEqual(['ws:c1', 'jobs:member:5']);
+    session.set(s => chatsLoaded(s, 'main', [chat('ws:c1', { title: 'Notes' }), chat('ws:c2', { title: 'Plans' })]));
+    await flushPromises();
+    expect(view.find('[data-jobs]').exists(), 'a panel of jobs is no chat that left the list').toBe(true);
+    view.unmount();
+  });
+
   it('gives a new console a number no chat of the project has, also one in the archive', async () => {
     const session = fakeSession({ chats: [chat('ws:c1', { title: 'Console 8' }), chat('ws:c2', { title: 'Notes' }), chat('ws:c3', { title: 'Console 9', archived: true }), chat('ws:c4', { title: 'Console 30', project: 3 })], pages: {} });
     const view = screen(session);
