@@ -80,3 +80,24 @@ export function decodeJobs(v: unknown): { context: string; items: JobRow[] } | n
 export function decodeJobAct(v: unknown): { ok: boolean; text: string } | null {
   return isObj(v) && typeof v.ok === 'boolean' && typeof v.text === 'string' ? { ok: v.ok, text: v.text.slice(0, 2000) } : null;
 }
+
+/** One run of a job as its log keeps it. */
+export type JobRunRow = { number: number; at: string; outcome: string; tokens: number; result: string };
+const OUTCOMES: readonly string[] = ['done', 'silent', 'skipped', 'unchanged', 'waits', 'approval', 'failed'];
+
+/** `jobs.runs` → the last runs of a job, newest first; a row of a wrong shape is left out. */
+export function decodeJobRuns(v: unknown): JobRunRow[] | null {
+  if (!isObj(v) || !Array.isArray(v.items)) {
+    return null;
+  }
+  return v.items.slice(0, 50).flatMap((i: unknown) => {
+    if (!isObj(i)) {
+      return [];
+    }
+    const number = int(i.number, 1);
+    const tokens = int(i.tokens, 0);
+    const at = str(i.at, 40);
+    const outcome = typeof i.outcome === 'string' && OUTCOMES.includes(i.outcome) ? i.outcome : null;
+    return number === null || tokens === null || at === null || outcome === null ? [] : [{ number, at, outcome, tokens, result: text(i.result, 600) ?? '' }];
+  });
+}

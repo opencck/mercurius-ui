@@ -78,4 +78,25 @@ describe('the jobs of the app', () => {
     await flushPromises();
     expect(w.get('[data-context-select="jobs"]').text()).toBe('Отклики');
   });
+
+  // spec: brief/scheduler.md#журнал-запусков-заданий (main repository)
+  it('opens the runs of a job from its log, where the server keeps one', async () => {
+    const session = fakeSession({ chats: [], features: ['jobs', 'jobs.runs'] });
+    session.calls.jobs.mockResolvedValue({ context: 'member:5', items: [row()] });
+    session.calls.jobRuns.mockResolvedValue([
+      { number: 4, at: '2026-12-21T09:30:00+03:00', outcome: 'done', tokens: 1200, result: 'Отправил 2 отклика.' },
+      { number: 3, at: '2026-12-21T09:00:00+03:00', outcome: 'skipped', tokens: 0, result: '' },
+    ]);
+    const w = mount(JobsList, { props: { session, context: 'member:5' }, global, attachTo: document.body });
+    await flushPromises();
+    await w.get('[data-job-runs-toggle="15"]').trigger('click');
+    await flushPromises();
+    expect(session.calls.jobRuns).toHaveBeenCalledWith(15);
+    expect(w.findAll('[data-job-run]')).toHaveLength(2);
+    expect(w.get('[data-job-run="3"] [data-job-run-outcome]').attributes('data-job-run-outcome')).toBe('skipped');
+    expect(w.get('[data-job-run="4"]').text()).toContain('Отправил 2 отклика.');
+    const without = mount(JobsList, { props: { session: fakeSession({ chats: [] }), context: 'member:5' }, global });
+    await flushPromises();
+    expect(without.find('[data-job-runs-toggle]').exists(), 'an older server keeps no log').toBe(false);
+  });
 });

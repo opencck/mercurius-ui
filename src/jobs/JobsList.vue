@@ -5,7 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import ContextButton from '../chat/ContextButton.vue';
-import type { ChatContextItem, JobAction, JobContext, JobRow } from '../protocol/index.js';
+import type { ChatContextItem, JobAction, JobContext, JobRow, JobRunRow } from '../protocol/index.js';
 import './words.js';
 
 // The jobs of one context as a list that keeps itself current: each row tells what a person needs to judge a job
@@ -89,6 +89,26 @@ async function act(row: JobRow, action: JobAction): Promise<void> {
   await load();
 }
 
+/** the runs of each opened job, read when it opens and again when a job changes */
+const runsOf = ref<Record<number, JobRunRow[] | string>>({});
+const offersRuns = computed(() => props.session.has('jobs.runs'));
+async function readRuns(id: number): Promise<void> {
+  const got = await props.session.jobRuns(id);
+  runsOf.value = { ...runsOf.value, [id]: 'error' in got ? got.error : got };
+}
+function toggleRuns(id: number): void {
+  if (Object.hasOwn(runsOf.value, id)) {
+    runsOf.value = Object.fromEntries(Object.entries(runsOf.value).filter(([k]) => Number(k) !== id));
+    return;
+  }
+  void readRuns(id);
+}
+watch(() => props.session.agent.value.jobs, () => {
+  for (const id of Object.keys(runsOf.value)) {
+    void readRuns(Number(id));
+  }
+});
+
 const ICON: Record<string, string> = { active: 'i-lucide-circle-play', paused: 'i-lucide-circle-pause', waiting: 'i-lucide-message-circle-question', done: 'i-lucide-circle-check' };
 const COLOR: Record<string, string> = { active: 'text-success', paused: 'text-dimmed', waiting: 'text-warning', done: 'text-dimmed' };
 const ACT_ICON: Record<string, string> = { pause: 'i-lucide-pause', resume: 'i-lucide-play', run_now: 'i-lucide-zap', unask: 'i-lucide-message-circle-x', cancel: 'i-lucide-trash-2' };
@@ -135,7 +155,11 @@ const when = (iso: string | null, zone: string): string => {
           {{ t('jobs.question') }} #{{ row.question.id }}: {{ row.question.text }}<template v-if="row.question.until"> · {{ t('jobs.until') }} {{ when(row.question.until, row.zone) }}</template>
         </p>
         <p v-if="row.result" class="line-clamp-2 text-xs text-muted">{{ t('jobs.result') }}: {{ row.result }}</p>
-        <div v-if="row.actions.length > 0" class="flex flex-wrap items-center gap-1">
+        <div v-if="row.actions.length > 0 || offersRuns" class="flex flex-wrap items-center gap-1">
+          <UButton
+            v-if="offersRuns" size="xs" variant="ghost" color="neutral" icon="i-lucide-history" :data-job-runs-toggle="row.id"
+            :label="t('jobs.runsTitle')" :trailing-icon="Object.hasOwn(runsOf, row.id) ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" @click="toggleRuns(row.id)"
+          />
           <UButton
             v-for="a in row.actions" :key="a" size="xs" variant="ghost" :color="a === 'cancel' ? 'error' : 'neutral'" :icon="ACT_ICON[a]"
             :loading="busy === row.id + ':' + a" :data-job-act="a"
@@ -143,6 +167,16 @@ const when = (iso: string | null, zone: string): string => {
             @click="act(row, a)"
           />
         </div>
+        <template v-if="Object.hasOwn(runsOf, row.id)">
+          <p v-if="typeof runsOf[row.id] === 'string'" class="text-xs text-error" role="alert">{{ runsOf[row.id] }}</p>
+          <p v-else-if="(runsOf[row.id] as JobRunRow[]).length === 0" class="text-xs text-dimmed">{{ t('jobs.runsNone') }}</p>
+          <ul v-else class="flex flex-col gap-0.5 border-s border-default ps-2" :data-job-runs="row.id">
+            <li v-for="r in (runsOf[row.id] as JobRunRow[])" :key="r.number" class="flex min-w-0 flex-col text-xs" :data-job-run="r.number">
+              <span class="text-dimmed">№{{ r.number }} · {{ when(r.at, row.zone) }} · <span :data-job-run-outcome="r.outcome">{{ t('jobs.run.' + r.outcome) }}</span><template v-if="r.tokens > 0"> · {{ r.tokens }} {{ t('jobs.tokensShort') }}</template></span>
+              <span v-if="r.result" class="line-clamp-2 text-muted">{{ r.result }}</span>
+            </li>
+          </ul>
+        </template>
       </li>
     </ul>
   </div>

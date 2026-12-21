@@ -73,7 +73,11 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     manage: what => Promise.resolve(sampleManage(what)), manageModels: () => Promise.resolve(sampleBoard), projectPage: () => Promise.resolve(samplePage), projectEdit: () => Promise.resolve({ ok: true, text: 'Saved.' }),
     jobContexts: () => Promise.resolve([{ id: 'member:1', title: 'Personal' }, { id: 'project:3', title: 'Job hunt' }]),
     jobs: (context: string) => Promise.resolve({ context, items: sampleJobs }),
-    jobAct: () => Promise.resolve({ ok: true, text: 'Job #15 «Replies» paused.' }), modelCatalog: () => Promise.resolve([{ id: 'openrouter:google/gemini-flash', detail: '1000K · $0.1/$0.4' }]), settings: () => Promise.resolve(sampleSettings), machineCode: () => Promise.resolve({ error: 'stories' }),
+    jobAct: () => Promise.resolve({ ok: true, text: 'Job #15 «Replies» paused.' }),
+    jobRuns: () => Promise.resolve([
+      { number: 42, at: '2026-12-21T18:30:00+03:00', outcome: 'done', tokens: 182000, result: 'Sent 2 replies, a captcha stopped the third.' },
+      { number: 41, at: '2026-12-21T18:00:00+03:00', outcome: 'skipped', tokens: 0, result: '' },
+    ]), modelCatalog: () => Promise.resolve([{ id: 'openrouter:google/gemini-flash', detail: '1000K · $0.1/$0.4' }]), settings: () => Promise.resolve(sampleSettings), machineCode: () => Promise.resolve({ error: 'stories' }),
     members: () => Promise.resolve([{ id: 1, name: 'Ann', creator: true }, { id: 2, name: 'Bob', creator: false }]),
     project: (id) => Promise.resolve({ id, name: 'Site', goal: 'Build and run the company site', status: 'active', access: 'own', owner: { id: 1, name: 'Ann' }, members: [{ id: 2, name: 'Bob', level: 'write' }, { id: 3, name: 'Eve', level: 'read' }] }),
     projectFiles: () => Promise.resolve({ path: '', items: [{ name: 'src', dir: true, size: 0, modified: null }, { name: 'README.md', dir: false, size: 4200, modified: null }] }),

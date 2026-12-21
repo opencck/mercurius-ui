@@ -96,6 +96,7 @@ function makeCalls() {
     jobContexts: vi.fn(() => Promise.resolve<import('../../src/protocol/index.js').JobContext[] | { error: string }>([{ id: 'member:1', title: 'Личное' }])),
     jobs: vi.fn((context: string) => Promise.resolve<{ context: string; items: import('../../src/protocol/index.js').JobRow[] } | { error: string }>({ context, items: [] })),
     jobAct: vi.fn((_id: number, _a: string) => Promise.resolve<{ ok: boolean; text: string } | { error: string }>({ ok: true, text: 'done' })),
+    jobRuns: vi.fn((_id: number) => Promise.resolve<import('../../src/protocol/index.js').JobRunRow[] | { error: string }>([])),
     modelCatalog: vi.fn((_category: string, _query: string) => Promise.resolve([{ id: 'openrouter:acme/eye', detail: '32K' }])),
     settings: vi.fn(() => Promise.resolve<Setting[] | { error: string }>(sampleSettings)),
     machineCode: vi.fn(() => Promise.resolve({ code: 'c0de', server: 'https://a.example', serverKey: 'SHA256:' + 'a'.repeat(64), expires: 1765454400 })),

@@ -8,7 +8,7 @@ import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef 
 import {
   AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
-  type JobAction, type JobContext, type JobRow,
+  type JobAction, type JobContext, type JobRow, type JobRunRow,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
@@ -163,6 +163,7 @@ export interface Session {
   jobContexts(): Promise<JobContext[] | { error: string }>;
   jobs(context: string): Promise<{ context: string; items: JobRow[] } | { error: string }>;
   jobAct(id: number, action: JobAction): Promise<{ ok: boolean; text: string } | { error: string }>;
+  jobRuns(id: number): Promise<JobRunRow[] | { error: string }>;
   /** The models of the agent for the section «Модели» (`manage.models`). */
   manageModels(): Promise<ModelsBoard | { error: string }>;
   /** The models of the catalog for the list of a category (spec: brief/models.md#списки-категорий-в-клиентском-приложении, main repository). */
@@ -767,6 +768,7 @@ export function createSession(options: SessionOptions): Session {
     jobContexts: () => client.jobContexts().catch((e: unknown) => ({ error: messageOf(e) })),
     jobs: context => client.jobs(context).catch((e: unknown) => ({ error: messageOf(e) })),
     jobAct: (id, action) => client.jobAct(id, action).catch((e: unknown) => ({ error: messageOf(e) })),
+    jobRuns: id => client.jobRuns(id).catch((e: unknown) => ({ error: messageOf(e) })),
     modelCatalog: (category, query) => client.manageCatalog(category, query).catch(() => []),
     settings: () => client.settings().catch((e: unknown) => ({ error: messageOf(e) })),
     machineCode: (os, arch) => client.machineCode(os, arch).catch((e: unknown) => ({ error: messageOf(e) })),

@@ -7,7 +7,7 @@
 //      (applyReplayEpochs), L724-L742 (dispatchIfNewer), L784-L808 (flushReplayHold) — a watermark per conversation,
 //      live frames parked while the replay is asked, both dispatched only past the watermark, a changed epoch or a
 //      window the server cannot give is a snapshot; here the replay is asked per followed chat after `app.hello`
-import { decodeJobAct, decodeJobContexts, decodeJobs, type JobAction, type JobContext, type JobRow } from './jobs.js';
+import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
 import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
@@ -427,6 +427,11 @@ export class AppClient {
   /** The jobs of a context, as the server shows them to this member. */
   async jobs(context: string): Promise<{ context: string; items: JobRow[] }> {
     return this.typed('jobs.list', { context }, decodeJobs);
+  }
+
+  /** The last runs of a job from its log (`jobs` feature with `runs`). spec: brief/scheduler.md#журнал-запусков-заданий (main repository) */
+  async jobRuns(id: number): Promise<JobRunRow[]> {
+    return this.typed('jobs.runs', { id }, decodeJobRuns);
   }
 
   /** An action on a job by the rights of the member; the answer in words. */
