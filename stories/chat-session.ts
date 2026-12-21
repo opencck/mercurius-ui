@@ -90,6 +90,10 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
       { id: 't2', name: 'login', holder: 'job:15', handoff: true, idleMinutes: 40, url: 'https://hh.ru/account/login', title: 'Sign in', actions: ['close' as const, 'release' as const] },
     ] }),
     browserTabAct: () => Promise.resolve({ ok: true, text: 'The tab closed.' }),
+    machines: (context: string) => Promise.resolve({ context, items: [
+      { id: 3, name: 'desk', os: 'windows', status: 'active' as const, online: true, holder: '', folder: 'C:\\Users\\u\\game', shares: ['screen' as const, 'skills' as const], skills: 2, skillsWaiting: 1, lastSeen: 1766300000 },
+      { id: 7, name: 'build', os: 'linux', status: 'active' as const, online: false, holder: 'Roman (#5)', folder: '', shares: [], skills: 0, skillsWaiting: 0, lastSeen: 1766200000 },
+    ] }),
     subagentAct: () => Promise.resolve({ ok: true, text: 'The delegation stopped.' }),
     daemonLog: () => Promise.resolve('2026-12-21 16:20 replied to 2 vacancies\n2026-12-21 16:40 nothing new\n'),
     jobRuns: () => Promise.resolve([

@@ -14,4 +14,5 @@ export * from './windows.js';
 export * from './jobs.js';
 export * from './daemons.js';
 export * from './subagents.js';
+export * from './machines.js';
 export * from './browser.js';

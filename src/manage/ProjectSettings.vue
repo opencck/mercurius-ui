@@ -13,9 +13,11 @@ import SearchField from '../kit/SearchField.vue';
 import JobsList from '../jobs/JobsList.vue';
 import DaemonsList from '../daemons/DaemonsList.vue';
 import SubagentsList from '../subagents/SubagentsList.vue';
+import MachinesList from '../machines/MachinesList.vue';
 import BrowserTabsList from '../browser/BrowserTabsList.vue';
 import '../browser/words.js';
 import '../subagents/words.js';
+import '../machines/words.js';
 import '../daemons/words.js';
 import { matchesParts } from '../chat/model-filter.js';
 import type { ProjectPage } from '../protocol/index.js';
@@ -217,6 +219,10 @@ function readable(key: string, value: string | null): string {
     <section v-if="session.agent.value.features.includes('subagents')" class="flex flex-col gap-1" :aria-label="t('subagents.title')" data-project-subagents>
       <h3 class="mb-1 text-xs font-medium tracking-wide text-dimmed uppercase">{{ t('subagents.title') }}</h3>
       <SubagentsList :session="session" :context="'project:' + page.id" />
+    </section>
+    <section v-if="session.agent.value.features.includes('machines')" class="flex flex-col gap-1" :aria-label="t('machines.title')" data-project-machines>
+      <h3 class="mb-1 text-xs font-medium tracking-wide text-dimmed uppercase">{{ t('machines.title') }}</h3>
+      <MachinesList :session="session" :context="'project:' + page.id" />
     </section>
     <section v-if="session.agent.value.features.includes('browser.tabs')" class="flex flex-col gap-1" :aria-label="t('browserTabs.title')" data-project-browser>
       <h3 class="mb-1 text-xs font-medium tracking-wide text-dimmed uppercase">{{ t('browserTabs.title') }}</h3>

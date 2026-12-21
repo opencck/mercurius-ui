@@ -10,6 +10,7 @@
 import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
 import { decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
+import { decodeMachines, type MachineRow } from './machines.js';
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
 import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
@@ -463,6 +464,11 @@ export class AppClient {
 
   async browserTabAct(context: string, id: string, action: BrowserTabAction): Promise<{ ok: boolean; text: string }> {
     return this.typed('browser.tab', { context, id, action }, decodeBrowserTabAct);
+  }
+
+  /** The machines of a context: on the line or not, what they share, their skills given and waiting. */
+  async machines(context: string): Promise<{ context: string; items: MachineRow[] }> {
+    return this.typed('machines.list', { context }, decodeMachines);
   }
 
   /** The subagents of a context: the background delegations of its conversations and their parts. */

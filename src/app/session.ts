@@ -8,7 +8,7 @@ import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef 
 import {
   AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
-  type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type BrowserTabAction, type BrowserTabRow,
+  type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineRow, type BrowserTabAction, type BrowserTabRow,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
@@ -168,6 +168,7 @@ export interface Session {
   daemonAct(id: number, action: DaemonAction): Promise<{ ok: boolean; text: string } | { error: string }>;
   daemonLog(id: number): Promise<string | { error: string }>;
   subagents(context: string): Promise<{ context: string; items: SubagentRow[] } | { error: string }>;
+  machines(context: string): Promise<{ context: string; items: MachineRow[] } | { error: string }>;
   browserTabs(context: string): Promise<{ context: string; items: BrowserTabRow[]; note: string } | { error: string }>;
   browserTabAct(context: string, id: string, action: BrowserTabAction): Promise<{ ok: boolean; text: string } | { error: string }>;
   subagentAct(id: number, action: SubagentAction, position?: number, text?: string): Promise<{ ok: boolean; text: string } | { error: string }>;
@@ -780,6 +781,7 @@ export function createSession(options: SessionOptions): Session {
     daemonAct: (id, action) => client.daemonAct(id, action).catch((e: unknown) => ({ error: messageOf(e) })),
     daemonLog: id => client.daemonLog(id).catch((e: unknown) => ({ error: messageOf(e) })),
     subagents: context => client.subagents(context).catch((e: unknown) => ({ error: messageOf(e) })),
+    machines: context => client.machines(context).catch((e: unknown) => ({ error: messageOf(e) })),
     browserTabs: context => client.browserTabs(context).catch((e: unknown) => ({ error: messageOf(e) })),
     browserTabAct: (context, id, action) => client.browserTabAct(context, id, action).catch((e: unknown) => ({ error: messageOf(e) })),
     subagentAct: (id, action, position, text) => client.subagentAct(id, action, position, text).catch((e: unknown) => ({ error: messageOf(e) })),

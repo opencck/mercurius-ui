@@ -101,7 +101,7 @@ export type Notice =
   /** a job the member sees changed: an open list of jobs reads itself again (spec: brief/client-app.md#задания-и-службы-в-приложении) */
   | { type: 'jobs.changed'; job: number }
   /** something a panel of a context shows changed: read its list again (spec: brief/client-app.md#события-панелей) */
-  | { type: 'panel.changed'; kind: 'daemons' | 'subagents' | 'browser' | 'skills' | 'mcp'; context: string };
+  | { type: 'panel.changed'; kind: 'daemons' | 'subagents' | 'browser' | 'skills' | 'mcp' | 'machines'; context: string };
 
 const id = (v: unknown): string | null => {
   const s = str(v, MAX_ID);
@@ -351,8 +351,9 @@ export function decodeEvent(params: unknown): ChatEvent | null {
 }
 
 /** A notification other than a chat event; null — unknown or malformed. */
-const PANEL_EVENTS: Record<string, 'daemons' | 'subagents' | 'browser' | 'skills' | 'mcp'> = {
+const PANEL_EVENTS: Record<string, 'daemons' | 'subagents' | 'browser' | 'skills' | 'mcp' | 'machines'> = {
   'daemons.changed': 'daemons', 'subagents.changed': 'subagents', 'browser.tabs.changed': 'browser', 'skills.changed': 'skills', 'mcp.changed': 'mcp',
+  'machines.changed': 'machines',
 };
 
 export function decodeNotice(method: string, params: unknown): Notice | null {

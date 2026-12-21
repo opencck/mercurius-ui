@@ -18,7 +18,9 @@ import ModelsBoard from './ModelsBoard.vue';
 import ProjectSettings from './ProjectSettings.vue';
 import DaemonsList from '../daemons/DaemonsList.vue';
 import SubagentsList from '../subagents/SubagentsList.vue';
+import MachinesList from '../machines/MachinesList.vue';
 import '../subagents/words.js';
+import '../machines/words.js';
 import '../daemons/words.js';
 import './words.js';
 
@@ -39,7 +41,7 @@ const props = defineProps<{
   placeStore?: PlaceStore;
 }>();
 
-type Place = { key: string; label: string; icon: string; group: 'project' | 'agent'; read: ManageRead | 'settings' | 'daemons' | 'subagents' };
+type Place = { key: string; label: string; icon: string; group: 'project' | 'agent'; read: ManageRead | 'settings' | 'daemons' | 'subagents' | 'machines' };
 
 const SECTION_KEY = 'mercurius.manage';
 const storage = defaultStorage();
@@ -99,10 +101,18 @@ const daemonsPlace = computed<Place[]>(() => (agent.value.features.includes('dae
 const subagentsPlace = computed<Place[]>(() => (agent.value.features.includes('subagents') && agent.value.member !== null
   ? [{ key: 'a.subagents', label: t('subagents.title'), icon: 'i-lucide-git-fork', group: 'agent', read: 'subagents' }]
   : []));
+// spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — the machines of the member's contexts
+const machinesPlace = computed<Place[]>(() => (agent.value.features.includes('machines') && agent.value.member !== null
+  ? [{ key: 'a.machines', label: t('machines.title'), icon: 'i-lucide-monitor', group: 'agent', read: 'machines' }]
+  : []));
+const machinesContext = ref('');
 const subagentsContext = ref('');
 watch(() => agent.value.member?.id, (id) => {
   if (subagentsContext.value === '' && id !== undefined) {
     subagentsContext.value = 'member:' + String(id);
+  }
+  if (machinesContext.value === '' && id !== undefined) {
+    machinesContext.value = 'member:' + String(id);
   }
 }, { immediate: true });
 const daemonsContext = ref('');
@@ -111,7 +121,7 @@ watch(() => agent.value.member?.id, (id) => {
     daemonsContext.value = 'member:' + String(id);
   }
 }, { immediate: true });
-const all = computed(() => [...places.value, ...agentPlaces.value, ...daemonsPlace.value, ...subagentsPlace.value]);
+const all = computed(() => [...places.value, ...agentPlaces.value, ...daemonsPlace.value, ...subagentsPlace.value, ...machinesPlace.value]);
 const chosen = ref<string | null>(storage.get(SECTION_KEY));
 watch(chosen, (key) => {
   if (key !== null) {
@@ -203,7 +213,7 @@ async function load(): Promise<void> {
     return;
   }
   page.value = null;
-  if (p.read === 'daemons' || p.read === 'subagents') {
+  if (p.read === 'daemons' || p.read === 'subagents' || p.read === 'machines') {
     loading.value = false;
     view.value = null;
     return;
@@ -344,6 +354,7 @@ watch(answer, (a) => {
           v-else-if="page !== null && typeof place.read === 'object' && place.read.kind === 'project'" :session="session" :page="page"
           :disabled="agent.connection !== 'online' || waiting" @changed="load" @run="run"
         />
+        <MachinesList v-else-if="place.read === 'machines'" :session="session" :context="machinesContext" switchable @context="machinesContext = $event" />
         <SubagentsList v-else-if="place.read === 'subagents'" :session="session" :context="subagentsContext" switchable @context="subagentsContext = $event" />
         <DaemonsList v-else-if="place.read === 'daemons'" :session="session" :context="daemonsContext" switchable @context="daemonsContext = $event" />
         <ModelsBoard v-else-if="board !== null && boarded(place)" :board="board" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
