@@ -195,6 +195,17 @@ describe('the console view on a narrow screen', () => {
     view.unmount();
   });
 
+  it('opens the jobs of the project in a project', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes', project: 3 })], pages: {}, features: ['jobs'] });
+    session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 3, dropped: [] });
+    const view = screen(session, { project: 3 });
+    await flushPromises();
+    await view.get('[data-console-jobs]').trigger('click');
+    await flushPromises();
+    expect(view.get('[data-jobs]').attributes('data-jobs-context')).toBe('project:3');
+    view.unmount();
+  });
+
   it('gives a new console a number no chat of the project has, also one in the archive', async () => {
     const session = fakeSession({ chats: [chat('ws:c1', { title: 'Console 8' }), chat('ws:c2', { title: 'Notes' }), chat('ws:c3', { title: 'Console 9', archived: true }), chat('ws:c4', { title: 'Console 30', project: 3 })], pages: {} });
     const view = screen(session);

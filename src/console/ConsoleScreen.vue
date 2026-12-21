@@ -552,16 +552,16 @@ function openChat(chat: string, direction: 'right' | 'below' | 'within' = 'right
 }
 
 /**
- * A panel of jobs beside the consoles «without a project», in the member's own context first; its context is switched
- * inside the panel and kept in the layout as `jobs:<context>`.
+ * A panel of jobs beside the consoles: in a project — the jobs of the project, without one — the member's own first;
+ * its context is switched inside the panel and kept in the layout as `jobs:<context>`.
  * spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
  */
-const jobsOffered = computed(() => projectId.value === null && agent.value.features.includes('jobs') && agent.value.member !== null);
+const jobsOffered = computed(() => agent.value.features.includes('jobs') && agent.value.member !== null);
 function newJobs(direction: 'right' | 'below' | 'within' = 'within'): void {
   if (agent.value.member === null) {
     return;
   }
-  openChat(JOBS_PREFIX + 'member:' + String(agent.value.member.id), direction);
+  openChat(JOBS_PREFIX + (projectId.value === null ? 'member:' + String(agent.value.member.id) : 'project:' + String(projectId.value)), direction);
 }
 
 /** The panel of jobs switched to another context: its id in the layout changes with it. */
