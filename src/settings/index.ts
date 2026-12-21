@@ -165,28 +165,43 @@ export interface SettingsStore {
   set<K extends keyof Settings>(key: K, value: Settings[K]): void;
 }
 
-/** Reads the stored settings, applies language and theme at once and gives a store that remembers changes. */
-export function createSettings(storage: SettingsStorage = defaultStorage()): SettingsStore {
+/**
+ * Reads the stored settings, applies language and theme at once and gives a store that remembers changes. A setting
+ * changed in another window of the app (the same storage of the device) is taken here at once: the browser tells the
+ * other windows of a write with a `storage` event.
+ * spec: brief/client-app.md#окна-приложения (main repository) — the settings of the device are the same in every window
+ */
+export function createSettings(storage: SettingsStorage = defaultStorage(), events: Pick<Window, 'addEventListener'> | null = typeof window === 'undefined' ? null : window): SettingsStore {
   const state = reactive(loadSettings(storage));
   useLang(state.lang);
   applyTheme(state.theme);
   applyPalette(paletteOf(state.palette, state.theme));
+  function apply<K extends keyof Settings>(key: K, value: Settings[K]): void {
+    state[key] = value;
+    if (key === 'lang') {
+      useLang(value as Lang);
+    } else if (key === 'theme') {
+      applyTheme(value as Theme);
+    }
+    if (key === 'theme' || key === 'palette') {
+      applyPalette(paletteOf(state.palette, state.theme));
+    }
+  }
+  const keyOf = new Map((Object.entries(SETTINGS_KEYS) as [keyof Settings, string][]).map(([k, stored]) => [stored, k] as const));
+  events?.addEventListener('storage', (e: StorageEvent) => {
+    const key = e.key === null ? undefined : keyOf.get(e.key);
+    if (key !== undefined && e.newValue !== null && allowed(key, e.newValue) && state[key] !== e.newValue) {
+      apply(key, e.newValue);
+    }
+  });
   return {
     state: readonly(state),
     set(key, value) {
       if (!allowed(key, value)) {
         return;
       }
-      state[key] = value;
       storage.set(SETTINGS_KEYS[key], value);
-      if (key === 'lang') {
-        useLang(value as Lang);
-      } else if (key === 'theme') {
-        applyTheme(value as Theme);
-      }
-      if (key === 'theme' || key === 'palette') {
-        applyPalette(paletteOf(state.palette, state.theme));
-      }
+      apply(key, value);
     },
   };
 }
