@@ -12,7 +12,8 @@ import './words.js';
 // jobs both choose with it; what a choice does is theirs.
 // spec: brief/client-app.md#контекст-беседы-в-клиентском-приложении (main repository)
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
-defineProps<{ now: Pick<ChatContextItem, 'id' | 'kind' | 'title'>; expected: string; items: ChatContextItem[]; current: string | null; name?: string }>();
+const props = defineProps<{ now: Pick<ChatContextItem, 'id' | 'kind' | 'title'>; expected: string; items: ChatContextItem[]; current: string | null; name?: string; /** what the button chooses; the context of the conversation by default */ label?: string }>();
+const what = (): string => props.label ?? t('context.choose');
 const open = defineModel<boolean>('open', { default: false });
 const emit = defineEmits<{ pick: [id: string] }>();
 </script>
@@ -21,7 +22,7 @@ const emit = defineEmits<{ pick: [id: string] }>();
   <UPopover v-model:open="open" :content="{ align: 'start', sideOffset: 4, collisionPadding: 8 }">
     <button
       type="button" class="inline-flex min-w-0 max-w-40 items-center gap-1 hover:text-default" :class="now.id === expected ? '' : 'text-default'"
-      :title="t('context.choose') + ': ' + now.title" :aria-label="t('context.choose') + ': ' + now.title" :data-context-select="name ?? ''"
+      :title="what() + ': ' + now.title" :aria-label="what() + ': ' + now.title" :data-context-select="name ?? ''"
     >
       <UIcon :name="contextIcon(now.kind)" class="shrink-0" /><span v-if="now.id !== expected" class="truncate">{{ now.title }}</span>
     </button>

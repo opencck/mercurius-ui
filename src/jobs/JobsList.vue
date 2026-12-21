@@ -108,7 +108,7 @@ const when = (iso: string | null, zone: string): string => {
 <template>
   <div class="flex min-h-0 flex-col gap-2" data-jobs :data-jobs-context="context">
     <div v-if="switchable" class="flex items-center gap-2 text-xs text-muted" data-jobs-context-row>
-      <ContextButton v-model:open="picking" name="jobs" :now="now" :expected="expected" :items="contextItems" :current="context" @pick="pickContext" />
+      <ContextButton v-model:open="picking" name="jobs" :label="t('jobs.context')" :now="now" :expected="expected" :items="contextItems" :current="context" @pick="pickContext" />
       <span class="truncate">{{ t('jobs.title') }}</span>
     </div>
     <p v-if="loading" class="text-sm text-dimmed">{{ t('jobs.loading') }}</p>
