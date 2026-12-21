@@ -516,7 +516,7 @@ function dropNarrow(gone: (chat: string) => boolean): void {
 
 // --- actions
 
-function openChat(chat: string, direction: 'right' | 'below' = 'right'): void {
+function openChat(chat: string, direction: 'right' | 'below' | 'within' = 'right'): void {
   paletteOpen.value = false;
   if (narrow.value) {
     const known = env.value?.panes.find(p => p.chat === chat);
@@ -557,7 +557,7 @@ function openChat(chat: string, direction: 'right' | 'below' = 'right'): void {
  * spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
  */
 const jobsOffered = computed(() => projectId.value === null && agent.value.features.includes('jobs') && agent.value.member !== null);
-function newJobs(direction: 'right' | 'below' = 'right'): void {
+function newJobs(direction: 'right' | 'below' | 'within' = 'within'): void {
   if (agent.value.member === null) {
     return;
   }
@@ -646,7 +646,7 @@ function toggleMaximize(panel: IDockviewPanel | undefined): void {
 const actions = computed(() => [
   { label: t('console.new'), run: () => void newConsole('right') },
   { label: t('console.splitDown'), run: () => void newConsole('below') },
-  ...(jobsOffered.value ? [{ label: t('jobs.new'), run: () => newJobs('right') }] : []),
+  ...(jobsOffered.value ? [{ label: t('jobs.new'), run: () => newJobs() }] : []),
   { label: t('console.one'), run: () => usePreset('one') },
   { label: t('console.columns'), run: () => usePreset('columns') },
   { label: t('console.grid'), run: () => usePreset('grid') },
@@ -777,7 +777,7 @@ const presetItems = computed(() => [[
       <ProjectMenu :session="session" :project="projectId" @pick="projectId = $event" />
       <ChatMenu :session="session" :project="projectId" :opened="opened" @pick="openChat($event)" />
       <UButton size="sm" icon="i-lucide-square-terminal" data-console-new @click="newConsole('right')">{{ t('console.new') }}</UButton>
-      <UButton v-if="jobsOffered" size="sm" variant="ghost" icon="i-lucide-calendar-clock" data-console-jobs @click="newJobs('right')">{{ t('jobs.new') }}</UButton>
+      <UButton v-if="jobsOffered" size="sm" variant="ghost" icon="i-lucide-calendar-clock" data-console-jobs @click="newJobs()">{{ t('jobs.new') }}</UButton>
       <UDropdownMenu :items="presetItems">
         <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-layout-dashboard" data-console-layouts>{{ t('console.layouts') }}</UButton>
       </UDropdownMenu>
@@ -832,7 +832,7 @@ const presetItems = computed(() => [[
 
     <DockviewVue v-else class="dockview-theme-dark m-dockview min-h-0 flex-1" :theme="THEME" :disable-floating-groups="true" @ready="onReady">
       <template #panel-console="{ params }">
-        <JobsList v-if="isJobsPane(params.chat)" class="h-full overflow-y-auto p-2" :session="session" :context="jobsContextOf(params.chat)" switchable @context="switchJobs(params.chat, $event)" />
+        <JobsList v-if="isJobsPane(params.chat)" class="h-full overflow-x-hidden overflow-y-auto bg-default p-2" :session="session" :context="jobsContextOf(params.chat)" switchable @context="switchJobs(params.chat, $event)" />
         <ConsolePane
           v-else
           :session="session"
