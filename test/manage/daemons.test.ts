@@ -90,3 +90,23 @@ describe('the subagents of the app', () => {
     w.unmount();
   });
 });
+
+// spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
+describe('the browser tabs of the app', () => {
+  it('lists the tabs of the profile of a context and closes one', async () => {
+    const { default: BrowserTabsList } = await import('../../src/browser/BrowserTabsList.vue');
+    const { decodeBrowserTabs } = await import('../../src/protocol/index.js');
+    expect(decodeBrowserTabs({ context: 'x', items: [] })).toBeNull();
+    const session = fakeSession({ chats: [] });
+    session.calls.browserTabs.mockResolvedValue({ context: 'project:3', note: '', items: [
+      { id: 't2', name: 'login', holder: 'job:15', handoff: true, idleMinutes: 40, url: 'https://hh.ru/account/login', title: 'Вход', actions: ['close', 'release'] },
+    ] });
+    const w = mount(BrowserTabsList, { props: { session, context: 'project:3' }, global, attachTo: document.body });
+    await flushPromises();
+    expect(w.find('[data-browser-tab="t2"] [data-browser-tab-handoff]').exists()).toBe(true);
+    await w.get('[data-browser-tab="t2"] [data-browser-tab-act="close"]').trigger('click');
+    await flushPromises();
+    expect(session.calls.browserTabAct).toHaveBeenCalledWith('project:3', 't2', 'close');
+    w.unmount();
+  });
+});

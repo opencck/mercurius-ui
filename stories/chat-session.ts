@@ -85,6 +85,11 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
         { position: 2, goal: 'Draft the cover letters', state: 'done', summary: 'Three letters drafted.', tokens: 5400, actions: [] },
       ] },
     ] }),
+    browserTabs: (context: string) => Promise.resolve({ context, note: '', items: [
+      { id: 't1', name: 'main', holder: 'chat:41', handoff: false, idleMinutes: 3, url: 'https://hh.ru/search/vacancy', title: 'Vacancies', actions: ['close' as const, 'release' as const] },
+      { id: 't2', name: 'login', holder: 'job:15', handoff: true, idleMinutes: 40, url: 'https://hh.ru/account/login', title: 'Sign in', actions: ['close' as const, 'release' as const] },
+    ] }),
+    browserTabAct: () => Promise.resolve({ ok: true, text: 'The tab closed.' }),
     subagentAct: () => Promise.resolve({ ok: true, text: 'The delegation stopped.' }),
     daemonLog: () => Promise.resolve('2026-12-21 16:20 replied to 2 vacancies\n2026-12-21 16:40 nothing new\n'),
     jobRuns: () => Promise.resolve([

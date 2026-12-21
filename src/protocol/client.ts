@@ -8,6 +8,7 @@
 //      live frames parked while the replay is asked, both dispatched only past the watermark, a changed epoch or a
 //      window the server cannot give is a snapshot; here the replay is asked per followed chat after `app.hello`
 import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
+import { decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
 import {
@@ -453,6 +454,15 @@ export class AppClient {
 
   async daemonLog(id: number): Promise<string> {
     return this.typed('daemon.log', { id }, decodeDaemonLog);
+  }
+
+  /** The tabs of the browser profile of a context. */
+  async browserTabs(context: string): Promise<{ context: string; items: BrowserTabRow[]; note: string }> {
+    return this.typed('browser.tabs', { context }, decodeBrowserTabs);
+  }
+
+  async browserTabAct(context: string, id: string, action: BrowserTabAction): Promise<{ ok: boolean; text: string }> {
+    return this.typed('browser.tab', { context, id, action }, decodeBrowserTabAct);
   }
 
   /** The subagents of a context: the background delegations of its conversations and their parts. */

@@ -100,6 +100,8 @@ function makeCalls() {
     daemons: vi.fn((context: string) => Promise.resolve<{ context: string; items: import('../../src/protocol/index.js').DaemonRow[] } | { error: string }>({ context, items: [] })),
     daemonAct: vi.fn((_id: number, _a: string) => Promise.resolve<{ ok: boolean; text: string } | { error: string }>({ ok: true, text: 'done' })),
     daemonLog: vi.fn((_id: number) => Promise.resolve<string | { error: string }>('')),
+    browserTabs: vi.fn((context: string) => Promise.resolve<{ context: string; items: import('../../src/protocol/index.js').BrowserTabRow[]; note: string } | { error: string }>({ context, items: [], note: '' })),
+    browserTabAct: vi.fn((_c: string, _id: string, _a: string) => Promise.resolve<{ ok: boolean; text: string } | { error: string }>({ ok: true, text: 'done' })),
     subagents: vi.fn((context: string) => Promise.resolve<{ context: string; items: import('../../src/protocol/index.js').SubagentRow[] } | { error: string }>({ context, items: [] })),
     subagentAct: vi.fn((_id: number, _a: string, _p?: number, _t?: string) => Promise.resolve<{ ok: boolean; text: string } | { error: string }>({ ok: true, text: 'done' })),
     modelCatalog: vi.fn((_category: string, _query: string) => Promise.resolve([{ id: 'openrouter:acme/eye', detail: '32K' }])),

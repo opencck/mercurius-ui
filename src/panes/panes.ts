@@ -1,11 +1,11 @@
-// The panels of the console that are no chat: jobs, daemons, skills, MCP and subagents of one context. Each is kept in the
+// The panels of the console that are no chat: jobs, daemons, skills, MCP, subagents and browser tabs of one context. Each is kept in the
 // layout as a pane whose «chat» is `<kind>:<context>` — `jobs:member:5`, `mcp:project:3`; a chat id never has this
 // shape (`ws:…`).
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
-export const PANE_KINDS = ['jobs', 'daemons', 'skills', 'mcp', 'subagents'] as const;
+export const PANE_KINDS = ['jobs', 'daemons', 'skills', 'mcp', 'subagents', 'browser'] as const;
 export type PaneKind = (typeof PANE_KINDS)[number];
 
-const PANE = /^(jobs|daemons|skills|mcp|subagents):(member:\d{1,10}|global|project:\d{1,10})$/;
+const PANE = /^(jobs|daemons|skills|mcp|subagents|browser):(member:\d{1,10}|global|project:\d{1,10})$/;
 
 /** The kind of a panel, or null — the pane is a chat. */
 export const paneKindOf = (chat: unknown): PaneKind | null => {
