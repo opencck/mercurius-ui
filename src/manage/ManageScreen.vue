@@ -16,6 +16,10 @@ import { own } from '../state/index.js';
 import ManageSection from './ManageSection.vue';
 import ModelsBoard from './ModelsBoard.vue';
 import ProjectSettings from './ProjectSettings.vue';
+import DaemonsList from '../daemons/DaemonsList.vue';
+import SubagentsList from '../subagents/SubagentsList.vue';
+import '../subagents/words.js';
+import '../daemons/words.js';
 import './words.js';
 
 // Management from the client app, in two groups: the project — chosen in the head of its group, the same project as
@@ -35,7 +39,7 @@ const props = defineProps<{
   placeStore?: PlaceStore;
 }>();
 
-type Place = { key: string; label: string; icon: string; group: 'project' | 'agent'; read: ManageRead | 'settings' };
+type Place = { key: string; label: string; icon: string; group: 'project' | 'agent'; read: ManageRead | 'settings' | 'daemons' | 'subagents' };
 
 const SECTION_KEY = 'mercurius.manage';
 const storage = defaultStorage();
@@ -87,7 +91,27 @@ const agentPlaces = computed<Place[]>(() => agent.value.manage.map((s: AgentSect
   }
   return { ...base, read: { kind: 'agent', section: s } };
 }));
-const all = computed(() => [...places.value, ...agentPlaces.value]);
+// spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — the daemons of the member's contexts;
+//       those of a project are on its page
+const daemonsPlace = computed<Place[]>(() => (agent.value.features.includes('daemons') && agent.value.member !== null
+  ? [{ key: 'a.daemons', label: t('daemons.title'), icon: 'i-lucide-cog', group: 'agent', read: 'daemons' }]
+  : []));
+const subagentsPlace = computed<Place[]>(() => (agent.value.features.includes('subagents') && agent.value.member !== null
+  ? [{ key: 'a.subagents', label: t('subagents.title'), icon: 'i-lucide-git-fork', group: 'agent', read: 'subagents' }]
+  : []));
+const subagentsContext = ref('');
+watch(() => agent.value.member?.id, (id) => {
+  if (subagentsContext.value === '' && id !== undefined) {
+    subagentsContext.value = 'member:' + String(id);
+  }
+}, { immediate: true });
+const daemonsContext = ref('');
+watch(() => agent.value.member?.id, (id) => {
+  if (daemonsContext.value === '' && id !== undefined) {
+    daemonsContext.value = 'member:' + String(id);
+  }
+}, { immediate: true });
+const all = computed(() => [...places.value, ...agentPlaces.value, ...daemonsPlace.value, ...subagentsPlace.value]);
 const chosen = ref<string | null>(storage.get(SECTION_KEY));
 watch(chosen, (key) => {
   if (key !== null) {
@@ -179,6 +203,11 @@ async function load(): Promise<void> {
     return;
   }
   page.value = null;
+  if (p.read === 'daemons' || p.read === 'subagents') {
+    loading.value = false;
+    view.value = null;
+    return;
+  }
   const got = p.read === 'settings'
     ? await props.session.settings().then(s => ('error' in s ? s : settingsView(s, t)))
     : await props.session.manage(p.read);
@@ -315,6 +344,8 @@ watch(answer, (a) => {
           v-else-if="page !== null && typeof place.read === 'object' && place.read.kind === 'project'" :session="session" :page="page"
           :disabled="agent.connection !== 'online' || waiting" @changed="load" @run="run"
         />
+        <SubagentsList v-else-if="place.read === 'subagents'" :session="session" :context="subagentsContext" switchable @context="subagentsContext = $event" />
+        <DaemonsList v-else-if="place.read === 'daemons'" :session="session" :context="daemonsContext" switchable @context="daemonsContext = $event" />
         <ModelsBoard v-else-if="board !== null && boarded(place)" :board="board" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
         <p v-else-if="view === null" class="text-sm text-muted">{{ t('manage.loading') }}</p>
         <ManageSection v-else :key="place.key + focus" :view="view" :query="focus" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />

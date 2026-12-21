@@ -8,6 +8,8 @@
 //      live frames parked while the replay is asked, both dispatched only past the watermark, a changed epoch or a
 //      window the server cannot give is a snapshot; here the replay is asked per followed chat after `app.hello`
 import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
+import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
+import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
 import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
@@ -23,7 +25,8 @@ import { decodeManageAgent, decodeManageMcp, decodeManageProject, decodeManageSk
 /** What a management section reads. */
 export type ManageRead =
   | { kind: 'project'; project: number }
-  | { kind: 'skills' | 'mcp'; project: number | null }
+  /** own — the member's own MCP, for the owner of the agent too (whose MCP without a project are the agent's) */
+  | { kind: 'skills' | 'mcp'; project: number | null; own?: boolean }
   | { kind: 'agent'; section: Exclude<AgentSection, 'skills' | 'mcp' | 'settings'> };
 import { isObj, str } from './guard.js';
 import { CALL_TIMEOUT, RPC_CLOSED, RPC_INVALID_PARAMS, RPC_NOT_FOUND, RPC_TIMEOUT, RpcClient, RpcError } from './rpc.js';
@@ -413,7 +416,7 @@ export class AppClient {
       case 'skills':
         return this.typed('manage.skills', projectParam(what.project), v => decodeManageSkills(v, words, what.project !== null));
       case 'mcp':
-        return this.typed('manage.mcp', projectParam(what.project), v => decodeManageMcp(v, words));
+        return this.typed('manage.mcp', what.own === true && what.project === null ? { own: true } : projectParam(what.project), v => decodeManageMcp(v, words));
       case 'agent':
         return this.typed('manage.agent', { section: what.section }, decodeManageAgent);
     }
@@ -437,6 +440,28 @@ export class AppClient {
   /** An action on a job by the rights of the member; the answer in words. */
   async jobAct(id: number, action: JobAction): Promise<{ ok: boolean; text: string }> {
     return this.typed('job.act', { id, action }, decodeJobAct);
+  }
+
+  /** The daemons of a context the member may see. */
+  async daemons(context: string): Promise<{ context: string; items: DaemonRow[] }> {
+    return this.typed('daemons.list', { context }, decodeDaemons);
+  }
+
+  async daemonAct(id: number, action: DaemonAction): Promise<{ ok: boolean; text: string }> {
+    return this.typed('daemon.act', { id, action }, decodeDaemonAct);
+  }
+
+  async daemonLog(id: number): Promise<string> {
+    return this.typed('daemon.log', { id }, decodeDaemonLog);
+  }
+
+  /** The subagents of a context: the background delegations of its conversations and their parts. */
+  async subagents(context: string): Promise<{ context: string; items: SubagentRow[] }> {
+    return this.typed('subagents.list', { context }, decodeSubagents);
+  }
+
+  async subagentAct(id: number, action: SubagentAction, position = 0, text = ''): Promise<{ ok: boolean; text: string }> {
+    return this.typed('subagent.act', { id, action, position, text }, decodeSubagentAct);
   }
 
   /** The settings of a project as data, for its form. */

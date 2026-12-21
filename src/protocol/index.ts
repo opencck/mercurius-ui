@@ -12,3 +12,5 @@ export * from './socket.js';
 export * from './manage.js';
 export * from './windows.js';
 export * from './jobs.js';
+export * from './daemons.js';
+export * from './subagents.js';

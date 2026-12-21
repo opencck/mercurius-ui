@@ -30,7 +30,13 @@ import type { AppWindow } from '../app/windows.js';
 import ViewerPanel from '../viewer/ViewerPanel.vue';
 import ConsolePane from './ConsolePane.vue';
 import JobsList from '../jobs/JobsList.vue';
-import { JOBS_PREFIX, isJobsPane, jobsContextOf } from '../jobs/pane.js';
+import { isJobsPane, jobsContextOf } from '../jobs/pane.js';
+import DaemonsList from '../daemons/DaemonsList.vue';
+import SubagentsList from '../subagents/SubagentsList.vue';
+import '../subagents/words.js';
+import ManagePanel from '../panes/ManagePanel.vue';
+import { isPanel, paneContextOf, paneKindOf, paneOf, type PaneKind } from '../panes/panes.js';
+import '../daemons/words.js';
 import ConsoleTab from './ConsoleTab.vue';
 import ProjectMenu from './ProjectMenu.vue';
 import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, withZooms, withoutChats, zoomStep, type Envelope, type Preset } from './layout.js';
@@ -124,8 +130,9 @@ const chats = computed(() => {
   return personal.value !== null ? [personal.value, ...list] : list;
 });
 const titleOf = (chat: string): string => {
-  if (isJobsPane(chat)) {
-    return t('jobs.title');
+  const kind = paneKindOf(chat);
+  if (kind !== null) {
+    return t(PANEL_TITLE[kind]);
   }
   const personal = agent.value.member !== null && chat === personalChat(agent.value.member.id);
   return personal ? t('privateChat') : own(agent.value.chats, chat)?.title ?? chat;
@@ -485,7 +492,7 @@ watch(() => agent.value.chats, () => {
   }
   const personal = agent.value.member === null ? null : personalChat(agent.value.member.id);
   // a panel of jobs is no chat: the server drops it from the layout when its context is no longer seen
-  const gone = (chat: string): boolean => chat !== personal && !isJobsPane(chat) && !Object.hasOwn(agent.value.chats, chat);
+  const gone = (chat: string): boolean => chat !== personal && !isPanel(chat) && !Object.hasOwn(agent.value.chats, chat);
   if (narrow.value) {
     dropNarrow(gone);
     return;
@@ -558,15 +565,43 @@ function openChat(chat: string, direction: 'right' | 'below' | 'within' = 'right
  */
 const jobsOffered = computed(() => agent.value.features.includes('jobs') && agent.value.member !== null);
 function newJobs(direction: 'right' | 'below' | 'within' = 'within'): void {
-  if (agent.value.member === null) {
-    return;
-  }
-  openChat(JOBS_PREFIX + (projectId.value === null ? 'member:' + String(agent.value.member.id) : 'project:' + String(projectId.value)), direction);
+  newPanel('jobs', direction);
 }
 
-/** The panel of jobs switched to another context: its id in the layout changes with it. */
+/**
+ * Panels of daemons, skills and MCP the same way: the project's in a project, else the member's own (daemons, MCP)
+ * or the agent's (skills, which have no personal context).
+ */
+const PANEL_TITLE: Record<PaneKind, string> = { jobs: 'jobs.title', daemons: 'daemons.title', skills: 'panes.skills', mcp: 'panes.mcp', subagents: 'subagents.title' };
+const panelsOffered = computed<PaneKind[]>(() => {
+  if (agent.value.member === null) {
+    return [];
+  }
+  const inProject = projectId.value !== null;
+  return [
+    ...(agent.value.features.includes('daemons') ? ['daemons' as const] : []),
+    ...(agent.value.features.includes('subagents') ? ['subagents' as const] : []),
+    ...(inProject || agent.value.manage.includes('skills') ? ['skills' as const] : []),
+    ...(inProject || agent.value.manage.includes('mcp') ? ['mcp' as const] : []),
+  ];
+});
+function newPanel(kind: PaneKind, direction: 'right' | 'below' | 'within' = 'within'): void {
+  const member = agent.value.member;
+  if (member === null) {
+    return;
+  }
+  const context = projectId.value !== null ? 'project:' + String(projectId.value) : kind === 'skills' ? 'global' : 'member:' + String(member.id);
+  openChat(paneOf(kind, context), direction);
+}
+const PANEL_ICON: Record<PaneKind, string> = { jobs: 'i-lucide-calendar-clock', daemons: 'i-lucide-cog', skills: 'i-lucide-book-open', mcp: 'i-lucide-plug', subagents: 'i-lucide-git-fork' };
+
+/** A panel switched to another context: its id in the layout changes with it. */
 function switchJobs(from: string, context: string): void {
-  const to = JOBS_PREFIX + context;
+  const kind = paneKindOf(from);
+  if (kind === null) {
+    return;
+  }
+  const to = paneOf(kind, context);
   if (narrow.value) {
     const now = env.value;
     if (now === null || now.panes.some(p => p.chat === to)) {
@@ -647,6 +682,7 @@ const actions = computed(() => [
   { label: t('console.new'), run: () => void newConsole('right') },
   { label: t('console.splitDown'), run: () => void newConsole('below') },
   ...(jobsOffered.value ? [{ label: t('jobs.new'), run: () => newJobs() }] : []),
+  ...panelsOffered.value.map(k => ({ label: t(PANEL_TITLE[k]), run: () => newPanel(k) })),
   { label: t('console.one'), run: () => usePreset('one') },
   { label: t('console.columns'), run: () => usePreset('columns') },
   { label: t('console.grid'), run: () => usePreset('grid') },
@@ -778,6 +814,7 @@ const presetItems = computed(() => [[
       <ChatMenu :session="session" :project="projectId" :opened="opened" @pick="openChat($event)" />
       <UButton size="sm" icon="i-lucide-square-terminal" data-console-new @click="newConsole('right')">{{ t('console.new') }}</UButton>
       <UButton v-if="jobsOffered" size="sm" variant="ghost" icon="i-lucide-calendar-clock" data-console-jobs @click="newJobs()">{{ t('jobs.new') }}</UButton>
+      <UButton v-for="k in panelsOffered" :key="k" size="sm" variant="ghost" :icon="PANEL_ICON[k]" :data-console-panel="k" @click="newPanel(k)">{{ t(PANEL_TITLE[k]) }}</UButton>
       <UDropdownMenu :items="presetItems">
         <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-layout-dashboard" data-console-layouts>{{ t('console.layouts') }}</UButton>
       </UDropdownMenu>
@@ -810,6 +847,12 @@ const presetItems = computed(() => [[
       </div>
       <template v-for="p in env?.panes ?? []" :key="p.id">
         <JobsList v-if="tab === p.id && isJobsPane(p.chat)" class="min-h-0 flex-1 overflow-y-auto p-2" :session="session" :context="jobsContextOf(p.chat)" switchable @context="switchJobs(p.chat, $event)" />
+        <SubagentsList v-else-if="tab === p.id && paneKindOf(p.chat) === 'subagents'" class="min-h-0 flex-1 overflow-y-auto p-2" :session="session" :context="paneContextOf(p.chat)" switchable @context="switchJobs(p.chat, $event)" />
+        <DaemonsList v-else-if="tab === p.id && paneKindOf(p.chat) === 'daemons'" class="min-h-0 flex-1 overflow-y-auto p-2" :session="session" :context="paneContextOf(p.chat)" switchable @context="switchJobs(p.chat, $event)" />
+        <ManagePanel
+          v-else-if="tab === p.id && (paneKindOf(p.chat) === 'skills' || paneKindOf(p.chat) === 'mcp')" class="min-h-0 flex-1 overflow-y-auto p-2" :session="session"
+          :kind="paneKindOf(p.chat) === 'mcp' ? 'mcp' : 'skills'" :context="paneContextOf(p.chat)" switchable @context="switchJobs(p.chat, $event)"
+        />
         <ConsolePane
           v-else-if="tab === p.id"
           class="min-h-0 flex-1"
@@ -833,6 +876,12 @@ const presetItems = computed(() => [[
     <DockviewVue v-else class="dockview-theme-dark m-dockview min-h-0 flex-1" :theme="THEME" :disable-floating-groups="true" @ready="onReady">
       <template #panel-console="{ params }">
         <JobsList v-if="isJobsPane(params.chat)" class="h-full overflow-x-hidden overflow-y-auto bg-default p-2" :session="session" :context="jobsContextOf(params.chat)" switchable @context="switchJobs(params.chat, $event)" />
+        <SubagentsList v-else-if="paneKindOf(params.chat) === 'subagents'" class="h-full overflow-x-hidden overflow-y-auto bg-default p-2" :session="session" :context="paneContextOf(params.chat)" switchable @context="switchJobs(params.chat, $event)" />
+        <DaemonsList v-else-if="paneKindOf(params.chat) === 'daemons'" class="h-full overflow-x-hidden overflow-y-auto bg-default p-2" :session="session" :context="paneContextOf(params.chat)" switchable @context="switchJobs(params.chat, $event)" />
+        <ManagePanel
+          v-else-if="paneKindOf(params.chat) === 'skills' || paneKindOf(params.chat) === 'mcp'" class="h-full overflow-x-hidden overflow-y-auto bg-default p-2" :session="session"
+          :kind="paneKindOf(params.chat) === 'mcp' ? 'mcp' : 'skills'" :context="paneContextOf(params.chat)" switchable @context="switchJobs(params.chat, $event)"
+        />
         <ConsolePane
           v-else
           :session="session"

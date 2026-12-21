@@ -74,6 +74,19 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     jobContexts: () => Promise.resolve([{ id: 'member:1', title: 'Personal' }, { id: 'project:3', title: 'Job hunt' }]),
     jobs: (context: string) => Promise.resolve({ context, items: sampleJobs }),
     jobAct: () => Promise.resolve({ ok: true, text: 'Job #15 «Replies» paused.' }),
+    daemons: (context: string) => Promise.resolve({ context, items: [
+      { id: 3, name: 'replies', command: 'node scripts/replies.js', state: 'running' as const, autostart: true, restart: 'always', failures: 0, ports: [47000], note: '', secrets: ['HH_TOKEN'], actions: ['stop' as const, 'restart' as const, 'delete' as const] },
+      { id: 4, name: 'queue', command: 'python3 queue.py', state: 'failed' as const, autostart: true, restart: 'on-failure', failures: 3, ports: [], note: 'exit code 1 three times', secrets: [], actions: ['start' as const, 'delete' as const] },
+    ] }),
+    daemonAct: () => Promise.resolve({ ok: true, text: 'The daemon «replies» stopped.' }),
+    subagents: (context: string) => Promise.resolve({ context, items: [
+      { id: 12, status: 'running' as const, stopping: false, secondsLeft: 840, report: '', actions: ['stop' as const], parts: [
+        { position: 1, goal: 'Find new vacancies on hh.ru', state: 'running', summary: '', tokens: 0, actions: ['stop_part' as const, 'steer' as const] },
+        { position: 2, goal: 'Draft the cover letters', state: 'done', summary: 'Three letters drafted.', tokens: 5400, actions: [] },
+      ] },
+    ] }),
+    subagentAct: () => Promise.resolve({ ok: true, text: 'The delegation stopped.' }),
+    daemonLog: () => Promise.resolve('2026-12-21 16:20 replied to 2 vacancies\n2026-12-21 16:40 nothing new\n'),
     jobRuns: () => Promise.resolve([
       { number: 42, at: '2026-12-21T18:30:00+03:00', outcome: 'done', tokens: 182000, result: 'Sent 2 replies, a captcha stopped the third.' },
       { number: 41, at: '2026-12-21T18:00:00+03:00', outcome: 'skipped', tokens: 0, result: '' },
