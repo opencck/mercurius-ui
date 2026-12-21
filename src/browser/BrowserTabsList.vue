@@ -34,10 +34,13 @@ async function load(): Promise<void> {
   note.value = got.note;
 }
 
+// spec: brief/client-app.md#события-панелей — the server tells when what this list shows changed
+onMounted(() => void load());
+watch(() => props.session.agent.value.panels['browser:' + props.context], () => void load());
+// the service of the browser closes an idle tab by itself and does not tell: a rare look catches it
 let timer: ReturnType<typeof setInterval> | null = null;
 onMounted(() => {
-  void load();
-  timer = setInterval(() => void load(), 15_000);
+  timer = setInterval(() => void load(), 300_000);
 });
 onUnmounted(() => {
   if (timer !== null) {

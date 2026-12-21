@@ -34,6 +34,8 @@ async function load(): Promise<void> {
   error.value = 'error' in got ? got.error : '';
   view.value = 'error' in got ? null : got;
 }
+// spec: brief/client-app.md#события-панелей — the agent or another device changed the section: read it again
+watch(() => props.session.agent.value.panels[props.kind + ':' + props.context], () => void load());
 watch(() => `${props.kind}|${props.context}`, () => {
   loading.value = true;
   void load();

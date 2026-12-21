@@ -99,7 +99,9 @@ export type Notice =
   /** the open nodes of the list changed on another device of the member */
   | { type: 'sidebar.changed'; version: number }
   /** a job the member sees changed: an open list of jobs reads itself again (spec: brief/client-app.md#задания-и-службы-в-приложении) */
-  | { type: 'jobs.changed'; job: number };
+  | { type: 'jobs.changed'; job: number }
+  /** something a panel of a context shows changed: read its list again (spec: brief/client-app.md#события-панелей) */
+  | { type: 'panel.changed'; kind: 'daemons' | 'subagents' | 'browser' | 'skills' | 'mcp'; context: string };
 
 const id = (v: unknown): string | null => {
   const s = str(v, MAX_ID);
@@ -349,6 +351,10 @@ export function decodeEvent(params: unknown): ChatEvent | null {
 }
 
 /** A notification other than a chat event; null — unknown or malformed. */
+const PANEL_EVENTS: Record<string, 'daemons' | 'subagents' | 'browser' | 'skills' | 'mcp'> = {
+  'daemons.changed': 'daemons', 'subagents.changed': 'subagents', 'browser.tabs.changed': 'browser', 'skills.changed': 'skills', 'mcp.changed': 'mcp',
+};
+
 export function decodeNotice(method: string, params: unknown): Notice | null {
   if (method === 'chats.changed') {
     return { type: 'chats.changed' };
@@ -373,6 +379,10 @@ export function decodeNotice(method: string, params: unknown): Notice | null {
   if (method === 'jobs.changed' && isObj(params)) {
     const job = int(params.job, 1);
     return job === null ? null : { type: 'jobs.changed', job };
+  }
+  const panel = Object.hasOwn(PANEL_EVENTS, method) ? PANEL_EVENTS[method] : undefined;
+  if (panel !== undefined && isObj(params) && typeof params.context === 'string' && /^(member:\d{1,10}|project:\d{1,10}|global)$/.test(params.context)) {
+    return { type: 'panel.changed', kind: panel, context: params.context };
   }
   return null;
 }

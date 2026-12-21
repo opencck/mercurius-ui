@@ -55,6 +55,8 @@ export type AgentState = {
   windows: { items: AppWindowRecord[]; loaded: boolean; stale: number };
   /** how many times a job the member sees changed since the link: an open list of jobs reads itself again */
   jobs: number;
+  /** how many times what a panel of a context shows changed, by `<kind>:<context>`: an open panel reads itself again */
+  panels: Record<string, number>;
 };
 
 export type ClientState = { agents: Record<string, AgentState>; current: string | null };
@@ -82,7 +84,7 @@ export const emptyState = (): ClientState => ({ agents: record(), current: null 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
   id, title, server, connection: 'idle', detail: null, greeted: false, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], manage: [],
   projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false, choices: record(), sidebar: { version: 0, stale: false },
-  windows: { items: [], loaded: false, stale: 0 }, jobs: 0,
+  windows: { items: [], loaded: false, stale: 0 }, jobs: 0, panels: {},
 });
 
 /** The key of a layout: its project, and its window when it is not the first one. */
@@ -218,6 +220,10 @@ export const noticeReceived = (s: ClientState, id: string, notice: Notice): Clie
     }
     if (notice.type === 'windows.changed') {
       return { ...a, windows: { ...a.windows, stale: a.windows.stale + 1 } };
+    }
+    if (notice.type === 'panel.changed') {
+      const key = notice.kind + ':' + notice.context;
+      return { ...a, panels: { ...a.panels, [key]: (a.panels[key] ?? 0) + 1 } };
     }
     if (notice.type === 'jobs.changed') {
       return { ...a, jobs: a.jobs + 1 };

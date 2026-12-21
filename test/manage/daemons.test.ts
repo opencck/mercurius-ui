@@ -3,7 +3,8 @@ import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
 import DaemonsList from '../../src/daemons/DaemonsList.vue';
 import { isPanel, paneContextOf, paneKindOf, paneOf } from '../../src/panes/panes.js';
-import { decodeDaemons, type DaemonRow } from '../../src/protocol/index.js';
+import { decodeDaemons, decodeNotice, type DaemonRow } from '../../src/protocol/index.js';
+import { noticeReceived } from '../../src/state/index.js';
 import { fakeSession } from '../chat/fake-session.js';
 
 const global = { plugins: [ui] };
@@ -34,6 +35,25 @@ describe('the daemons of the app', () => {
     expect(paneKindOf('ws:p5')).toBeNull();
     expect(isPanel('mcp:evil')).toBe(false);
     expect(paneContextOf(paneOf('daemons', 'project:3'))).toBe('project:3');
+  });
+
+  // spec: brief/client-app.md#события-панелей (main repository)
+  it('reads itself again when the server tells its context changed, and only its context', async () => {
+    expect(decodeNotice('daemons.changed', { context: 'project:3' })).toEqual({ type: 'panel.changed', kind: 'daemons', context: 'project:3' });
+    expect(decodeNotice('browser.tabs.changed', { context: 'member:5' })).toEqual({ type: 'panel.changed', kind: 'browser', context: 'member:5' });
+    expect(decodeNotice('daemons.changed', { context: '../x' })).toBeNull();
+    expect(decodeNotice('constructor', { context: 'global' })).toBeNull();
+    const session = fakeSession({ chats: [] });
+    mount(DaemonsList, { props: { session, context: 'project:3' }, global, attachTo: document.body });
+    await flushPromises();
+    const before = session.calls.daemons.mock.calls.length;
+    const id = session.state.value.current!;
+    session.state.value = noticeReceived(session.state.value, id, { type: 'panel.changed', kind: 'daemons', context: 'project:4' });
+    await flushPromises();
+    expect(session.calls.daemons.mock.calls.length).toBe(before);
+    session.state.value = noticeReceived(session.state.value, id, { type: 'panel.changed', kind: 'daemons', context: 'project:3' });
+    await flushPromises();
+    expect(session.calls.daemons.mock.calls.length).toBe(before + 1);
   });
 
   it('shows the daemons with their state, ports and log, and acts by the rights the server gave', async () => {

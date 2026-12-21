@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
-import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import PaneContext from '../panes/PaneContext.vue';
@@ -36,16 +36,9 @@ async function load(): Promise<void> {
 }
 
 // a daemon changes state by itself (it ends, restarts, fails): the list is read again while it is open
-let timer: ReturnType<typeof setInterval> | null = null;
-onMounted(() => {
-  void load();
-  timer = setInterval(() => void load(), 20_000);
-});
-onUnmounted(() => {
-  if (timer !== null) {
-    clearInterval(timer);
-  }
-});
+// spec: brief/client-app.md#события-панелей — the server tells when what this list shows changed
+onMounted(() => void load());
+watch(() => props.session.agent.value.panels['daemons:' + props.context], () => void load());
 watch(() => props.context, () => {
   loading.value = true;
   rows.value = [];
