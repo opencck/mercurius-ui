@@ -1,0 +1,134 @@
+<script setup lang="ts">
+import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import type { Session } from '../app/session.js';
+import { t } from '../i18n.js';
+import PickButton from '../kit/PickButton.vue';
+import type { JobAction, JobContext, JobRow } from '../protocol/index.js';
+import './words.js';
+
+// The jobs of one context as a list that keeps itself current: each row tells what a person needs to judge a job
+// (its schedule, state, next run, last result, check, question) and offers the actions the server allows this member.
+// A change of any job the member sees (`jobs.changed`) reads the list again. With `contexts` the list has a switch of
+// the context — the panel of the console; without, it is the list of one project.
+// spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
+const props = withDefaults(defineProps<{ session: Session; context: string; switchable?: boolean }>(), { switchable: false });
+const emit = defineEmits<{ context: [context: string] }>();
+
+const rows = ref<JobRow[]>([]);
+const contexts = ref<JobContext[]>([]);
+const loading = ref(true);
+const error = ref('');
+const answer = ref<{ ok: boolean; text: string } | null>(null);
+const busy = ref<string>('');
+const asking = ref<number | null>(null);
+
+async function load(): Promise<void> {
+  const got = await props.session.jobs(props.context);
+  loading.value = false;
+  if ('error' in got) {
+    error.value = got.error;
+    return;
+  }
+  error.value = '';
+  rows.value = got.items;
+}
+
+async function loadContexts(): Promise<void> {
+  const got = await props.session.jobContexts();
+  if (!('error' in got)) {
+    contexts.value = got;
+  }
+}
+
+onMounted(() => {
+  void load();
+  if (props.switchable) {
+    void loadContexts();
+  }
+});
+watch(() => props.context, () => {
+  loading.value = true;
+  rows.value = [];
+  void load();
+});
+// a job this member sees changed somewhere: the list is read again
+watch(() => props.session.agent.value.jobs, () => void load());
+
+const contextItems = computed(() => contexts.value.map(c => ({
+  id: c.id, label: c.title,
+  icon: c.id === 'global' ? 'i-lucide-users' : c.id.startsWith('project:') ? 'i-lucide-folder' : 'i-lucide-user',
+})));
+
+async function act(row: JobRow, action: JobAction): Promise<void> {
+  if (action === 'cancel' && asking.value !== row.id) {
+    asking.value = row.id;
+    return;
+  }
+  asking.value = null;
+  busy.value = row.id + ':' + action;
+  const got = await props.session.jobAct(row.id, action);
+  busy.value = '';
+  answer.value = 'error' in got ? { ok: false, text: got.error } : got;
+  await load();
+}
+
+const ICON: Record<string, string> = { active: 'i-lucide-circle-play', paused: 'i-lucide-circle-pause', waiting: 'i-lucide-message-circle-question', done: 'i-lucide-circle-check' };
+const COLOR: Record<string, string> = { active: 'text-success', paused: 'text-dimmed', waiting: 'text-warning', done: 'text-dimmed' };
+const ACT_ICON: Record<string, string> = { pause: 'i-lucide-pause', resume: 'i-lucide-play', run_now: 'i-lucide-zap', unask: 'i-lucide-message-circle-x', cancel: 'i-lucide-trash-2' };
+/** a time of the server in the zone of the job, shown as the member reads dates */
+const when = (iso: string | null, zone: string): string => {
+  if (iso === null) {
+    return '—';
+  }
+  try {
+    return new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short', timeZone: zone || undefined }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+};
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-col gap-2" data-jobs :data-jobs-context="context">
+    <div v-if="switchable" class="flex items-center gap-2">
+      <span class="text-xs text-dimmed">{{ t('jobs.context') }}</span>
+      <PickButton name="jobs-context" :items="contextItems" :value="context" :placeholder="t('jobs.context')" size="xs" @choose="emit('context', $event)" />
+    </div>
+    <p v-if="loading" class="text-sm text-dimmed">{{ t('jobs.loading') }}</p>
+    <p v-else-if="error" class="text-sm text-error" role="alert">{{ error }}</p>
+    <p v-else-if="rows.length === 0" class="text-sm text-dimmed" data-jobs-empty>{{ t('jobs.none') }}</p>
+    <p v-if="answer" class="text-xs" :class="answer.ok ? 'text-success' : 'text-error'" role="status" data-jobs-answer>{{ answer.text }}</p>
+    <ul class="flex flex-col gap-2">
+      <li v-for="row in rows" :key="row.id" class="flex min-w-0 flex-col gap-1 rounded border border-default px-2 py-1.5" :data-job="row.id">
+        <div class="flex min-w-0 items-center gap-2">
+          <UIcon :name="ICON[row.state] ?? 'i-lucide-calendar-clock'" class="shrink-0" :class="COLOR[row.state]" />
+          <span class="min-w-0 flex-1 truncate text-sm font-medium">#{{ row.id }} {{ row.title }}</span>
+          <span class="shrink-0 text-xs" :class="COLOR[row.state]" :data-job-state="row.state">{{ t('jobs.state.' + row.state) }}</span>
+        </div>
+        <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-dimmed">
+          <span>{{ row.schedule }}</span>
+          <span v-if="row.next">{{ t('jobs.next') }}: {{ when(row.next, row.zone) }}</span>
+          <span>{{ t('jobs.runs') }}: {{ row.runs }}</span>
+          <span v-if="row.place">{{ t('jobs.place') }} {{ row.place }}</span>
+          <span v-if="row.tokens">{{ t('jobs.tokens') }}: {{ row.tokens }}</span>
+          <span v-if="row.filter">{{ t('jobs.filter') }} {{ row.filter }}</span>
+        </div>
+        <p v-if="row.check" class="truncate font-mono text-xs text-dimmed">{{ t('jobs.check') }}: {{ row.check }}</p>
+        <p v-if="row.question" class="text-xs text-warning" data-job-question>
+          {{ t('jobs.question') }} #{{ row.question.id }}: {{ row.question.text }}<template v-if="row.question.until"> · {{ t('jobs.until') }} {{ when(row.question.until, row.zone) }}</template>
+        </p>
+        <p v-if="row.result" class="line-clamp-2 text-xs text-muted">{{ t('jobs.result') }}: {{ row.result }}</p>
+        <div v-if="row.actions.length > 0" class="flex flex-wrap items-center gap-1">
+          <UButton
+            v-for="a in row.actions" :key="a" size="xs" variant="ghost" :color="a === 'cancel' ? 'error' : 'neutral'" :icon="ACT_ICON[a]"
+            :loading="busy === row.id + ':' + a" :data-job-act="a"
+            :label="a === 'cancel' && asking === row.id ? t('jobs.cancel.confirm') : t('jobs.act.' + a)"
+            @click="act(row, a)"
+          />
+        </div>
+      </li>
+    </ul>
+  </div>
+</template>

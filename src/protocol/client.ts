@@ -7,6 +7,7 @@
 //      (applyReplayEpochs), L724-L742 (dispatchIfNewer), L784-L808 (flushReplayHold) — a watermark per conversation,
 //      live frames parked while the replay is asked, both dispatched only past the watermark, a changed epoch or a
 //      window the server cannot give is a snapshot; here the replay is asked per followed chat after `app.hello`
+import { decodeJobAct, decodeJobContexts, decodeJobs, type JobAction, type JobContext, type JobRow } from './jobs.js';
 import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
@@ -416,6 +417,21 @@ export class AppClient {
       case 'agent':
         return this.typed('manage.agent', { section: what.section }, decodeManageAgent);
     }
+  }
+
+  /** The contexts a member sees jobs in. spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) */
+  async jobContexts(): Promise<JobContext[]> {
+    return this.typed('jobs.contexts', {}, decodeJobContexts);
+  }
+
+  /** The jobs of a context, as the server shows them to this member. */
+  async jobs(context: string): Promise<{ context: string; items: JobRow[] }> {
+    return this.typed('jobs.list', { context }, decodeJobs);
+  }
+
+  /** An action on a job by the rights of the member; the answer in words. */
+  async jobAct(id: number, action: JobAction): Promise<{ ok: boolean; text: string }> {
+    return this.typed('job.act', { id, action }, decodeJobAct);
   }
 
   /** The settings of a project as data, for its form. */

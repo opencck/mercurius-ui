@@ -10,6 +10,7 @@ import MultiPick from '../kit/MultiPick.vue';
 import PickButton from '../kit/PickButton.vue';
 import RowMenu from '../kit/RowMenu.vue';
 import SearchField from '../kit/SearchField.vue';
+import JobsList from '../jobs/JobsList.vue';
 import { matchesParts } from '../chat/model-filter.js';
 import type { ProjectPage } from '../protocol/index.js';
 import './words.js';
@@ -198,7 +199,12 @@ function readable(key: string, value: string | null): string {
       </ul>
     </section>
 
-    <section v-if="page.jobs.length > 0" class="flex flex-col gap-1" :aria-label="t('manage.jobs')">
+    <!-- spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — live, with actions, where the server has them -->
+    <section v-if="session.agent.value.features.includes('jobs')" class="flex flex-col gap-1" :aria-label="t('manage.jobs')" data-project-jobs>
+      <h3 class="mb-1 text-xs font-medium tracking-wide text-dimmed uppercase">{{ t('manage.jobs') }}</h3>
+      <JobsList :session="session" :context="'project:' + page.id" />
+    </section>
+    <section v-else-if="page.jobs.length > 0" class="flex flex-col gap-1" :aria-label="t('manage.jobs')">
       <h3 class="mb-1 text-xs font-medium tracking-wide text-dimmed uppercase">{{ t('manage.jobs') }}</h3>
       <ul class="flex flex-col">
         <li v-for="(j, i) in page.jobs" :key="i" class="flex min-w-0 items-center gap-2 rounded px-1.5 py-1">

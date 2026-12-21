@@ -97,7 +97,9 @@ export type Notice =
   /** the windows of the app of the member changed: read them again */
   | { type: 'windows.changed' }
   /** the open nodes of the list changed on another device of the member */
-  | { type: 'sidebar.changed'; version: number };
+  | { type: 'sidebar.changed'; version: number }
+  /** a job the member sees changed: an open list of jobs reads itself again (spec: brief/client-app.md#задания-и-службы-в-приложении) */
+  | { type: 'jobs.changed'; job: number };
 
 const id = (v: unknown): string | null => {
   const s = str(v, MAX_ID);
@@ -367,6 +369,10 @@ export function decodeNotice(method: string, params: unknown): Notice | null {
   }
   if (method === 'windows.changed') {
     return { type: 'windows.changed' };
+  }
+  if (method === 'jobs.changed' && isObj(params)) {
+    const job = int(params.job, 1);
+    return job === null ? null : { type: 'jobs.changed', job };
   }
   return null;
 }

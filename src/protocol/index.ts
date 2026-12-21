@@ -11,3 +11,4 @@ export * from './rpc.js';
 export * from './socket.js';
 export * from './manage.js';
 export * from './windows.js';
+export * from './jobs.js';

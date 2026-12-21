@@ -12,6 +12,12 @@ const msg = (id: string, over: Partial<ChatMessage>): ChatMessage => ({
   id, author: 'bot', member: null, name: 'Mercurius', text: '', replyTo: null, buttons: [], files: [], at: null, editedAt: null, ...over,
 });
 
+/** The jobs of a context as the server shows them: one that runs, one that waits for an answer. */
+const sampleJobs: import('../src/protocol/index.js').JobRow[] = [
+  { id: 15, title: 'Replies on hh', schedule: 'every 30 min', state: 'waiting', next: null, zone: 'Europe/Moscow', runs: 42, result: 'Sent 2 replies, a captcha stopped the third.', place: '', check: 'node scripts/new-replies.js', tokens: 100000, filter: null, question: { id: 3, text: 'What is on the picture of the captcha?', until: '2026-12-21T19:00:00+03:00' }, actions: ['pause', 'unask', 'cancel'] },
+  { id: 16, title: 'Evening report', schedule: 'every day at 21:00', state: 'active', next: '2026-12-21T21:00:00+03:00', zone: 'Europe/Moscow', runs: 3, result: 'Replies today: 5.', place: '', check: null, tokens: null, filter: null, question: null, actions: ['pause', 'run_now', 'cancel'] },
+];
+
 export function storySession(o: { working?: boolean; offline?: boolean; empty?: boolean; long?: boolean; items?: ChatMessage[] } = {}): Session {
   let s = agentAdded(emptyState(), newAgent('main', 'https://agent.example'));
   s = helloReceived(s, 'main', { protocol: 1, epoch: 'e', member: { id: 1, name: 'Ann' }, messengers: ['telegram', 'slack'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true }, features: ['marks', 'members', 'project', 'info', 'manage'], manage: ['skills', 'mcp', 'settings', 'members', 'keys'] });
@@ -64,7 +70,10 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     has: () => true,
     createChat: () => Promise.resolve(null), renameChat: nothing, archiveChat: nothing, deleteChat: nothing, deleteChats: (chats: string[]) => Promise.resolve({ deleted: chats, refused: [] }), pinChat: nothing,
     joinChat: nothing, leaveChat: nothing, shareChat: nothing, inviteToChat: nothing, setMentionOnly: nothing, setMirror: nothing,
-    manage: what => Promise.resolve(sampleManage(what)), manageModels: () => Promise.resolve(sampleBoard), projectPage: () => Promise.resolve(samplePage), projectEdit: () => Promise.resolve({ ok: true, text: 'Saved.' }), modelCatalog: () => Promise.resolve([{ id: 'openrouter:google/gemini-flash', detail: '1000K · $0.1/$0.4' }]), settings: () => Promise.resolve(sampleSettings), machineCode: () => Promise.resolve({ error: 'stories' }),
+    manage: what => Promise.resolve(sampleManage(what)), manageModels: () => Promise.resolve(sampleBoard), projectPage: () => Promise.resolve(samplePage), projectEdit: () => Promise.resolve({ ok: true, text: 'Saved.' }),
+    jobContexts: () => Promise.resolve([{ id: 'member:1', title: 'Personal' }, { id: 'project:3', title: 'Job hunt' }]),
+    jobs: (context: string) => Promise.resolve({ context, items: sampleJobs }),
+    jobAct: () => Promise.resolve({ ok: true, text: 'Job #15 «Replies» paused.' }), modelCatalog: () => Promise.resolve([{ id: 'openrouter:google/gemini-flash', detail: '1000K · $0.1/$0.4' }]), settings: () => Promise.resolve(sampleSettings), machineCode: () => Promise.resolve({ error: 'stories' }),
     members: () => Promise.resolve([{ id: 1, name: 'Ann', creator: true }, { id: 2, name: 'Bob', creator: false }]),
     project: (id) => Promise.resolve({ id, name: 'Site', goal: 'Build and run the company site', status: 'active', access: 'own', owner: { id: 1, name: 'Ann' }, members: [{ id: 2, name: 'Bob', level: 'write' }, { id: 3, name: 'Eve', level: 'read' }] }),
     projectFiles: () => Promise.resolve({ path: '', items: [{ name: 'src', dir: true, size: 0, modified: null }, { name: 'README.md', dir: false, size: 4200, modified: null }] }),

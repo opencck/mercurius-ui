@@ -1,0 +1,82 @@
+// The jobs of the client app (`jobs.contexts`, `jobs.list`, `job.act`) checked field by field: a row of a wrong shape is
+// left out, an unknown action is dropped, texts are cut to the bounds of the server.
+// spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
+import { int, isObj, str } from './guard.js';
+
+export type JobContext = { id: string; title: string };
+export type JobState = 'active' | 'paused' | 'waiting' | 'done';
+export type JobAction = 'pause' | 'resume' | 'run_now' | 'unask' | 'cancel';
+export type JobRow = {
+  id: number;
+  title: string;
+  schedule: string;
+  state: JobState;
+  /** ISO time of the next run in the zone of the job; null — none */
+  next: string | null;
+  zone: string;
+  runs: number;
+  result: string | null;
+  place: string;
+  check: string | null;
+  tokens: number | null;
+  filter: string | null;
+  question: { id: number; text: string; until: string | null } | null;
+  actions: JobAction[];
+};
+
+const STATES: readonly string[] = ['active', 'paused', 'waiting', 'done'];
+const ACTIONS: readonly string[] = ['pause', 'resume', 'run_now', 'unask', 'cancel'];
+const CONTEXT = /^(member:\d{1,10}|global|project:\d{1,10})$/;
+const MAX_ROWS = 200;
+
+const text = (v: unknown, max: number): string | null => (typeof v === 'string' ? v.slice(0, max) : null);
+
+export function decodeJobContexts(v: unknown): JobContext[] | null {
+  if (!isObj(v) || !Array.isArray(v.items)) {
+    return null;
+  }
+  return v.items.slice(0, MAX_ROWS + 2).flatMap((i: unknown) => {
+    const id = isObj(i) ? str(i.id, 40) : null;
+    const title = isObj(i) ? str(i.title, 200) : null;
+    return id !== null && title !== null && CONTEXT.test(id) ? [{ id, title }] : [];
+  });
+}
+
+function decodeRow(i: unknown): JobRow | null {
+  if (!isObj(i)) {
+    return null;
+  }
+  const id = int(i.id, 1);
+  const title = str(i.title, 200);
+  const state = typeof i.state === 'string' && STATES.includes(i.state) ? (i.state as JobState) : null;
+  const runs = int(i.runs, 0);
+  if (id === null || title === null || state === null || runs === null) {
+    return null;
+  }
+  const q = i.question;
+  const qid = isObj(q) ? int(q.id, 1) : null;
+  return {
+    id, title, state, runs,
+    schedule: text(i.schedule, 200) ?? '',
+    next: text(i.next, 40),
+    zone: text(i.zone, 64) ?? '',
+    result: text(i.result, 600),
+    place: text(i.place, 200) ?? '',
+    check: text(i.check, 400),
+    tokens: typeof i.tokens === 'number' && Number.isInteger(i.tokens) && i.tokens > 0 ? i.tokens : null,
+    filter: text(i.filter, 300),
+    question: isObj(q) && qid !== null ? { id: qid, text: text(q.text, 400) ?? '', until: text(q.until, 40) } : null,
+    actions: Array.isArray(i.actions) ? i.actions.filter((a: unknown): a is JobAction => typeof a === 'string' && ACTIONS.includes(a)) : [],
+  };
+}
+
+export function decodeJobs(v: unknown): { context: string; items: JobRow[] } | null {
+  if (!isObj(v) || typeof v.context !== 'string' || !CONTEXT.test(v.context) || !Array.isArray(v.items)) {
+    return null;
+  }
+  return { context: v.context, items: v.items.slice(0, MAX_ROWS).flatMap((i: unknown) => { const r = decodeRow(i); return r === null ? [] : [r]; }) };
+}
+
+export function decodeJobAct(v: unknown): { ok: boolean; text: string } | null {
+  return isObj(v) && typeof v.ok === 'boolean' && typeof v.text === 'string' ? { ok: v.ok, text: v.text.slice(0, 2000) } : null;
+}

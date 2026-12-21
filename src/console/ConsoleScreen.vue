@@ -29,6 +29,8 @@ import { windowItems } from '../app/windows-menu.js';
 import type { AppWindow } from '../app/windows.js';
 import ViewerPanel from '../viewer/ViewerPanel.vue';
 import ConsolePane from './ConsolePane.vue';
+import JobsList from '../jobs/JobsList.vue';
+import { JOBS_PREFIX, isJobsPane, jobsContextOf } from '../jobs/pane.js';
 import ConsoleTab from './ConsoleTab.vue';
 import ProjectMenu from './ProjectMenu.vue';
 import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, withZooms, withoutChats, zoomStep, type Envelope, type Preset } from './layout.js';
@@ -122,6 +124,9 @@ const chats = computed(() => {
   return personal.value !== null ? [personal.value, ...list] : list;
 });
 const titleOf = (chat: string): string => {
+  if (isJobsPane(chat)) {
+    return t('jobs.title');
+  }
   const personal = agent.value.member !== null && chat === personalChat(agent.value.member.id);
   return personal ? t('privateChat') : own(agent.value.chats, chat)?.title ?? chat;
 };
@@ -545,6 +550,41 @@ function openChat(chat: string, direction: 'right' | 'below' = 'right'): void {
   });
 }
 
+/**
+ * A panel of jobs beside the consoles «without a project», in the member's own context first; its context is switched
+ * inside the panel and kept in the layout as `jobs:<context>`.
+ * spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
+ */
+const jobsOffered = computed(() => projectId.value === null && agent.value.features.includes('jobs') && agent.value.member !== null);
+function newJobs(direction: 'right' | 'below' = 'right'): void {
+  if (agent.value.member === null) {
+    return;
+  }
+  openChat(JOBS_PREFIX + 'member:' + String(agent.value.member.id), direction);
+}
+
+/** The panel of jobs switched to another context: its id in the layout changes with it. */
+function switchJobs(from: string, context: string): void {
+  const to = JOBS_PREFIX + context;
+  if (narrow.value) {
+    const now = env.value;
+    if (now === null || now.panes.some(p => p.chat === to)) {
+      return;
+    }
+    const next = { ...now, panes: now.panes.map(p => (p.chat === from ? { ...p, chat: to } : p)) };
+    env.value = next;
+    write(projectId.value, next);
+    return;
+  }
+  const dock = api.value;
+  const panel = dock?.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === from);
+  if (dock === null || dock === undefined || panel === undefined || dock.panels.some(p => (p.params as { chat?: string } | undefined)?.chat === to)) {
+    return;
+  }
+  panel.api.updateParameters({ chat: to });
+  save();
+}
+
 async function newConsole(direction: 'right' | 'below' = 'right'): Promise<void> {
   // the number after the largest one in use: counting the chats repeated a name after one was deleted
   const prefix = t('console.title') + ' ';
@@ -605,6 +645,7 @@ function toggleMaximize(panel: IDockviewPanel | undefined): void {
 const actions = computed(() => [
   { label: t('console.new'), run: () => void newConsole('right') },
   { label: t('console.splitDown'), run: () => void newConsole('below') },
+  ...(jobsOffered.value ? [{ label: t('jobs.new'), run: () => newJobs('right') }] : []),
   { label: t('console.one'), run: () => usePreset('one') },
   { label: t('console.columns'), run: () => usePreset('columns') },
   { label: t('console.grid'), run: () => usePreset('grid') },
@@ -735,6 +776,7 @@ const presetItems = computed(() => [[
       <ProjectMenu :session="session" :project="projectId" @pick="projectId = $event" />
       <ChatMenu :session="session" :project="projectId" :opened="opened" @pick="openChat($event)" />
       <UButton size="sm" icon="i-lucide-square-terminal" data-console-new @click="newConsole('right')">{{ t('console.new') }}</UButton>
+      <UButton v-if="jobsOffered" size="sm" variant="ghost" icon="i-lucide-calendar-clock" data-console-jobs @click="newJobs('right')">{{ t('jobs.new') }}</UButton>
       <UDropdownMenu :items="presetItems">
         <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-layout-dashboard" data-console-layouts>{{ t('console.layouts') }}</UButton>
       </UDropdownMenu>
@@ -766,8 +808,9 @@ const presetItems = computed(() => [[
         </template>
       </div>
       <template v-for="p in env?.panes ?? []" :key="p.id">
+        <JobsList v-if="tab === p.id && isJobsPane(p.chat)" class="min-h-0 flex-1 overflow-y-auto p-2" :session="session" :context="jobsContextOf(p.chat)" switchable @context="switchJobs(p.chat, $event)" />
         <ConsolePane
-          v-if="tab === p.id"
+          v-else-if="tab === p.id"
           class="min-h-0 flex-1"
           :session="session"
           :chat="p.chat"
@@ -788,7 +831,9 @@ const presetItems = computed(() => [[
 
     <DockviewVue v-else class="dockview-theme-dark m-dockview min-h-0 flex-1" :theme="THEME" :disable-floating-groups="true" @ready="onReady">
       <template #panel-console="{ params }">
+        <JobsList v-if="isJobsPane(params.chat)" class="h-full overflow-y-auto p-2" :session="session" :context="jobsContextOf(params.chat)" switchable @context="switchJobs(params.chat, $event)" />
         <ConsolePane
+          v-else
           :session="session"
           :chat="params.chat"
           :zoom="zoomOf(params.chat)"

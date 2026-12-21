@@ -53,6 +53,8 @@ export type AgentState = {
   sidebar: { version: number; stale: boolean };
   /** the windows of the app of the member; `stale` — another window or device changed them (spec: brief/client-app.md#окна-приложения) */
   windows: { items: AppWindowRecord[]; loaded: boolean; stale: number };
+  /** how many times a job the member sees changed since the link: an open list of jobs reads itself again */
+  jobs: number;
 };
 
 export type ClientState = { agents: Record<string, AgentState>; current: string | null };
@@ -80,7 +82,7 @@ export const emptyState = (): ClientState => ({ agents: record(), current: null 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
   id, title, server, connection: 'idle', detail: null, greeted: false, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], manage: [],
   projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false, choices: record(), sidebar: { version: 0, stale: false },
-  windows: { items: [], loaded: false, stale: 0 },
+  windows: { items: [], loaded: false, stale: 0 }, jobs: 0,
 });
 
 /** The key of a layout: its project, and its window when it is not the first one. */
@@ -216,6 +218,9 @@ export const noticeReceived = (s: ClientState, id: string, notice: Notice): Clie
     }
     if (notice.type === 'windows.changed') {
       return { ...a, windows: { ...a.windows, stale: a.windows.stale + 1 } };
+    }
+    if (notice.type === 'jobs.changed') {
+      return { ...a, jobs: a.jobs + 1 };
     }
     const key = layoutKey(notice.project, notice.window);
     const known = own(a.layouts, key);
