@@ -392,6 +392,19 @@ describe('the session of a carrier', () => {
     say('ws:c1', 3);
     say('ws:c2', 4);
     expect(unread(), 'side by side').toEqual([0, 0]);
+    // an answer that was written before the eyes comes as the end of its stream, not as a message
+    session.look('ws:c1', false);
+    const stop = (chat: string, seq: number, message: string | null) => agent.notify('chat.event', { chat, seq, type: 'stream.stop', payload: { stream: 's' + seq, text: 'done', message } });
+    stop('ws:c1', 5, null);
+    expect(unread(), 'its messages follow').toEqual([0, 0]);
+    stop('ws:c1', 6, 'm6');
+    expect(unread()).toEqual([1, 0]);
+    const reads = () => agent.calls.filter(c => c.method === 'chats.read').length;
+    const before = reads();
+    session.look('ws:c1', true);
+    await settle();
+    expect(unread()).toEqual([0, 0]);
+    expect(reads(), 'the server knows').toBeGreaterThan(before);
     session.stop();
   });
 

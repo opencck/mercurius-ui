@@ -342,7 +342,9 @@ export function createSession(options: SessionOptions): Session {
       },
       event: (event, replayed) => {
         apply(s => eventReceived(s, AGENT, event, AGENT_NAME));
-        if (event.type !== 'message' || replayed || event.message.member === agent.value.member?.id) {
+        // an answer comes as a message, as a file, or as the end of its stream that became a message
+        const came = (event.type === 'message' && event.message.member !== agent.value.member?.id) || event.type === 'file' || (event.type === 'stream.stop' && event.message !== null);
+        if (!came || replayed) {
           return;
         }
         if (sight.has(event.chat) && looks()) {
