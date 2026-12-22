@@ -19,7 +19,7 @@ import '../subagents/words.js';
 // switch of the context below.
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
 const props = defineProps<{ session: Session; chat: string }>();
-const emit = defineEmits<{ context: [context: string] }>();
+const emit = defineEmits<{ context: [context: string]; skill: [project: number | null, name: string] }>();
 
 const kind = computed(() => paneKindOf(props.chat) ?? 'jobs');
 const context = computed(() => paneContextOf(props.chat));
@@ -32,6 +32,6 @@ const context = computed(() => paneContextOf(props.chat));
     <MachinesList v-else-if="kind === 'machines'" :session="session" :context="context" />
     <SubagentsList v-else-if="kind === 'subagents'" :session="session" :context="context" />
     <DaemonsList v-else-if="kind === 'daemons'" :session="session" :context="context" />
-    <ManagePanel v-else :session="session" :kind="kind === 'mcp' ? 'mcp' : 'skills'" :context="context" />
+    <ManagePanel v-else :session="session" :kind="kind === 'mcp' ? 'mcp' : 'skills'" :context="context" @skill="(project, name) => emit('skill', project, name)" />
   </PanelFrame>
 </template>

@@ -12,6 +12,7 @@ import CodeBlock from '../render/CodeBlock.js';
 import DiffBlock from '../render/DiffBlock.js';
 import { own, personalChat, type Step } from '../state/index.js';
 import ViewerFile from './ViewerFile.vue';
+import ViewerSkill from './ViewerSkill.vue';
 import ViewerSteps from './ViewerSteps.vue';
 import './words.js';
 
@@ -22,11 +23,14 @@ import './words.js';
 const props = defineProps<{
   viewer: Viewer;
   session: Session;
-  images: Images;
+  /** none — the view opens no files of chats */
+  images?: Images | undefined;
   mode: 'side' | 'over' | 'full';
   download?: ((chat: string, file: FileRef) => void) | null | undefined;
   /** the view can open the chat of a run */
   opensChats?: boolean;
+  /** a link in the text of a skill; without it links are text */
+  openLink?: ((url: string) => void) | undefined;
 }>();
 const emit = defineEmits<{ open: [chat: string] }>();
 
@@ -66,7 +70,7 @@ const steps = computed<Step[]>(() => {
 });
 const title = computed(() => {
   const v = target.value;
-  return v === null ? '' : v.kind === 'steps' || v.kind === 'run' ? t('viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
+  return v === null ? '' : v.kind === 'steps' || v.kind === 'run' ? t('viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'skill' ? v.name : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
 });
 const detailOf = (step: number) => {
   const v = target.value;
@@ -79,7 +83,7 @@ watch(() => props.session.agent.value, (agent) => {
   if (v === null) {
     return;
   }
-  if (agent.member === null || (v.kind !== 'run' && v.chat !== personalChat(agent.member.id) && agent.connection === 'online' && !Object.hasOwn(agent.chats, v.chat))) {
+  if (agent.member === null || (v.kind !== 'run' && v.kind !== 'skill' && v.chat !== personalChat(agent.member.id) && agent.connection === 'online' && !Object.hasOwn(agent.chats, v.chat))) {
     props.viewer.keep(null);
   }
 });
@@ -109,7 +113,7 @@ function onEsc(e: KeyboardEvent): void {
   }
 }
 /** What opens the panel closes it by itself when pressed again: a press there is not one past the panel. */
-const OPENERS = '[data-console-whole], [data-code-whole], [data-console-file]';
+const OPENERS = '[data-console-whole], [data-code-whole], [data-console-file], [data-manage-action="skill_show"]';
 /** The panel lies over the consoles: a press past it puts it away, as anything that lies over a page. */
 function onPress(e: PointerEvent): void {
   if (target.value !== null && at.value === 'over' && e.target instanceof Element && root.value?.contains(e.target) === false
@@ -172,7 +176,8 @@ function onKey(e: KeyboardEvent): void {
       </template>
       <div v-else-if="target.kind === 'code'" class="p-3"><CodeBlock :text="target.text" :lang="target.lang" :limit="Infinity" /></div>
       <div v-else-if="target.kind === 'diff'" class="p-3"><DiffBlock :file="target.file" :limit="Infinity" /></div>
-      <ViewerFile v-else :chat="target.chat" :file="target.file" :images="images" />
+      <ViewerSkill v-else-if="target.kind === 'skill'" :key="String(target.project) + target.name" :session="session" :project="target.project" :name="target.name" :open-link="openLink" />
+      <ViewerFile v-else-if="images !== undefined" :chat="target.chat" :file="target.file" :images="images" />
     </div>
   </aside>
 </template>

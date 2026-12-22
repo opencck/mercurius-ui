@@ -135,6 +135,60 @@ describe('the management screen', () => {
     view.unmount();
   });
 
+  // spec: brief/client-app.md#просмотр-скилла (main repository)
+  it('opens a skill at the side of the section, and by the command where the server cannot', async () => {
+    const show = (features: string[]) => {
+      const session = fakeSession({ chats: [], manage: ['skills'], features });
+      session.calls.manage.mockResolvedValue(decodeManageSkills({ items: [{ name: 'pdf', source: 'agent', enabled: true, actions: [{ id: 'skill_show', label: 'Show', command: '/skill pdf' }] }] }, words)!);
+      return { session, view: mount(ManageScreen, { props: { session, openLink: () => undefined }, global, attachTo: document.body }) };
+    };
+    const now = show(['manage', 'manage.skill']);
+    await flushPromises();
+    await now.view.get('[data-manage-action="skill_show"]').trigger('click');
+    await flushPromises();
+    expect(now.session.calls.skill).toHaveBeenCalledWith(null, 'pdf', null);
+    expect(now.view.get('[data-viewer] [data-skill-text]').text()).toContain('Run it.');
+    expect(now.session.calls.send).not.toHaveBeenCalled();
+    expect(now.view.find('[data-manage-answer]').exists()).toBe(false);
+    now.view.unmount();
+
+    const old = show(['manage']);
+    await flushPromises();
+    await old.view.get('[data-manage-action="skill_show"]').trigger('click');
+    expect(old.session.calls.send).toHaveBeenCalledWith('ws:p5', '/skill pdf');
+    old.view.unmount();
+  });
+
+  // spec: brief/skills-mcp.md#включение-и-выключение-скилла (main repository)
+  it('switches a skill at once, without a message in the chat, and back when the server refuses', async () => {
+    const session = fakeSession({ chats: [], manage: ['skills'], features: ['manage', 'manage.skill', 'manage.skill.turn'] });
+    const read = () => decodeManageSkills({ items: [{ name: 'pdf', source: 'agent', enabled: true, actions: [{ id: 'skill_show', label: 'Show', command: '/skill pdf' }, { id: 'skill_off', label: 'Off', command: '/skill pdf off' }] }] }, words)!;
+    session.calls.manage.mockImplementation(() => Promise.resolve(read()));
+    let answer: (why: string | null) => void = () => undefined;
+    session.calls.turnSkill.mockImplementation(() => new Promise<string | null>((done) => { answer = done; }));
+    const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global, attachTo: document.body });
+    await flushPromises();
+    expect(view.find('[data-manage-action="skill_show"]').exists(), 'the skill opens beside its switch').toBe(true);
+    const knob = () => view.get('[role="switch"]').attributes('aria-checked');
+    expect(knob()).toBe('true');
+    await view.get('[role="switch"]').trigger('click');
+    expect(knob(), 'before the server answers').toBe('false');
+    expect(session.calls.turnSkill).toHaveBeenCalledWith(null, 'pdf', false);
+    expect(session.calls.send).not.toHaveBeenCalled();
+    answer('Not yours.');
+    await flushPromises();
+    expect(knob()).toBe('true');
+    expect(view.get('[data-manage-refused]').text()).toBe('Not yours.');
+    view.unmount();
+  });
+
+  it('switches the skills of other places in a project only where the server does it for the project alone', () => {
+    const item = (here: boolean) => ({ name: 'pdf', source: 'builtin', enabled: true, here, actions: [{ id: 'skill_show', label: 'Show', command: '/skill pdf' }, { id: 'skill_off', label: 'Off', command: '/skill pdf off' }] });
+    const ids = (here: boolean) => decodeManageSkills({ items: [item(here)] }, words, true)!.blocks[0]!.rows[0]!.actions.map(a => a.id);
+    expect(ids(true)).toEqual(['skill_show', 'skill_off']);
+    expect(ids(false)).toEqual(['skill_show']);
+  });
+
   it('asks before a dangerous action', async () => {
     const session = fakeSession({ chats: [], manage: ['mcp'] });
     const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global, attachTo: document.body });

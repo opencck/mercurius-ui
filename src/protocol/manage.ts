@@ -199,21 +199,46 @@ export function decodeManageSkills(v: unknown, words: (key: string) => string, p
       shadows === '' ? '' : words('manage.shadows') + ': ' + shadows,
     ].filter(x => x !== '').join(' · ');
     const enabled = bool(s.enabled);
-    return { source, row: row(text(s.name), detail, enabled === null ? null : enabled ? 'on' : 'off', decodeActions(s.actions)) };
+    return { source, here: bool(s.here) === true, row: row(text(s.name), detail, enabled === null ? null : enabled ? 'on' : 'off', decodeActions(s.actions)) };
   });
   if (!project) {
     return { title: words('manage.skills'), actions: decodeActions(v.actions), blocks: [block(words('manage.skills'), items.map(i => i.row))] };
   }
   // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — откуда скилл: a block for each place.
-  // In a project its own skills are managed; those of other places are only shown there: turning one off there would
-  // turn it off everywhere
+  // In a project its own skills are managed; those of other places are shown there and switched for this project alone,
+  // where the server can do so (`here`)
   const known = new Set<string>(SKILL_PLACES);
   const blocks = SKILL_PLACES.map(place => block(
     words('manage.place.' + place),
     items.filter(i => (known.has(i.source) ? i.source : 'agent') === place)
-      .map(i => (place === 'project' ? i.row : { ...i.row, actions: i.row.actions.filter(a => a.id === 'skill_show') })),
+      .map(i => (place === 'project' ? i.row : { ...i.row, actions: i.row.actions.filter(a => a.id === 'skill_show' || (i.here && (a.id === 'skill_on' || a.id === 'skill_off'))) })),
   )).filter(b => b.rows.length > 0);
   return { title: words('manage.skills.project'), actions: decodeActions(v.actions), blocks };
+}
+
+/** A skill opened to be read: its text with the names of its files, or one file of it. */
+export interface SkillPage {
+  text: string;
+  /** the fields of its header beside the name: what it needs, its license */
+  header: string;
+  files: string[];
+  size: number;
+  /** a file that is not a text, or is too big: named, not shown */
+  binary: boolean;
+}
+
+// spec: brief/client-app.md#просмотр-скилла (main repository)
+export function decodeSkillPage(v: unknown): SkillPage | null {
+  if (!isObj(v) || typeof v.text !== 'string') {
+    return null;
+  }
+  return {
+    text: v.text,
+    header: text(v.header),
+    files: Array.isArray(v.files) ? v.files.filter((f): f is string => typeof f === 'string' && f !== '').slice(0, 1000) : [],
+    size: int(v.size) ?? 0,
+    binary: bool(v.binary) ?? false,
+  };
 }
 
 /** The places of MCP connections from the nearest: a block each. `other` — a server that names no place. */

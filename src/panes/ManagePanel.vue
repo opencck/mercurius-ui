@@ -15,7 +15,7 @@ import '../daemons/words.js';
 // page of a project.
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
 const props = withDefaults(defineProps<{ session: Session; kind: 'skills' | 'mcp'; context: string; switchable?: boolean }>(), { switchable: false });
-const emit = defineEmits<{ context: [context: string] }>();
+const emit = defineEmits<{ context: [context: string]; skill: [project: number | null, name: string] }>();
 
 const agent = computed(() => props.session.agent.value);
 const view = ref<ManageView | null>(null);
@@ -62,6 +62,13 @@ onMounted(() => {
   }
 });
 
+// spec: brief/skills-mcp.md#включение-и-выключение-скилла (main repository)
+const refused = ref<string | null>(null);
+async function turn(name: string, on: boolean): Promise<void> {
+  refused.value = await props.session.turnSkill(projectOfContext(props.context), name, on);
+  await load();
+}
+
 async function run(command: string): Promise<void> {
   const chat = personal.value;
   if (chat === null) {
@@ -87,6 +94,7 @@ watch(answer, (a) => {
       <PaneContext :session="session" :context="context" :name="kind" :label="t('jobs.context')" :only="only" @context="emit('context', $event)" />
       <span class="truncate">{{ t('panes.' + kind) }}</span>
     </div>
+    <p v-if="refused !== null" class="text-xs text-error" role="alert" data-manage-refused>{{ refused }}</p>
     <p v-if="notSent" class="text-xs text-error" role="alert">{{ t('panes.notSent') }}</p>
     <p v-else-if="waiting" class="text-xs text-dimmed" role="status">{{ t('panes.waiting') }}</p>
     <div v-else-if="answer" class="rounded border border-default p-1.5 text-xs whitespace-pre-wrap text-muted" role="status" data-manage-panel-answer>
@@ -94,6 +102,6 @@ watch(answer, (a) => {
     </div>
     <p v-if="loading" class="text-sm text-dimmed">…</p>
     <p v-else-if="error" class="text-sm text-error" role="alert">{{ error }}</p>
-    <ManageSection v-else-if="view" :key="kind + context" :view="view" :disabled="agent.connection !== 'online' || waiting" @run="run" />
+    <ManageSection v-else-if="view" :key="kind + context" :view="view" :disabled="agent.connection !== 'online' || waiting" :opens-skills="agent.features.includes('manage.skill')" :turns-skills="agent.features.includes('manage.skill.turn')" @run="run" @turn="turn" @skill="emit('skill', projectOfContext(context), $event)" />
   </div>
 </template>

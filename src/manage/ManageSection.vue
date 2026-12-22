@@ -3,7 +3,7 @@ import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import USwitch from '@nuxt/ui/components/Switch.vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { matchesParts } from '../chat/model-filter.js';
 import RowMenu from '../kit/RowMenu.vue';
 import SearchField from '../kit/SearchField.vue';
@@ -24,9 +24,13 @@ const props = defineProps<{
   /** what the search starts with: what the search of the management found */
   query?: string;
   /** the models of a category for an input of a model; none — the name is typed */
+  /** a skill opens beside the section; without it «Show» is a command whose answer the agent sends */
+  opensSkills?: boolean;
+  /** a skill is switched at once; without it the switch is a command whose answer the agent sends */
+  turnsSkills?: boolean;
   catalog?: ((category: string, query: string) => Promise<{ id: string; detail: string }[]>) | undefined;
 }>();
-const emit = defineEmits<{ run: [command: string] }>();
+const emit = defineEmits<{ run: [command: string]; skill: [name: string]; turn: [name: string, on: boolean] }>();
 
 /** the action whose field is open, by the place of its row */
 const open = ref<{ key: string; action: ManageAction } | null>(null);
@@ -38,7 +42,23 @@ const asking = ref<ManageAction | null>(null);
 // spec: brief/client-app.md#разделы-управления (main repository)
 const TOGGLES = ['skill', 'mcp', 'mirror'];
 const toggleOf = (actions: ManageAction[]): ManageAction | null => actions.find(a => a.input === null && !a.danger && TOGGLES.some(t => a.id === t + '_on' || a.id === t + '_off')) ?? null;
-const mainOf = (actions: ManageAction[]): ManageAction | null => (toggleOf(actions) !== null ? null : actions.find(a => !a.danger) ?? null);
+const mainOf = (actions: ManageAction[]): ManageAction | null => (toggleOf(actions) !== null ? actions.find(a => a.id === 'skill_show') ?? null : actions.find(a => !a.danger) ?? null);
+/** what a switch was turned to, until the section is read again: it moves under the finger, not after the server */
+const turned = ref<Record<string, boolean>>({});
+watch(() => props.view, () => {
+  turned.value = {};
+});
+const isOn = (key: string, a: ManageAction): boolean => turned.value[key] ?? a.id.endsWith('_off');
+function toggle(key: string, title: string, a: ManageAction): void {
+  if (props.turnsSkills === true && a.id.startsWith('skill_')) {
+    // spec: brief/skills-mcp.md#включение-и-выключение-скилла (main repository)
+    const on = !isOn(key, a);
+    turned.value = { ...turned.value, [key]: on };
+    emit('turn', title, on);
+  } else {
+    choose(key, a);
+  }
+}
 const restOf = (actions: ManageAction[]): ManageAction[] => {
   const keep = [toggleOf(actions), mainOf(actions)];
   return actions.filter(a => !keep.includes(a));
@@ -47,9 +67,12 @@ const search = ref(props.query ?? '');
 const rowCount = computed(() => props.view.blocks.reduce((n, b) => n + b.rows.length, 0));
 const blocks = computed(() => props.view.blocks.map((b, i) => ({ ...b, at: i, shown: b.rows.map((r, j) => ({ ...r, at: j })).filter(r => matchesParts(search.value, `${r.title} ${r.detail}`)) })));
 const folded = ref<Record<number, boolean>>({});
-function act(key: string, actions: ManageAction[], id: string): void {
+function act(key: string, title: string, actions: ManageAction[], id: string): void {
   const a = actions.find(x => x.id === id);
-  if (a !== undefined) {
+  if (a !== undefined && a.id === 'skill_show' && props.opensSkills === true) {
+    // spec: brief/client-app.md#просмотр-скилла (main repository)
+    emit('skill', title);
+  } else if (a !== undefined) {
     choose(key, a);
   }
 }
@@ -160,18 +183,18 @@ function cancelled(): void {
                 <p v-if="r.detail !== ''" class="line-clamp-2 text-xs break-words text-dimmed" :title="r.detail">{{ r.detail }}</p>
               </div>
               <USwitch
-                v-if="toggleOf(r.actions) !== null" :model-value="toggleOf(r.actions)!.id.endsWith('_off')" size="sm" :disabled="disabled"
-                :aria-label="toggleOf(r.actions)!.label + ': ' + r.title" :data-manage-action="toggleOf(r.actions)!.id" @update:model-value="choose('r' + b.at + '.' + r.at, toggleOf(r.actions)!)"
+                v-if="toggleOf(r.actions) !== null" :model-value="isOn('r' + b.at + '.' + r.at, toggleOf(r.actions)!)" size="sm" :disabled="disabled"
+                :aria-label="toggleOf(r.actions)!.label + ': ' + r.title" :data-manage-action="toggleOf(r.actions)!.id" @update:model-value="toggle('r' + b.at + '.' + r.at, r.title, toggleOf(r.actions)!)"
               />
               <UButton
                 v-if="mainOf(r.actions) !== null" size="xs" variant="ghost" color="neutral" :disabled="disabled" :data-manage-action="mainOf(r.actions)!.id"
-                @click="choose('r' + b.at + '.' + r.at, mainOf(r.actions)!)"
+                @click="act('r' + b.at + '.' + r.at, r.title, r.actions, mainOf(r.actions)!.id)"
               >
                 {{ mainOf(r.actions)!.label }}
               </UButton>
               <RowMenu
                 :label="t('manage.more')" :disabled="disabled" :actions="restOf(r.actions).map(a => ({ id: a.id, label: a.label, danger: a.danger }))"
-                @act="act('r' + b.at + '.' + r.at, r.actions, $event)"
+                @act="act('r' + b.at + '.' + r.at, r.title, r.actions, $event)"
               />
             </div>
             <form v-if="open?.key === 'r' + b.at + '.' + r.at" class="flex gap-2" data-manage-input @submit.prevent="submit">

@@ -70,7 +70,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     has: () => true,
     createChat: () => Promise.resolve(null), renameChat: nothing, archiveChat: nothing, deleteChat: nothing, deleteChats: (chats: string[]) => Promise.resolve({ deleted: chats, refused: [] }), pinChat: nothing,
     joinChat: nothing, leaveChat: nothing, shareChat: nothing, inviteToChat: nothing, setMentionOnly: nothing, setMirror: nothing,
-    manage: what => Promise.resolve(sampleManage(what)), manageModels: () => Promise.resolve(sampleBoard), projectPage: () => Promise.resolve(samplePage), projectEdit: () => Promise.resolve({ ok: true, text: 'Saved.' }),
+    manage: what => Promise.resolve(sampleManage(what)), turnSkill: () => Promise.resolve(null), skill: (_p, name, file) => Promise.resolve({ text: file === null ? `# ${name}\n\nRun \`scripts/office/pack.py\` with the document.\n\n- read references/forms.md first` : `# ${file}`, header: 'compatibility: python3', files: ['references/forms.md', 'scripts/office/pack.py'], size: 10, binary: false }), manageModels: () => Promise.resolve(sampleBoard), projectPage: () => Promise.resolve(samplePage), projectEdit: () => Promise.resolve({ ok: true, text: 'Saved.' }),
     jobContexts: () => Promise.resolve([{ id: 'member:1', title: 'Personal' }, { id: 'project:3', title: 'Job hunt' }]),
     jobs: (context: string) => Promise.resolve({ context, items: sampleJobs }),
     jobAct: () => Promise.resolve({ ok: true, text: 'Job #15 «Replies» paused.' }),

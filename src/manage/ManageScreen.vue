@@ -3,8 +3,10 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UModal from '@nuxt/ui/components/Modal.vue';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { useMedia } from '../app/media.js';
 import { createPlace, type PlaceStore } from '../app/place.js';
 import { personalChat, type Session } from '../app/session.js';
+import { createViewer } from '../app/viewer.js';
 import MessageText from '../components/MessageText.js';
 import PickList from '../components/PickList.vue';
 import type { PickSection } from '../components/pick.js';
@@ -19,6 +21,7 @@ import ProjectSettings from './ProjectSettings.vue';
 import DaemonsList from '../daemons/DaemonsList.vue';
 import SubagentsList from '../subagents/SubagentsList.vue';
 import MachinesList from '../machines/MachinesList.vue';
+import ViewerPanel from '../viewer/ViewerPanel.vue';
 import '../subagents/words.js';
 import '../machines/words.js';
 import '../daemons/words.js';
@@ -238,6 +241,26 @@ async function load(): Promise<void> {
   }
 }
 
+// spec: brief/client-app.md#просмотр-скилла (main repository) — a skill stands at the side of the list, not over it
+const viewer = createViewer();
+const wide = useMedia('(min-width: 1280px)');
+const narrow = useMedia('(max-width: 767px)');
+function openSkill(name: string): void {
+  const read = place.value?.read;
+  viewer.open({ kind: 'skill', chat: '', project: typeof read === 'object' && read.kind === 'skills' ? read.project : null, name });
+}
+// spec: brief/skills-mcp.md#включение-и-выключение-скилла (main repository)
+const refused = ref<string | null>(null);
+async function turnSkill(name: string, on: boolean): Promise<void> {
+  const read = place.value?.read;
+  refused.value = await props.session.turnSkill(typeof read === 'object' && read.kind === 'skills' ? read.project : null, name, on);
+  await load();
+}
+watch(() => `${place.value?.key ?? ''}|${projectId.value ?? ''}`, () => {
+  refused.value = null;
+  viewer.close();
+});
+
 // a string: a new state of the agent with the same section and project reads nothing again
 watch(() => `${place.value?.key ?? ''}|${projectId.value ?? ''}`, () => void load());
 onMounted(() => {
@@ -286,7 +309,7 @@ watch(answer, (a) => {
 </script>
 
 <template>
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row" data-manage-screen>
+  <div class="relative flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row" data-manage-screen>
     <nav class="flex shrink-0 flex-col gap-2 border-b border-default p-2 sm:w-60 sm:overflow-y-auto sm:border-e sm:border-b-0" :aria-label="t('manage.title')">
       <button
         type="button" class="flex items-center gap-2 rounded border border-default px-2 py-1 text-start text-sm text-dimmed hover:bg-elevated"
@@ -354,6 +377,7 @@ watch(answer, (a) => {
             </div>
           </template>
         </div>
+        <p v-if="refused !== null" class="mb-3 rounded bg-error/10 px-3 py-2 text-sm text-error" role="alert" data-manage-refused>{{ refused }}</p>
         <p v-if="error !== ''" class="rounded bg-error/10 px-3 py-2 text-sm text-error" role="alert" data-manage-error>{{ error }}</p>
         <ProjectSettings
           v-else-if="page !== null && typeof place.read === 'object' && place.read.kind === 'project'" :session="session" :page="page"
@@ -368,9 +392,13 @@ watch(answer, (a) => {
           <ManageSection v-if="view !== null" :key="place.key + focus" :view="view" :query="focus" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
         </template>
         <p v-else-if="view === null" class="text-sm text-muted">{{ t('manage.loading') }}</p>
-        <ManageSection v-else :key="place.key + focus" :view="view" :query="focus" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
+        <ManageSection
+          v-else :key="place.key + focus" :view="view" :query="focus" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog"
+          :opens-skills="agent.features.includes('manage.skill')" :turns-skills="agent.features.includes('manage.skill.turn')" @run="run" @skill="openSkill" @turn="turnSkill"
+        />
       </template>
       <p v-else class="text-sm text-muted">{{ t('manage.empty') }}</p>
     </main>
+    <ViewerPanel :viewer="viewer" :session="session" :mode="wide ? 'side' : narrow ? 'full' : 'over'" :open-link="openLink" />
   </div>
 </template>

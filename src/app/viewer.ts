@@ -13,6 +13,8 @@ export type ViewTarget =
   | { kind: 'steps'; chat: string; message: string | null; stream: string | null; focus: string | null }
   /** a run by its number, from a link; it belongs to no chat on the screen */
   | { kind: 'run'; chat: ''; run: number; focus: number | null }
+  /** a skill of the agent (no project) or of a project: its text and its files; it belongs to no chat */
+  | { kind: 'skill'; chat: ''; project: number | null; name: string }
   | { kind: 'code'; chat: string; text: string; lang: string }
   | { kind: 'diff'; chat: string; file: DiffFile }
   | { kind: 'file'; chat: string; file: FileRef };
@@ -29,6 +31,7 @@ export interface Viewer {
 const same = (a: ViewTarget, b: ViewTarget): boolean => a.kind === b.kind && a.chat === b.chat && (
   a.kind === 'steps' ? b.kind === 'steps' && a.message === b.message && a.stream === b.stream && a.focus === b.focus
     : a.kind === 'run' ? b.kind === 'run' && a.run === b.run && a.focus === b.focus
+    : a.kind === 'skill' ? b.kind === 'skill' && a.project === b.project && a.name === b.name
     : a.kind === 'code' ? b.kind === 'code' && a.text === b.text
       : b.kind === a.kind && 'file' in b && a.file === b.file);
 
@@ -65,8 +68,8 @@ export function createViewer(): Viewer {
     },
     close,
     keep(chat) {
-      // a run opened by a link stays while the chats change under it; with nobody signed in it goes too
-      if (target.value !== null && (target.value.kind === 'run' ? chat === null : target.value.chat !== chat)) {
+      // a run opened by a link stays while the chats change under it, a skill too; with nobody signed in they go
+      if (target.value !== null && (target.value.kind === 'run' || target.value.kind === 'skill' ? chat === null : target.value.chat !== chat)) {
         from = null;
         close();
       }

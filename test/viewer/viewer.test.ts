@@ -58,6 +58,31 @@ describe('what the panel shows', () => {
     view.unmount();
   });
 
+  // spec: brief/client-app.md#просмотр-скилла (main repository)
+  it('opens a skill with its files in their folders, a file in the place of the text', async () => {
+    const { session, viewer, view } = panel();
+    viewer.open({ kind: 'skill', chat: '', project: 3, name: 'deploy' });
+    await flushPromises();
+    expect(session.calls.skill).toHaveBeenCalledWith(3, 'deploy', null);
+    expect(view.get('[data-viewer-title]').text()).toBe('deploy');
+    expect(view.get('[data-skill-text]').text()).toContain('Run it.');
+    expect(view.get('[data-skill-header]').text()).toContain('python3');
+    expect(view.findAll('[data-skill-file]').map(f => f.attributes('data-skill-file'))).toEqual(['SKILL.md', 'assets/a.png', 'references/a/deep.md', 'scripts/run.sh']);
+    expect(view.findAll('[data-skill-folder]').map(f => f.text())).toEqual(['assets/', 'references/a/', 'scripts/']);
+    await view.get('[data-skill-file="scripts/run.sh"]').trigger('click');
+    await flushPromises();
+    expect(view.get('[data-skill-text]').text()).toContain('echo scripts/run.sh');
+    await view.get('[data-skill-file="assets/a.png"]').trigger('click');
+    await flushPromises();
+    expect(view.find('[data-skill-binary]').exists()).toBe(true);
+    await view.get('[data-skill-file="SKILL.md"]').trigger('click');
+    await flushPromises();
+    expect(view.get('[data-skill-text]').text()).toContain('Run it.');
+    viewer.keep('ws:c1');
+    expect(viewer.target.value, 'it belongs to no chat').not.toBeNull();
+    view.unmount();
+  });
+
   it('opens a run of another messenger by its number, with the way to its chat', async () => {
     const { session, viewer, view } = panel({ detail: null });
     await view.setProps({ opensChats: true });

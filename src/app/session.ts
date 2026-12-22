@@ -7,7 +7,7 @@ import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-mo
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
-  type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
+  type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
   type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen, type BrowserTabAction, type BrowserTabRow,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
@@ -155,6 +155,10 @@ export interface Session {
   setChatContext(chat: string, context: string): Promise<boolean>;
   /** A management section; a refusal or a broken answer — its text, for the place of the section. */
   manage(what: ManageRead): Promise<ManageView | { error: string }>;
+  /** A skill to read, or a file of it; a refusal — its text. */
+  skill(project: number | null, name: string, file: string | null): Promise<SkillPage | { error: string }>;
+  /** Switches a skill on or off; null — done, else why not. */
+  turnSkill(project: number | null, name: string, on: boolean): Promise<string | null>;
   /** The settings of a project as data, for its form. */
   projectPage(project: number): Promise<ProjectPage | { error: string }>;
   /** One change of a project; `error` — it did not reach the server. */
@@ -776,6 +780,8 @@ export function createSession(options: SessionOptions): Session {
       return true;
     }).then(done => done === true) : Promise.resolve(false)),
     manage: (what) => client.manage(what, t).catch((e: unknown) => ({ error: messageOf(e) })),
+    skill: (project, name, file) => client.skill(project, name, file).catch((e: unknown) => ({ error: messageOf(e) })),
+    turnSkill: (project, name, on) => client.turnSkill(project, name, on).then(() => null, (e: unknown) => messageOf(e)),
     manageModels: () => client.manageModels().catch((e: unknown) => ({ error: messageOf(e) })),
     projectPage: project => client.projectPage(project).catch((e: unknown) => ({ error: messageOf(e) })),
     projectEdit: (project, action, args) => client.projectEdit(project, action, args).catch((e: unknown) => ({ error: messageOf(e) })),

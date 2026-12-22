@@ -91,6 +91,7 @@ const narrow = ref(typeof window !== 'undefined' && window.matchMedia(NARROW).ma
 const tab = ref<string | null>(null);
 // one panel over the consoles: what is opened from any of them
 const viewer = createViewer();
+const openSkill = (project: number | null, name: string): void => viewer.open({ kind: 'skill', chat: '', project, name });
 useStartRun({ session: () => props.session, viewer, start: () => props.startRun ?? null, started: () => emit('startedRun') });
 const paletteOpen = ref(false);
 const query = ref('');
@@ -881,7 +882,7 @@ const presetItems = computed(() => [[
         </template>
       </div>
       <template v-for="p in env?.panes ?? []" :key="p.id">
-        <PanelView v-if="tab === p.id && isPanel(p.chat)" class="min-h-0 flex-1" :session="session" :chat="p.chat" @context="switchJobs(p.chat, $event)" />
+        <PanelView v-if="tab === p.id && isPanel(p.chat)" class="min-h-0 flex-1" :session="session" :chat="p.chat" @context="switchJobs(p.chat, $event)" @skill="openSkill" />
         <ConsolePane
           v-else-if="tab === p.id"
           class="min-h-0 flex-1"
@@ -904,7 +905,7 @@ const presetItems = computed(() => [[
 
     <DockviewVue v-else class="dockview-theme-dark m-dockview min-h-0 flex-1" :theme="THEME" :disable-floating-groups="true" @ready="onReady">
       <template #panel-console="{ params }">
-        <PanelView v-if="isPanel(params.chat)" :session="session" :chat="params.chat" @context="switchJobs(params.chat, $event)" />
+        <PanelView v-if="isPanel(params.chat)" :session="session" :chat="params.chat" @context="switchJobs(params.chat, $event)" @skill="openSkill" />
         <ConsolePane
           v-else
           :session="session"

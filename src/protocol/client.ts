@@ -22,7 +22,7 @@ import {
 import { decodeKeptWindow, decodeWindows, MAIN_WINDOW, type AppWindowRecord } from './windows.js';
 import { Connection, systemClock, type Clock, type Dial, type State } from './connection.js';
 import { decodeEvent, decodeNotice, type ChatEvent, type Notice } from './events.js';
-import { decodeManageAgent, decodeManageMcp, decodeManageProject, decodeManageSkills, decodeModelsBoard, decodeProjectPage, projectParam, type AgentSection, type ManageView, type ModelsBoard, type ProjectPage } from './manage.js';
+import { decodeManageAgent, decodeManageMcp, decodeManageProject, decodeManageSkills, decodeModelsBoard, decodeProjectPage, decodeSkillPage, projectParam, type AgentSection, type ManageView, type ModelsBoard, type ProjectPage, type SkillPage } from './manage.js';
 
 /** What a management section reads. */
 export type ManageRead =
@@ -408,6 +408,16 @@ export class AppClient {
 
   async settings(): Promise<Setting[]> {
     return this.typed('manage.settings', {}, decodeSettings);
+  }
+
+  /** A skill of the agent (null) or of a project, or a file of it (`manage.skill`, the owner of the agent). */
+  async skill(project: number | null, name: string, file: string | null): Promise<SkillPage> {
+    return this.typed('manage.skill', { ...projectParam(project), name, ...(file === null ? {} : { file }) }, decodeSkillPage);
+  }
+
+  /** Switches a skill (`manage.skill.turn`); in a project a skill of another place — for this project alone. */
+  async turnSkill(project: number | null, name: string, on: boolean): Promise<void> {
+    await this.typed('manage.skill.turn', { ...projectParam(project), name, on }, v => (isObj(v) ? true : null));
   }
 
   /** A management section: a project, the skills or MCP of a project (null — of the agent), a section of the agent. */

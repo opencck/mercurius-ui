@@ -90,6 +90,10 @@ function makeCalls() {
     putSidebarNodes: vi.fn((_nodes: Record<string, boolean>) => Promise.resolve<number | null>(null)),
     putLayout: vi.fn((_project: number | null, _layout: Record<string, unknown>, _window?: string) => Promise.resolve<number | null>(1)),
     manage: vi.fn((what: ManageRead) => Promise.resolve(sampleManage(what))),
+    turnSkill: vi.fn((_p: number | null, _name: string, _on: boolean) => Promise.resolve<string | null>(null)),
+    skill: vi.fn((_p: number | null, _name: string, file: string | null) => Promise.resolve<import('../../src/protocol/index.js').SkillPage | { error: string }>(file === null
+      ? { text: '# Deploy\n\nRun it.', header: 'compatibility: python3', files: ['assets/a.png', 'references/a/deep.md', 'scripts/run.sh'], size: 9, binary: false }
+      : { text: file.endsWith('.png') ? '' : 'echo ' + file, header: '', files: [], size: 5, binary: file.endsWith('.png') })),
     manageModels: vi.fn(() => Promise.resolve<ModelsBoard | { error: string }>(sampleBoard)),
     projectPage: vi.fn((_p: number) => Promise.resolve<ProjectPage | { error: string }>(samplePage)),
     projectEdit: vi.fn((_p: number, _a: string, _x: Record<string, string | number>) => Promise.resolve<{ ok: boolean; text: string } | { error: string }>({ ok: true, text: 'done' })),
