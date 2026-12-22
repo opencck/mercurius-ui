@@ -12,6 +12,10 @@ export const DEED_ICONS: Record<Deed, string> = { share: 'i-lucide-users', leave
 
 /** Renames, archives and deletes the chat; a place of a messenger is managed in its messenger. */
 export const mayManage = (chat: ChatItem): boolean => chat.kind !== 'place' && (chat.canManage ?? true);
+/** Who sets whether the agent answers only when mentioned: who manages a shared chat; for a place the server says. */
+export const mayMode = (chat: ChatItem): boolean => (chat.kind === 'place' ? chat.canMode === true : chat.kind === 'shared' && mayManage(chat));
+/** The words of that switch: in a messenger the mode is of the whole group, whatever topic it is switched from. */
+export const modeWord = (chat: ChatItem): string => (chat.kind === 'place' ? 'action.mentionOnlyGroup' : 'action.mentionOnly');
 
 export function deedsOf(session: Session, chat: ChatItem): Deed[] {
   return [
@@ -40,7 +44,7 @@ export function chatSettings(session: Session, chat: ChatItem, words: (key: stri
   return [
     ...(session.has('marks') ? [{ label: words(chat.pinned ? 'action.unpin' : 'action.pin'), icon: chat.pinned ? 'i-lucide-pin-off' : 'i-lucide-pin', run: () => void session.pinChat(chat.id, !chat.pinned) }] : []),
     ...(shared ? [{ label: words('action.members'), icon: 'i-lucide-users', run: members }] : []),
-    ...(shared && manages ? [{ label: words('action.mentionOnly'), icon: 'i-lucide-at-sign', checked: chat.mentionOnly, run: () => void session.setMentionOnly(chat.id, !chat.mentionOnly) }] : []),
+    ...(mayMode(chat) ? [{ label: words(modeWord(chat)), icon: 'i-lucide-at-sign', checked: chat.mentionOnly, run: () => void session.setMentionOnly(chat.id, !chat.mentionOnly) }] : []),
     ...(shared && manages && chat.project !== null && session.has('mirror') && chat.mirror !== undefined
       ? [{ label: words('action.mirror'), icon: 'i-lucide-repeat', checked: chat.mirror, run: () => void session.setMirror(chat.id, chat.mirror !== true) }] : []),
   ];

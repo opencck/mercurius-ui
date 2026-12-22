@@ -88,4 +88,16 @@ describe('what a member sets on a chat in every menu of it', () => {
     expect(session.calls.setMirror).toHaveBeenCalledWith('ws:c1', false);
     expect(chatSettings(session, chat('ws:c1', { kind: 'shared', project: 3, canManage: false }), k => k, () => undefined).map(i => i.label), 'who does not manage it').toEqual(['action.pin', 'action.members']);
   });
+
+  it('switches the mode of a group of a messenger for who may, naming that it is of the whole group', () => {
+    const session = fakeSession({ features: [] });
+    const place = { id: 'telegram:-1#7', kind: 'place', project: 3, title: 'Team #7', archived: false, canWrite: true, messenger: 'telegram', mentionOnly: true };
+    const item = decodeChat({ ...place, canMode: true })!;
+    const items = chatSettings(session, item, k => k, () => undefined);
+    expect(items.map(i => [i.label, i.checked])).toEqual([['action.mentionOnlyGroup', true]]);
+    items[0]!.run();
+    expect(session.calls.setMentionOnly).toHaveBeenCalledWith('telegram:-1#7', false);
+    expect(chatSettings(session, decodeChat({ ...place, canMode: false })!, k => k, () => undefined)).toEqual([]);
+    expect(chatSettings(session, decodeChat(place)!, k => k, () => undefined), 'an older server').toEqual([]);
+  });
 });
