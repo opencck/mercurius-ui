@@ -113,15 +113,21 @@ watch(() => props.first, (kind) => {
   }
 });
 
-onMounted(async () => {
-  toggle(props.first);
-  if (props.machine.live.includes('screen')) {
+/** The monitors are told only to who may see them: read when the screen goes on, so after the word of the holder. */
+async function readDisplays(): Promise<void> {
+  if (displays.value.length === 0) {
     const got = await props.session.machineDisplays(props.context, props.machine.id);
     if (!('error' in got)) {
       displays.value = got.displays.map(d => ({ value: String(d.n), label: `${d.n}: ${d.w}×${d.h}${d.primary ? ' · ' + t('machines.live.primary') : ''}` }));
     }
   }
+}
+watch(() => states.value.screen.is === 'live', (live) => {
+  if (live) {
+    void readDisplays();
+  }
 });
+onMounted(() => toggle(props.first));
 onUnmounted(() => {
   screenLive.stop();
   soundLive.stop();
