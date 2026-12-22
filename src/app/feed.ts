@@ -14,6 +14,8 @@ import type { Session } from './session.js';
 const STICK = 80;
 /** milliseconds after a touch of the list during which its scroll is the person's */
 const TOUCH = 600;
+/** milliseconds without a change of the height after which a list stands still */
+const STILL = 1500;
 
 /** The steps of each finished turn of a conversation, by the message its answer became. */
 export function stepsByMessage(c: Conversation): Map<string, Step[]> {
@@ -67,6 +69,8 @@ export function useFeed(o: FeedOptions) {
   /** where the list stood at its last scroll, and how high it was */
   let stood = 0;
   let height = 0;
+  /** when the height of the list last changed */
+  let changed = 0;
   /** when the person last touched the list, and whether they hold it (the scroll bar, a finger) */
   let touched = 0;
   let held = false;
@@ -102,7 +106,10 @@ export function useFeed(o: FeedOptions) {
 
   const remember = (el: HTMLElement): void => {
     stood = el.scrollTop;
-    height = el.scrollHeight;
+    if (height !== el.scrollHeight) {
+      height = el.scrollHeight;
+      changed = Date.now();
+    }
   };
 
   const stickToEnd = (): void => {
@@ -177,11 +184,11 @@ export function useFeed(o: FeedOptions) {
     const toEnd = el.scrollHeight - el.scrollTop - el.clientHeight;
     // Messages drawn for the first time turn out higher than guessed, and an answer being written gives way to its
     // message: the place and the end both move without anyone. So the end is left by the person alone, or by a move up
-    // of a list that kept its height (a search in the page); and who came down to where the end was is at the end.
+    // of a list that stands still (a search in the page) — while messages are measured the height may go and come back; and who came down to where the end was is at the end.
     // ref: references/hermes-agent/apps/desktop/src/components/assistant-ui/thread/list.tsx@e96221fa:L1221-L1246
     //      (onWheel, onScroll) — the wheel and the pointer tell the person from the layout
     const person = held || Date.now() - touched < TOUCH;
-    const left = el.scrollTop < stood && (person || el.scrollHeight === height);
+    const left = el.scrollTop < stood && (person || (el.scrollHeight === height && Date.now() - changed > STILL));
     const reached = toEnd < STICK || (person && el.scrollTop > stood && el.scrollTop + el.clientHeight >= height - STICK);
     remember(el);
     // the bottom of a window that is away from the end is not the end of the chat
@@ -206,6 +213,7 @@ export function useFeed(o: FeedOptions) {
       at = messages.value.findIndex(m => m.id === id);
     }
     if (at !== -1) {
+      atBottom.value = false;
       virtualizer.value.scrollToIndex(at, { align: 'center' });
     }
   }
@@ -229,10 +237,11 @@ export function useFeed(o: FeedOptions) {
   });
   // the heights of messages are known only once drawn: a chat at its end stays at its end while they are measured
   watch(() => virtualizer.value.getTotalSize(), () => {
+    changed = Date.now();
     if (atBottom.value) {
       stickToEnd();
     }
-  });
+  }, { flush: 'post' });
   onMounted(toBottom);
 
   const touch = (): void => { touched = Date.now(); };

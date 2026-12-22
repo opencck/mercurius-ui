@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
 import { useFeed } from '../../src/app/feed.js';
 import { sendStarted } from '../../src/state/index.js';
@@ -45,6 +45,7 @@ describe('the end of a chat', () => {
 
   it('is left when the person scrolls up, and taken again at the bottom', async () => {
     const s = await setup();
+    s.el.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }));
     s.size.top = 300;
     await s.feed.onScroll();
     expect(s.feed.atBottom.value).toBe(false);
@@ -56,6 +57,29 @@ describe('the end of a chat', () => {
     s.size.top = 1500;
     await s.feed.onScroll();
     expect(s.feed.atBottom.value).toBe(true);
+    s.wrapper.unmount();
+  });
+
+  it('is kept when the height goes down and comes back while messages are measured', async () => {
+    const s = await setup();
+    s.size.scroll = 6000;
+    s.feed.toBottom();
+    // the browser clamped the place at a lower height, and the list is as high as before when the event comes
+    s.size.top = 4000;
+    await s.feed.onScroll();
+    expect(s.feed.atBottom.value).toBe(true);
+    expect(s.size.top).toBe(5500);
+    s.wrapper.unmount();
+  });
+
+  it('is left by a search in the page, which moves a list that stands still', async () => {
+    const s = await setup();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
+    s.size.top = 100;
+    await s.feed.onScroll();
+    expect(s.feed.atBottom.value).toBe(false);
+    expect(s.size.top).toBe(100);
+    now.mockRestore();
     s.wrapper.unmount();
   });
 
