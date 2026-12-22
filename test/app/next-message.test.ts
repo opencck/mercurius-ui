@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { effectScope, ref } from 'vue';
 import { useNextMessage } from '../../src/app/next-message.js';
 import { decodeChatSettings, decodeSuggestion } from '../../src/protocol/index.js';
@@ -34,6 +34,33 @@ describe('the suggestion of the next message', () => {
     expect(s.next.key(tab())).toBe(true);
     expect(s.text.value).toBe('Yes, go on');
     expect(s.session.calls.send).not.toHaveBeenCalled();
+  });
+
+  it('waits for a person who looks away while the answer comes, and asks once they are back', async () => {
+    const s = setup();
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await s.turn();
+    expect(s.session.calls.suggest).not.toHaveBeenCalled();
+    seen.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(s.next.suggestion.value).toBe('Yes, go on');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(s.session.calls.suggest).toHaveBeenCalledTimes(1);
+    seen.mockRestore();
+  });
+
+  it('is not asked for on the way back when a new turn began meanwhile', async () => {
+    const s = setup();
+    const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await s.turn();
+    s.status.value = 'working';
+    await flushPromises();
+    seen.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(s.session.calls.suggest).not.toHaveBeenCalled();
+    seen.mockRestore();
   });
 
   it('is dropped by typing, a new turn and another chat', async () => {

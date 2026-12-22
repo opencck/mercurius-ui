@@ -1,4 +1,4 @@
-import { computed, ref, watch, type Ref } from 'vue';
+import { computed, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { Session } from './session.js';
 
 /**
@@ -11,12 +11,15 @@ export function useNextMessage(o: { session: Session; chat: () => string; text: 
   const got = ref('');
   /** what was asked for before the chat, the turn or the text changed is late */
   let asked = 0;
+  /** an answer came while the window was out of sight: asked for when the person is back */
+  let away = false;
   const drop = (): void => {
     asked++;
+    away = false;
     got.value = '';
   };
   const wanted = (): boolean => o.enabled() && o.session.has('suggest') && o.session.agent.value.connection === 'online'
-    && o.session.agent.value.chats[o.chat()]?.kind === 'private' && o.text.value === '' && document.visibilityState === 'visible';
+    && o.session.agent.value.chats[o.chat()]?.kind === 'private' && o.text.value === '';
   watch(o.chat, drop, { flush: 'sync' });
   watch(o.text, (v) => {
     if (v !== '') {
@@ -31,12 +34,27 @@ export function useNextMessage(o: { session: Session; chat: () => string; text: 
     if (chat !== chatBefore || before !== 'working' || now !== 'idle' || !wanted()) {
       return;
     }
+    if (document.visibilityState === 'visible') {
+      await ask();
+    } else {
+      away = true;
+    }
+  });
+  async function ask(): Promise<void> {
+    away = false;
     const mine = ++asked;
-    const text = await o.session.suggest(chat);
+    const text = await o.session.suggest(o.chat());
     if (mine === asked && text !== null) {
       got.value = text;
     }
-  });
+  }
+  const back = (): void => {
+    if (away && document.visibilityState === 'visible' && wanted()) {
+      void ask();
+    }
+  };
+  document.addEventListener('visibilitychange', back);
+  onScopeDispose(() => document.removeEventListener('visibilitychange', back));
   const suggestion = computed(() => (o.text.value === '' && o.enabled() ? got.value : ''));
   /** Tab or the right arrow takes it; true — the key was the suggestion's. */
   function key(e: KeyboardEvent): boolean {
