@@ -282,8 +282,21 @@ function apply(next: Envelope): void {
   }
   lastJson = JSON.stringify(current(dock));
   readOpened();
+  relayout(dock);
   dock.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === wanted)?.api.setActive();
   activeWide.value = (dock.activePanel?.params as { chat?: string } | undefined)?.chat ?? null;
+}
+
+/**
+ * Measures the tiling again once the browser laid it out: a layout built anew (another project) or a panel added left
+ * the overlays of the panels that keep their content at the sizes before, a narrow strip over the console next to it.
+ */
+function relayout(dock: DockviewApi): void {
+  requestAnimationFrame(() => {
+    if (api.value === dock && dock.width > 0 && dock.height > 0) {
+      dock.layout(dock.width, dock.height, true);
+    }
+  });
 }
 
 /** the chat of the console on screen: the tab of a narrow screen, the active pane of the tiling */
@@ -583,6 +596,7 @@ function openChat(chat: string, direction: 'right' | 'below' | 'within' = 'right
     renderer: 'always',
     ...(active === undefined ? {} : { position: { referencePanel: active.id, direction } }),
   });
+  relayout(dock);
 }
 
 /**
