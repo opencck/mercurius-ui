@@ -1,6 +1,7 @@
 // What a feed of one chat needs whatever it looks like (the chat view, a console pane): its conversation, the answer
 // being written and the sends without a receipt; a virtual list of its messages that loads the older pages as the
-// top is reached (the place on screen stays) and keeps a chat at its end while it is there; the steps of finished
+// top is reached (the place on screen stays) and keeps a chat at its end while it is there; a window that let its
+// newest messages go loads them again at its bottom; the steps of finished
 // turns; the commands after "/"; what the header of the chat shows.
 // spec: brief/client-app.md#вид-чат (main repository)
 import { useVirtualizer } from '@tanstack/vue-virtual';
@@ -62,6 +63,10 @@ export function useFeed(o: FeedOptions) {
   const list = ref<HTMLElement | null>(null);
   const atBottom = ref(true);
   const loadingOlder = ref(false);
+  const loadingNewer = ref(false);
+  /** the window let its newest messages go: the end of the chat is pages away */
+  const away = computed(() => conversation.value.newer !== null);
+  const missed = computed(() => conversation.value.missed);
 
   const virtualizer = useVirtualizer(computed(() => ({
     count: messages.value.length,
@@ -102,18 +107,51 @@ export function useFeed(o: FeedOptions) {
 
   /** Loads the older page and keeps what the person looks at where it was. */
   async function loadOlder(): Promise<void> {
-    const el = list.value;
     if (loadingOlder.value || typeof conversation.value.older !== 'number') {
       return;
     }
     loadingOlder.value = true;
-    const fromBottom = el === null ? 0 : el.scrollHeight - el.scrollTop;
-    await o.session.older(o.chat());
-    await nextTick();
-    if (el !== null) {
-      el.scrollTop = el.scrollHeight - fromBottom;
-    }
+    await keepingPlace(() => o.session.older(o.chat()));
     loadingOlder.value = false;
+  }
+
+  /**
+   * Runs a load that adds messages at one end and may take them from the other, and puts the message the person
+   * looked at where it was: the heights above and below it both change, so the place is counted from the message.
+   */
+  async function keepingPlace(load: () => Promise<void>): Promise<void> {
+    const el = list.value;
+    const top = el?.scrollTop ?? 0;
+    const first = rows.value.find(r => r.end > top) ?? rows.value[0];
+    const id = first === undefined ? undefined : messages.value[first.index]?.id;
+    const shift = first === undefined ? 0 : top - first.start;
+    await load();
+    await nextTick();
+    const at = id === undefined ? -1 : messages.value.findIndex(m => m.id === id);
+    const start = at === -1 ? undefined : virtualizer.value.getOffsetForIndex(at, 'start')?.[0];
+    if (el !== null && start !== undefined) {
+      el.scrollTop = start + shift;
+    }
+  }
+
+  /** Loads the page after the window; at the end of the history the chat lives again. */
+  async function loadNewer(): Promise<void> {
+    if (loadingNewer.value || !away.value) {
+      return;
+    }
+    loadingNewer.value = true;
+    await keepingPlace(() => o.session.newer(o.chat()));
+    loadingNewer.value = false;
+  }
+
+  /** To the newest messages from anywhere in the history. */
+  async function toLatest(): Promise<void> {
+    if (away.value) {
+      await o.session.latest(o.chat());
+      await nextTick();
+    }
+    atBottom.value = true;
+    toBottom();
   }
 
   async function onScroll(): Promise<void> {
@@ -121,9 +159,13 @@ export function useFeed(o: FeedOptions) {
     if (el === null) {
       return;
     }
-    atBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < STICK;
+    const toEnd = el.scrollHeight - el.scrollTop - el.clientHeight;
+    // the bottom of a window that is away from the end is not the end of the chat
+    atBottom.value = !away.value && toEnd < STICK;
     if (el.scrollTop <= STICK) {
       await loadOlder();
+    } else if (away.value && toEnd <= STICK) {
+      await loadNewer();
     }
   }
 
@@ -153,7 +195,7 @@ export function useFeed(o: FeedOptions) {
   });
   onMounted(toBottom);
 
-  return { agent, conversation, draft, sends, messages, list, atBottom, loadingOlder, rows, before, after, measure, stepsOf, byId, loadOlder, onScroll, scrollTo, toBottom };
+  return { agent, conversation, draft, sends, messages, list, atBottom, loadingOlder, loadingNewer, away, missed, rows, before, after, measure, stepsOf, byId, loadOlder, loadNewer, toLatest, onScroll, scrollTo, toBottom };
 }
 
 /** The commands of the member after "/" in an input: those that start with what is typed, up to `max`. */

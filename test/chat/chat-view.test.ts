@@ -194,6 +194,22 @@ describe('the feed', () => {
     expect(view.emitted('reply')?.[0]?.[0]).toMatchObject({ id: 'm1' });
   });
 
+  it('offers the way to the latest messages when its window let the newest go, and hides the answer being written', async () => {
+    const { WINDOW, pageReceived, eventReceived } = await import('../../src/state/index.js');
+    const rows = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ ...message(`m${from + i}`, { text: `text ${from + i}` }), row: from + i }));
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': rows(101, WINDOW) } });
+    const view = mount(ChatFeed, { props: { session, ...props({ group: false }) }, global });
+    expect(view.find('[data-latest]').exists()).toBe(false);
+    session.state.value = pageReceived(session.state.value, 'main', 'ws:c1', { items: rows(1, 100), next: null }, true);
+    session.state.value = eventReceived(session.state.value, 'main', { chat: 'ws:c1', seq: 1, type: 'stream.start', stream: 's', text: 'writing' });
+    session.state.value = eventReceived(session.state.value, 'main', { chat: 'ws:c1', seq: 2, type: 'message', message: message('new', { at: null }) });
+    await nextTick();
+    expect(view.get('[data-latest]').text()).toContain('1');
+    expect(view.find('[data-draft]').exists()).toBe(false);
+    await view.get('[data-latest]').trigger('click');
+    expect(session.calls.latest).toHaveBeenCalledWith('ws:c1');
+  });
+
   it('offers reply and copy on the right button of a message', async () => {
     const { menuFor } = await import('../../src/app/context-menu.js');
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { text: 'Hello' })] } });

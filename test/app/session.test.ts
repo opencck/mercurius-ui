@@ -299,6 +299,37 @@ describe('the session of a carrier', () => {
     session.stop();
   });
 
+  it('loads the pages after a window that let its newest go, and goes to the end before a message is sent', async () => {
+    const chat = 'ws:c1';
+    const rows = (from: number, n: number) => Array.from({ length: n }, (_, i) => ({ id: `m${from + i}`, row: from + i, author: 'bot', text: 'x', at: '2026-12-10T10:00:00Z' }));
+    const agent = fakeAgent({
+      'app.hello': () => HELLO,
+      'chats.list': () => ({ items: [] }),
+      'chat.history': (p) => (typeof p.after === 'number' ? { items: rows(p.after + 1, 100), next: p.after + 1, prev: p.after + 100 }
+        : typeof p.before === 'number' ? { items: rows(p.before - 100, 100), next: p.before - 100 } : { items: rows(901, 100), next: 901 }),
+      'chat.submit': () => ({ ack: 'a1', duplicate: false }),
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example' });
+    session.start('wss://a.example/connect/ws');
+    await settle();
+    await session.open(chat);
+    await settle();
+    for (let i = 0; i < 4; i++) {
+      await session.older(chat);
+    }
+    const c = () => session.agent.value.conversations[chat]!;
+    expect([c().messages[0]!.id, c().messages.at(-1)!.id, c().newer]).toEqual(['m501', 'm900', 900]);
+    await session.newer(chat);
+    expect(agent.calls.at(-1)).toMatchObject({ method: 'chat.history', params: { chat, after: 900 } });
+    expect([c().messages[0]!.id, c().messages.at(-1)!.id, c().newer]).toEqual(['m601', 'm1000', 1000]);
+    await session.older(chat);
+    expect(c().newer).toBe(900);
+    void session.send(chat, 'hello');
+    await settle();
+    expect([c().newer, c().messages.at(-1)!.id]).toEqual([null, 'm1000']);
+    session.stop();
+  });
+
   it('counts unread messages of chats off screen and marks the chat on screen read', async () => {
     const chats = [
       { id: 'ws:c1', kind: 'private', project: null, title: 'One', archived: false, lastMessageAt: null, canWrite: true, messenger: null, unread: 2 },

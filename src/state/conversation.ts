@@ -10,6 +10,14 @@ export type { Step } from '../protocol/events.js';
 
 /** bounds of a conversation in memory */
 export const MAX_MESSAGES = 20_000;
+/**
+ * How many messages a conversation shows at once: past it the far end goes and is loaded again by pages.
+ * spec: brief/client-app.md#окно-ленты (main repository)
+ */
+export const WINDOW = 400;
+/** what came while the window was away from the end and may not be on the last page yet */
+const LATE = 50;
+const MISSED_MAX = 999;
 export const MAX_STREAM_TEXT = 140_000;
 export const MAX_STEPS = 500;
 const MAX_STREAMS = 100;
@@ -29,6 +37,12 @@ export type Conversation = {
   messages: ChatMessage[];
   /** the cursor of the older page; null — there is none; undefined — no page was loaded yet */
   older: number | null | undefined;
+  /** the cursor of the newer page; null — the window reaches the end, and what comes live is shown */
+  newer: number | null;
+  /** how many messages came while the window was away from the end */
+  missed: number;
+  /** the last of them, joined when the window reaches the end */
+  late: ChatMessage[];
   /** streams in the order they started */
   streams: StreamDraft[];
   status: string;
@@ -40,7 +54,7 @@ export type Conversation = {
 };
 
 export const emptyConversation = (chat: string): Conversation =>
-  ({ chat, messages: [], older: undefined, streams: [], status: 'idle', since: null, usage: null, answer: null });
+  ({ chat, messages: [], older: undefined, newer: null, missed: 0, late: [], streams: [], status: 'idle', since: null, usage: null, answer: null });
 
 /**
  * The messages of a conversation within the bound. Past it the oldest go, and with them the cursor of the older page:
@@ -52,11 +66,44 @@ function withMessages(c: Conversation, messages: ChatMessage[], older = c.older)
     : { ...c, messages, older };
 }
 
+/** The newest message at or before `from` that names its row: a place the window can be cut at. */
+function rowAt(messages: ChatMessage[], from: number): number {
+  let at = Math.min(from, messages.length - 1);
+  while (at >= 0 && messages[at]!.row === undefined) {
+    at--;
+  }
+  return at;
+}
+
+/**
+ * The oldest messages go once there are more than `over`: the window starts at a message that names its row, which
+ * becomes the cursor of the older page. A live message of a chat of the app names no row, so the cut is at the
+ * nearest message before; with no such message the old bound holds.
+ */
+function oldestGone(c: Conversation, messages: ChatMessage[], over = WINDOW): Conversation {
+  if (messages.length <= over) {
+    return { ...c, messages };
+  }
+  const at = rowAt(messages, messages.length - WINDOW);
+  return at <= 0 ? withMessages(c, messages) : { ...c, messages: messages.slice(at), older: messages[at]!.row! };
+}
+
+/** The newest messages go past the window: its last message names the row the newer pages go on from. */
+function newestGone(c: Conversation, messages: ChatMessage[], older: number | null): Conversation | null {
+  const at = rowAt(messages, WINDOW - 1);
+  return at === -1 ? null : { ...c, messages: messages.slice(0, at + 1), older, newer: messages[at]!.row!, missed: 0, late: [] };
+}
+
 /** Adds or replaces a message by its id; a new one goes last. */
 function upsert(c: Conversation, message: ChatMessage): Conversation {
   const at = c.messages.findIndex(m => m.id === message.id);
   if (at === -1) {
-    return withMessages(c, [...c.messages, message]);
+    if (c.newer !== null) {
+      // the window is away from the end: the message is on a newer page, the person is told there is one
+      return { ...c, missed: Math.min(MISSED_MAX, c.missed + 1), late: [...c.late.filter(m => m.id !== message.id), message].slice(-LATE) };
+    }
+    // twice the window before the cut, so who reads near the top is not moved by every message
+    return oldestGone(c, [...c.messages, message], 2 * WINDOW);
   }
   const next = c.messages.slice();
   // a live event carries no time: the time of the page stays
@@ -84,19 +131,45 @@ export function pageLoaded(c: Conversation, page: HistoryPage, older: boolean): 
     // what came live and is not on the page stays after it (it came after the page was answered); streams that did
     // not end are lost with the snapshot
     const ids = new Set(page.items.map(m => m.id));
-    const after = c.messages.filter(m => !ids.has(m.id) && m.at === null);
+    const after = [...c.messages, ...c.late].filter(m => !ids.has(m.id) && m.at === null);
     // an end of the work missed while away is told by the page; an agent that does not say leaves what is known
     const work = page.working === undefined ? {} : page.working === null ? { status: 'idle' as const, since: null } : { status: 'working' as const, since: sinceOf(page.working) };
-    return withMessages({ ...c, ...work, streams: c.streams.filter(s => s.done) }, [...page.items, ...after], page.next);
+    return withMessages({ ...c, ...work, newer: null, missed: 0, late: [], streams: c.streams.filter(s => s.done) }, [...page.items, ...after], page.next);
   }
   const known = new Set(c.messages.map(m => m.id));
   const fresh = page.items.filter(m => !known.has(m.id));
+  if (fresh.length + c.messages.length > WINDOW) {
+    const cut = newestGone(c, [...fresh, ...c.messages], page.next);
+    if (cut !== null) {
+      return cut;
+    }
+  }
   const room = MAX_MESSAGES - c.messages.length;
   if (fresh.length > room) {
     // only the newest of the page fit next to what is shown: there is no older page after them
     return { ...c, messages: [...fresh.slice(fresh.length - Math.max(0, room)), ...c.messages], older: null };
   }
   return { ...c, messages: [...fresh, ...c.messages], older: page.next };
+}
+
+/**
+ * The page after the row `after`. An answer for another place of the window (the window moved or reached the end
+ * meanwhile) changes nothing. At the end of the history what came live meanwhile is joined, and the feed lives again.
+ */
+export function newerLoaded(c: Conversation, page: HistoryPage, after: number): Conversation {
+  if (c.newer !== after) {
+    return c;
+  }
+  const known = new Set(c.messages.map(m => m.id));
+  const fresh = page.items.filter(m => !known.has(m.id));
+  const prev = page.prev ?? null;
+  if (prev !== null && fresh.length === 0) {
+    // a page that brought nothing new and still names a newer one would be asked for ever
+    return { ...c, newer: null, missed: 0, late: [] };
+  }
+  const ids = new Set([...known, ...fresh.map(m => m.id)]);
+  const late = prev === null ? c.late.filter(m => !ids.has(m.id)) : [];
+  return oldestGone({ ...c, newer: prev, missed: prev === null ? 0 : c.missed, late: prev === null ? [] : c.late }, [...c.messages, ...fresh, ...late]);
 }
 
 /** One event of the chat; the caller passes each event once (AppClient numbers them). */
@@ -116,7 +189,7 @@ export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Con
       return { ...c, messages };
     }
     case 'delete':
-      return { ...c, messages: c.messages.filter(m => m.id !== e.id) };
+      return { ...c, messages: c.messages.filter(m => m.id !== e.id), late: c.late.some(m => m.id === e.id) ? c.late.filter(m => m.id !== e.id) : c.late };
     case 'file':
       // a file of the bot is fetched by the id of its message (files.get): the content of the event is not kept
       return upsert(c, {

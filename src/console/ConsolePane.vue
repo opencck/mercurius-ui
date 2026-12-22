@@ -70,7 +70,7 @@ const emit = defineEmits<{ zoom: [] }>();
 const GUESS = 64;
 
 const feed = useFeed({ session: props.session, chat: () => props.chat, guess: GUESS });
-const { agent, conversation, draft, sends, messages, list, rows, before, after, measure, stepsOf, byId, onScroll } = feed;
+const { agent, conversation, draft, sends, messages, list, away, missed, rows, before, after, measure, stepsOf, byId, toLatest, onScroll } = feed;
 const me = computed(() => agent.value.member?.id ?? null);
 const online = computed(() => agent.value.connection === 'online');
 const status = computed(() => (draft.value !== null ? 'working' : conversation.value.status));
@@ -463,7 +463,7 @@ function onKey(e: KeyboardEvent): void {
       </div>
       <div :style="{ height: after + 'px' }" aria-hidden="true" />
       <!-- a turn with no step and no text yet takes no room: the line of the turn below says it runs -->
-      <div v-if="draft !== null && (draft.steps.length > 0 || draft.text !== '')" class="space-y-1 pb-[1lh]" data-console-draft>
+      <div v-if="draft !== null && !away && (draft.steps.length > 0 || draft.text !== '')" class="space-y-1 pb-[1lh]" data-console-draft>
         <ConsoleSteps v-if="draft.steps.length > 0" :steps="draft.steps" live :detail-of="detailOf" :opened="openedOf(live)" @toggle="toggle(live, $event)" @whole="openSteps(null, draft.id, $event)" />
         <div v-if="draft.text !== ''" class="m-line">
           <span class="m-dot">●</span><MessageText :text="draft.text" streaming :open-link="openLink" :resolve-image="resolveImage" class="min-w-0" />
@@ -480,6 +480,8 @@ function onKey(e: KeyboardEvent): void {
         </span>
       </div>
     </div>
+    <!-- spec: brief/client-app.md#окно-ленты (main repository) — the end of the chat is pages away -->
+    <p v-if="away" class="shrink-0 px-3 pb-1"><button type="button" class="m-system m-press" data-latest @click.stop="toLatest">[↓ {{ t('toLatest') }}<template v-if="missed > 0"> · {{ missed }}</template>]</button></p>
     <p v-if="status === 'working' || status === 'waiting'" class="m-line shrink-0 px-3 pb-1" :class="status === 'working' ? 'm-status' : 'm-system'" data-console-turn>
       <span :class="status === 'working' ? 'm-star' : ''">✻</span>
       <span>{{ t(status === 'working' ? 'working' : 'status.waiting') }} <span v-if="status === 'working' && canWrite && (stops || turn.length > 0)" class="m-quiet">({{ [...turn, ...(stops ? [t('console.escStops')] : [])].join(' · ') }})</span></span>

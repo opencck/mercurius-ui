@@ -52,6 +52,8 @@ export type ChatMessage = {
   quote?: string;
   /** the steps that led to this answer, from a page of the history */
   steps?: Step[];
+  /** the number the cursors of a page are made of; absent in a live message of a chat of the app */
+  row?: number;
 };
 
 export type StepState = 'running' | 'done' | 'failed';
@@ -191,7 +193,8 @@ export function decodeMessage(p: Obj, agentName = ''): ChatMessage | null {
     author = p.from !== undefined ? 'person' : 'bot';
   }
   const quote = replyTo === null ? null : optStr(p.quote, MAX_QUOTE);
-  return { id: mid, author, member, name: name ?? (author === 'bot' ? agentName : ''), text, replyTo, buttons, files, at, editedAt, ...(typeof quote === 'string' && quote !== '' ? { quote } : {}), ...steps(p.steps) };
+  const row = p.row === undefined || p.row === null ? null : int(p.row, 1);
+  return { id: mid, author, member, name: name ?? (author === 'bot' ? agentName : ''), text, replyTo, buttons, files, at, editedAt, ...(typeof quote === 'string' && quote !== '' ? { quote } : {}), ...(row === null ? {} : { row }), ...steps(p.steps) };
 }
 
 const STEP_STATES: ReadonlySet<string> = new Set(['running', 'done', 'failed']);

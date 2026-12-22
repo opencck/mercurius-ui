@@ -155,7 +155,8 @@ export function offlineWriter(store: OfflineStore, kept: Iterable<string> = [], 
       put(KEY_QUEUE, queue);
     }
     for (const [chat, c] of Object.entries(a.conversations)) {
-      if (c.messages.length === 0 || written.get(chat) === c.messages || (!written.has(chat) && written.size >= MAX_CHATS)) {
+      // a window away from the end shows the middle of the history: what is kept stays the last messages
+      if (c.messages.length === 0 || c.newer !== null || written.get(chat) === c.messages || (!written.has(chat) && written.size >= MAX_CHATS)) {
         continue;
       }
       written.set(chat, c.messages);

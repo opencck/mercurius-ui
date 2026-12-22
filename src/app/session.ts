@@ -15,7 +15,7 @@ import { fill } from '../chat/words.js';
 import { offlineWriter, QUEUE_FRESH, readOffline, type OfflineStore } from './offline.js';
 import {
   agentAdded, chatMarked, chatsLoaded, layoutLoaded, sidebarLoaded, windowKept, windowRemoved, windowsLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
-  offlineRestored, own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
+  newerReceived, offlineRestored, own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
   unreadBumped, type AgentState, type ClientState,
 } from '../state/index.js';
 
@@ -98,6 +98,10 @@ export interface Session {
   /** The chat left the screen. */
   close(chat: string): void;
   older(chat: string): Promise<void>;
+  /** the page after the window of a chat that is away from the end */
+  newer(chat: string): Promise<void>;
+  /** the newest page again: the window of the chat is at the end */
+  latest(chat: string): Promise<void>;
   /** false — nothing to send, or the text is over the agent's limit */
   send(chat: string, text: string, options?: SendOptions): boolean | Promise<boolean>;
   retry(clientId: string): void;
@@ -646,7 +650,24 @@ export function createSession(options: SessionOptions): Session {
         fail(e);
       }
     },
+    async newer(chat) {
+      const after = own(agent.value.conversations, chat)?.newer;
+      if (typeof after !== 'number') {
+        return;
+      }
+      try {
+        const page = await client.historyAfter(chat, after);
+        apply(s => newerReceived(s, AGENT, chat, page, after));
+      } catch (e) {
+        fail(e);
+      }
+    },
+    latest: load,
     send(chat, text, opts = {}) {
+      // spec: brief/client-app.md#окно-ленты (main repository) — who writes looks at the end of the chat
+      if (typeof own(agent.value.conversations, chat)?.newer === 'number') {
+        void load(chat);
+      }
       const body = text.trim();
       const files = opts.files ?? [];
       // the server counts characters (code points)

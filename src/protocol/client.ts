@@ -348,6 +348,14 @@ export class AppClient {
     return this.typed('chat.history', { chat, before, ...(limit === undefined ? {} : { limit }) }, v => decodePage(v));
   }
 
+  /**
+   * The page after the row `after`: the oldest messages newer than it, oldest first; `prev` — the newer page.
+   * spec: brief/client-app.md#окно-ленты (main repository)
+   */
+  async historyAfter(chat: string, after: number, limit?: number): Promise<HistoryPage> {
+    return this.typed('chat.history', { chat, after, ...(limit === undefined ? {} : { limit }) }, v => decodePage(v));
+  }
+
   /** Stops the run of a chat; true when something ran. */
   async stopRun(chat: string): Promise<boolean> {
     return this.typed('chat.stop', { chat }, decodeStopped);

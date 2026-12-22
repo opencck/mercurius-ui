@@ -42,6 +42,8 @@ function makeCalls() {
     open: vi.fn(() => Promise.resolve()),
     close: vi.fn(),
     older: vi.fn(() => Promise.resolve()),
+    newer: vi.fn(() => Promise.resolve()),
+    latest: vi.fn(() => Promise.resolve()),
     send: vi.fn((_chat: string, _text: string, _opts?: object) => true),
     stopRun: vi.fn(() => Promise.resolve()),
     createChat: vi.fn((kind: string, title: string, project: number | null) => Promise.resolve(chat('ws:c99', { title, project, kind: kind as 'private' }))),

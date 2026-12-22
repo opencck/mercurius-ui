@@ -47,7 +47,7 @@ const emit = defineEmits<{ reply: [message: ChatMessage, quote?: string] }>();
 const GUESS = 96;
 
 const feed = useFeed({ session: props.session, chat: () => props.chat, guess: GUESS });
-const { agent, conversation, draft, sends, messages, list, loadingOlder, rows, before, after, measure, stepsOf, byId, loadOlder, onScroll } = feed;
+const { agent, conversation, draft, sends, messages, list, loadingOlder, loadingNewer, away, missed, rows, before, after, measure, stepsOf, byId, loadOlder, toLatest, onScroll } = feed;
 const me = computed(() => agent.value.member?.id ?? null);
 const online = computed(() => agent.value.connection === 'online');
 const resolve = computed(() => props.images.resolver(props.chat));
@@ -164,7 +164,8 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
       </div>
       <div :style="{ height: after + 'px' }" aria-hidden="true" />
 
-      <div v-if="draft !== null" class="mb-3 flex justify-start" data-draft>
+      <!-- spec: brief/client-app.md#окно-ленты (main repository) — the answer being written is at the end of the chat, which is pages away -->
+      <div v-if="draft !== null && !away" class="mb-3 flex justify-start" data-draft>
         <div class="max-w-[85%] min-w-0 rounded-lg bg-elevated px-3 py-2">
           <p class="mb-1 text-xs font-medium text-primary">{{ AGENT_NAME }}</p>
           <ChatSteps v-if="draft.steps.length > 0" :steps="draft.steps" live @open="openSteps(null, draft.id, $event)" />
@@ -186,6 +187,9 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
         </div>
       </div>
       <p v-if="conversation.answer !== null" class="text-center text-sm" :class="conversation.answer.alert ? 'text-warning' : 'text-muted'">{{ conversation.answer.text }}</p>
+      <div v-if="away" class="sticky bottom-0 flex justify-center pb-1">
+        <UButton size="xs" color="neutral" variant="subtle" icon="i-lucide-chevrons-down" :loading="loadingNewer" data-latest @click="toLatest">{{ t('toLatest') }}<template v-if="missed > 0"> · {{ missed }}</template></UButton>
+      </div>
     </div>
   </div>
 </template>

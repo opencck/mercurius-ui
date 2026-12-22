@@ -55,7 +55,8 @@ export type ChatItem = {
 };
 
 /** `working` — since when the agent works in the chat, null — it does not; absent — the agent does not say */
-export type HistoryPage = { items: ChatMessage[]; next: number | null; working?: string | null };
+/** `prev` — the cursor of the newer page, in the answer of a page asked after a row; null — the page reaches the end */
+export type HistoryPage = { items: ChatMessage[]; next: number | null; prev?: number | null; working?: string | null };
 export type Receipt = { ack: string; duplicate: boolean };
 export type Since = { snapshot: true } | { snapshot: false; events: ChatEvent[] };
 export type Layout = { layout: Obj; version: number; dropped: string[] };
@@ -227,7 +228,11 @@ export function decodePage(v: unknown, agentName = ''): HistoryPage | null {
   }
   const next = v.next === null || v.next === undefined ? null : int(v.next, 1);
   const working = v.working === undefined ? undefined : optStr(v.working, 40);
-  return v.next !== null && v.next !== undefined && next === null ? null : { items: list, next, ...(working === undefined ? {} : { working }) };
+  const prev = v.prev === null || v.prev === undefined ? null : int(v.prev, 1);
+  if ((v.next !== null && v.next !== undefined && next === null) || (v.prev !== null && v.prev !== undefined && prev === null)) {
+    return null;
+  }
+  return { items: list, next, ...(v.prev === undefined ? {} : { prev }), ...(working === undefined ? {} : { working }) };
 }
 
 export function decodeReceipt(v: unknown): Receipt | null {

@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import type { ChatEvent, ChatMessage } from '../../src/protocol/events.js';
 import {
   agentAdded, agentRemoved, chatsLoaded, chatsOf, connectionChanged, emptyConversation, emptyState, eventApplied, eventReceived,
-  helloReceived, layoutLoaded, liveStream, MAX_MESSAGES, MAX_STREAM_TEXT, MemoryStorage, newAgent, noticeReceived, openStorage, pageLoaded,
+  helloReceived, layoutLoaded, liveStream, MAX_MESSAGES, MAX_STREAM_TEXT, MemoryStorage, newAgent, newerLoaded, noticeReceived, openStorage, pageLoaded,
   pageReceived, pendingOf, personalChat, readJson, sendAcknowledged, sendFailed, sendRetried, sendStarted, StorageTooNew, writeJson,
-  type Conversation,
+  WINDOW, type Conversation,
 } from '../../src/state/index.js';
 
 const msg = (id: string, text = id, at: string | null = '2026-12-10T10:00:00+00:00', author: 'bot' | 'person' = 'bot'): ChatMessage =>
@@ -104,6 +104,81 @@ describe('a conversation at its bounds', () => {
     expect(d.messages.length).toBe(MAX_MESSAGES);
     expect(d.messages[0]!.id).toBe('m1');
     expect(d.older).toBeNull();
+  });
+});
+
+describe('the window of a conversation', () => {
+  // spec: brief/client-app.md#окно-ленты (main repository)
+  const rows = (from: number, n: number): ChatMessage[] => Array.from({ length: n }, (_, i) => ({ ...msg(`m${from + i}`), row: from + i }));
+  /** a window scrolled up past its size: rows 101…500 of 600 */
+  const away = (): Conversation => {
+    const c = pageLoaded(emptyConversation('ws:c1'), { items: rows(201, WINDOW), next: 201 }, false);
+    return pageLoaded(c, { items: rows(101, 100), next: 101 }, true);
+  };
+
+  it('lets the newest go when an older page does not fit, and remembers where the newer ones begin', () => {
+    const c = away();
+    expect(c.messages.length).toBe(WINDOW);
+    expect([c.messages[0]!.id, c.messages.at(-1)!.id]).toEqual(['m101', 'm500']);
+    expect([c.older, c.newer]).toEqual([101, 500]);
+  });
+
+  it('takes no live message while it is away from the end: it counts them, and still edits and deletes what it shows', () => {
+    let c = apply(away(), e(1, { type: 'message', message: msg('m601', 'new', null) }), e(2, { type: 'stream.stop', stream: 's', text: 'answer', message: 'm602' }));
+    expect(c.messages.at(-1)!.id).toBe('m500');
+    expect(c.missed).toBe(2);
+    c = apply(c, e(3, { type: 'edit', id: 'm300', text: 'changed', buttons: null }), e(4, { type: 'delete', id: 'm301' }));
+    expect(c.messages.find(m => m.id === 'm300')!.text).toBe('changed');
+    expect(c.messages.length).toBe(WINDOW - 1);
+  });
+
+  it('loads newer pages at its bottom, lets the oldest go, and lives again at the end with what came meanwhile', () => {
+    let c = apply(away(), e(1, { type: 'message', message: msg('m601', 'new', null) }), e(2, { type: 'message', message: msg('late', 'after the page', null) }));
+    c = newerLoaded(c, { items: rows(501, 50), next: 501, prev: 550 }, 500);
+    expect([c.messages[0]!.id, c.messages.at(-1)!.id, c.messages.length]).toEqual(['m151', 'm550', WINDOW]);
+    expect([c.older, c.newer, c.missed]).toEqual([151, 550, 2]);
+    c = newerLoaded(c, { items: [...rows(551, 50), { ...msg('m601', 'new'), row: 601 }], next: 551, prev: null }, 550);
+    expect(c.newer).toBeNull();
+    expect(c.missed).toBe(0);
+    expect(c.messages.slice(-3).map(m => m.id)).toEqual(['m600', 'm601', 'late']);
+    expect(c.messages.length).toBe(WINDOW);
+    c = apply(c, e(3, { type: 'message', message: msg('live', 'x', null) }));
+    expect(c.messages.at(-1)!.id).toBe('live');
+  });
+
+  it('drops the answer of a newer page asked from another place of the window', () => {
+    const c = away();
+    expect(newerLoaded(c, { items: rows(900, 5), next: 900, prev: null }, 77)).toBe(c);
+    const end = pageLoaded(c, { items: rows(501, 100), next: 501 }, false);
+    expect(newerLoaded(end, { items: rows(900, 5), next: 900, prev: null }, 500)).toBe(end);
+  });
+
+  it('is at the end again after the newest page, with what came live', () => {
+    let c = apply(away(), e(1, { type: 'message', message: msg('mine', 'sent', null, 'person') }));
+    c = pageLoaded(c, { items: rows(501, 100), next: 501 }, false);
+    expect([c.newer, c.missed]).toEqual([null, 0]);
+    expect(c.messages.slice(-2).map(m => m.id)).toEqual(['m600', 'mine']);
+  });
+
+  it('grows at its end to twice its size before the oldest go, so a reader near the top is not moved by every message', () => {
+    let c = pageLoaded(emptyConversation('ws:c1'), { items: rows(1, WINDOW), next: null }, false);
+    for (let i = 0; i < WINDOW; i++) {
+      c = apply(c, e(i, { type: 'message', message: msg(`l${i}`, 'x', null) }));
+    }
+    expect(c.messages.length).toBe(2 * WINDOW);
+    c = apply(c, e(999, { type: 'message', message: msg('over', 'x', null) }));
+    // a live message of a chat of the app names no row: the cut is at the last message of a page
+    expect(c.messages.length).toBe(WINDOW + 2);
+    expect([c.older, c.messages[0]!.row]).toEqual([WINDOW, WINDOW]);
+    expect(c.newer).toBeNull();
+  });
+
+  it('keeps the old bound with a server that names no rows', () => {
+    const many = Array.from({ length: WINDOW }, (_, i) => msg(`m${i}`));
+    let c = pageLoaded(emptyConversation('ws:c1'), { items: many, next: 9 }, false);
+    c = pageLoaded(c, { items: [msg('x1'), msg('x2')], next: 5 }, true);
+    expect(c.messages.length).toBe(WINDOW + 2);
+    expect([c.older, c.newer]).toEqual([5, null]);
   });
 });
 
