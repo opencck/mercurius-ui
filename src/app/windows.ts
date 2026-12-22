@@ -451,11 +451,16 @@ export function createAppWindow(options: {
       ready.value = true;
       self.value = kept;
     } else if (saving === 0 && saveTimer === null && JSON.stringify([kept.chats, kept.active]) !== JSON.stringify([self.value.chats, self.value.active])) {
-      const gone = self.value.chats.filter(c => !kept.chats.includes(c));
-      self.value = { ...self.value, chats: kept.chats, active: kept.active };
-      for (const chat of gone) {
-        for (const fn of takenFns) {
-          fn(chat);
+      // Every device of the member keeps its first window as `main`: a record written by another device is not a move.
+      // A tab goes only when another window of the member holds it now — moved, never copied.
+      const others = new Set(w.items.filter(o => o.id !== id).flatMap(o => o.chats));
+      const gone = self.value.chats.filter(c => !kept.chats.includes(c) && others.has(c));
+      if (gone.length > 0) {
+        update({ chats: self.value.chats.filter(c => !gone.includes(c)) });
+        for (const chat of gone) {
+          for (const fn of takenFns) {
+            fn(chat);
+          }
         }
       }
     }

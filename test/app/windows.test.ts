@@ -93,6 +93,36 @@ describe('windows of the app', () => {
     expect(hostMain.close).not.toHaveBeenCalled();
   });
 
+  it('keeps its tabs when another device writes the same window with its own', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', ['ws:a', 'jobs:member:1'], { view: 'console' })]);
+    const main = createAppWindow({ session: s, host: host('main'), view: 'console', channel: bus()({}), storage: memoryStorage() });
+    made = [main];
+    const taken = vi.fn();
+    main.onTaken(taken);
+    await settle(1500);
+    // the desktop app of the same member keeps its first window as `main` too, with other tabs
+    s.state.value = windowKept(s.state.value, 'main', rec('main', ['ws:b'], { view: 'console' }));
+    await settle(1500);
+    expect(taken).not.toHaveBeenCalled();
+    expect(main.self.value.chats).toEqual(['ws:a', 'jobs:member:1']);
+  });
+
+  it('lets a tab go that another window of the member now holds', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', ['ws:a', 'ws:b'], { view: 'console' })]);
+    const main = createAppWindow({ session: s, host: host('main'), view: 'console', channel: bus()({}), storage: memoryStorage() });
+    made = [main];
+    const taken = vi.fn();
+    main.onTaken(taken);
+    await settle(1500);
+    s.state.value = windowKept(s.state.value, 'main', rec('w2', ['ws:b'], { view: 'console' }));
+    s.state.value = windowKept(s.state.value, 'main', rec('main', ['ws:a'], { view: 'console' }));
+    await settle(1500);
+    expect(taken).toHaveBeenCalledWith('ws:b');
+    expect(main.self.value.chats).toEqual(['ws:a']);
+  });
+
   it('opens a new window for a tab dragged out of every window, at the point it was let go', async () => {
     vi.useFakeTimers();
     const s = session([rec('main', ['ws:a', 'ws:b'], { view: 'console' })]);
