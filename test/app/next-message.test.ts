@@ -1,0 +1,92 @@
+import { flushPromises } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import { effectScope, ref } from 'vue';
+import { useNextMessage } from '../../src/app/next-message.js';
+import { decodeChatSettings, decodeSuggestion } from '../../src/protocol/index.js';
+import { chat, fakeSession } from '../chat/fake-session.js';
+
+const tab = (over: object = {}) => new KeyboardEvent('keydown', { key: 'Tab', ...over });
+
+function setup(kind: 'private' | 'shared' = 'private') {
+  const session = fakeSession({ chats: [chat('ws:c1', { kind }), chat('ws:c2')], features: ['suggest'] });
+  const at = ref('ws:c1');
+  const text = ref('');
+  const status = ref('idle');
+  const enabled = ref(true);
+  const next = effectScope().run(() => useNextMessage({ session, chat: () => at.value, text, status: () => status.value, enabled: () => enabled.value }))!;
+  const turn = async (): Promise<void> => {
+    status.value = 'working';
+    await flushPromises();
+    status.value = 'idle';
+    await flushPromises();
+  };
+  return { session, at, text, status, enabled, next, turn };
+}
+
+// spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
+describe('the suggestion of the next message', () => {
+  it('comes after an answer and goes into the input by Tab, never sent', async () => {
+    const s = setup();
+    expect(s.next.key(tab())).toBe(false);
+    await s.turn();
+    expect(s.next.suggestion.value).toBe('Yes, go on');
+    expect(s.next.key(tab({ shiftKey: true })), 'the focus goes back as ever').toBe(false);
+    expect(s.next.key(tab())).toBe(true);
+    expect(s.text.value).toBe('Yes, go on');
+    expect(s.session.calls.send).not.toHaveBeenCalled();
+  });
+
+  it('is dropped by typing, a new turn and another chat', async () => {
+    const s = setup();
+    await s.turn();
+    s.text.value = 'a';
+    s.text.value = '';
+    expect(s.next.suggestion.value).toBe('');
+    await s.turn();
+    expect(s.next.suggestion.value).toBe('Yes, go on');
+    s.at.value = 'ws:c2';
+    expect(s.next.suggestion.value).toBe('');
+  });
+
+  it('is late when the person began to type before it came', async () => {
+    const s = setup();
+    let tell = (_: string): void => undefined;
+    s.session.calls.suggest.mockImplementation(() => new Promise((done) => { tell = done; }));
+    await s.turn();
+    s.text.value = 'a';
+    s.text.value = '';
+    tell('late');
+    await flushPromises();
+    expect(s.next.suggestion.value).toBe('');
+  });
+
+  it('is not asked for when off, with a text in the input or in a chat of several people', async () => {
+    const off = setup();
+    off.enabled.value = false;
+    await off.turn();
+    const typed = setup();
+    typed.text.value = 'half';
+    await typed.turn();
+    const shared = setup('shared');
+    await shared.turn();
+    for (const s of [off, typed, shared]) {
+      expect(s.session.calls.suggest).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('what the server tells of settings and suggestions', () => {
+  it('leaves out a key of a wrong shape', () => {
+    expect(decodeChatSettings({ settings: { spinnerVerbs: { mode: 'replace', verbs: ['A', 5, ''] }, prefersReducedMotion: 'yes', promptSuggestionEnabled: false } }))
+      .toEqual({ spinnerVerbs: { mode: 'replace', verbs: ['A'] }, promptSuggestionEnabled: false });
+    expect(decodeChatSettings({ settings: {} })).toEqual({});
+    expect(decodeChatSettings([])).toBeNull();
+  });
+
+  it('takes one plain line only', () => {
+    expect(decodeSuggestion({ text: null })).toEqual({ text: '' });
+    expect(decodeSuggestion({ text: 'Go on' })).toEqual({ text: 'Go on' });
+    expect(decodeSuggestion({ text: 'a\nb' })).toBeNull();
+    expect(decodeSuggestion({ text: 'a\u202eb' })).toBeNull();
+  });
+});

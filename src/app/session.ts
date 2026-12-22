@@ -6,7 +6,7 @@
 import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-models.js';
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type ChatInfo, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
+  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
   type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen, type BrowserTabAction, type BrowserTabRow,
 } from '../protocol/index.js';
@@ -148,6 +148,10 @@ export interface Session {
   project(project: number): Promise<ProjectInfo | null>;
   projectFiles(project: number, path: string): Promise<ProjectFiles | null>;
   chatInfo(chat: string): Promise<ChatInfo | null>;
+  /** What the settings.json files say for a chat; null — an older server or no answer. */
+  chatSettings(chat: string): Promise<ChatSettings | null>;
+  /** The likely next message of the member; null — none. */
+  suggest(chat: string): Promise<string | null>;
   /** The header of a chat changed (a turn ended, its model was chosen): the next reading asks the server. */
   forgetInfo(chat: string): void;
   /** What is behind the line of a step; null — nothing to show (no right, let go by its age, an older server). */
@@ -816,6 +820,8 @@ export function createSession(options: SessionOptions): Session {
       infos.set(chat, { at: now(), got });
       return got;
     },
+    chatSettings: (chat) => (has('settings') ? client.chatSettings(chat).catch(() => null) : Promise.resolve(null)),
+    suggest: (chat) => (has('suggest') ? client.chatSuggest(chat).then(text => (text === '' ? null : text), () => null) : Promise.resolve(null)),
     forgetInfo: (chat) => {
       infos.delete(chat);
     },

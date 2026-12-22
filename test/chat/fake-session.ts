@@ -3,7 +3,7 @@ import { sampleBoard, sampleManage, samplePage, sampleSettings } from '../../sto
 import { vi } from 'vitest';
 import { computed, ref, shallowRef, type ComputedRef, type ShallowRef } from 'vue';
 import type { Session } from '../../src/app/session.js';
-import type { ChatContexts, ChatInfo, ChatItem, ChatMessage, ChatModels, Project, RunSteps, StepDetail } from '../../src/protocol/index.js';
+import type { ChatContexts, ChatInfo, ChatSettings, ChatItem, ChatMessage, ChatModels, Project, RunSteps, StepDetail } from '../../src/protocol/index.js';
 import {
   agentAdded, chatsLoaded, emptyState, eventReceived, helloReceived, newAgent, own, pageReceived, projectsLoaded, type AgentState, type ClientState,
 } from '../../src/state/index.js';
@@ -64,6 +64,8 @@ function makeCalls() {
     project: vi.fn((id: number) => Promise.resolve({ id, name: 'Site', goal: 'Ship it', status: 'active', access: 'own', owner: { id: 5, name: 'Ann' }, members: [{ id: 5, name: 'Ann', level: 'own' }, { id: 7, name: 'Bob', level: 'write' }] })),
     projectFiles: vi.fn(() => Promise.resolve({ path: '', items: [{ name: 'docs', dir: true, size: 0, modified: null }, { name: 'a.md', dir: false, size: 2048, modified: null }] })),
     forgetInfo: vi.fn(),
+    chatSettings: vi.fn((_chat: string) => Promise.resolve<ChatSettings | null>({})),
+    suggest: vi.fn((_chat: string) => Promise.resolve<string | null>('Yes, go on')),
     chatInfo: vi.fn(() => Promise.resolve<ChatInfo | null>({ project: null, model: 'model-x', effort: 'high', usage: '$0.10', context: { used: 60000, limit: 100000 }, choice: null })),
     stepDetail: vi.fn((_chat: string, _step: number) => Promise.resolve<StepDetail | null>(null)),
     runSteps: vi.fn((_run: number) => Promise.resolve<RunSteps | null>(null)),

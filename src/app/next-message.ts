@@ -1,0 +1,50 @@
+import { computed, ref, watch, type Ref } from 'vue';
+import type { Session } from './session.js';
+
+/**
+ * The likely next message of the member, grey in an empty input after an answer: Tab or the right arrow puts it into
+ * the input, typing drops it. It is asked for only when it can be seen, and is never sent by itself.
+ *
+ * spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
+ */
+export function useNextMessage(o: { session: Session; chat: () => string; text: Ref<string>; status: () => string; enabled: () => boolean }) {
+  const got = ref('');
+  /** what was asked for before the chat, the turn or the text changed is late */
+  let asked = 0;
+  const drop = (): void => {
+    asked++;
+    got.value = '';
+  };
+  const wanted = (): boolean => o.enabled() && o.session.has('suggest') && o.session.agent.value.connection === 'online'
+    && o.session.agent.value.chats[o.chat()]?.kind === 'private' && o.text.value === '' && document.visibilityState === 'visible';
+  watch(o.chat, drop, { flush: 'sync' });
+  watch(o.text, (v) => {
+    if (v !== '') {
+      drop();
+    }
+  }, { flush: 'sync' });
+  watch([o.chat, o.status], async ([chat, now], [chatBefore, before]) => {
+    if (now === 'working') {
+      drop();
+    }
+    // only an answer that came here: a chat opened later asks for nothing
+    if (chat !== chatBefore || before !== 'working' || now !== 'idle' || !wanted()) {
+      return;
+    }
+    const mine = ++asked;
+    const text = await o.session.suggest(chat);
+    if (mine === asked && text !== null) {
+      got.value = text;
+    }
+  });
+  const suggestion = computed(() => (o.text.value === '' && o.enabled() ? got.value : ''));
+  /** Tab or the right arrow takes it; true — the key was the suggestion's. */
+  function key(e: KeyboardEvent): boolean {
+    if (suggestion.value === '' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || (e.key !== 'Tab' && e.key !== 'ArrowRight')) {
+      return false;
+    }
+    o.text.value = suggestion.value;
+    return true;
+  }
+  return { suggestion, key };
+}

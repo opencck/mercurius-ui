@@ -16,7 +16,7 @@ import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
   decodeVersion, decodeDeletion, type Deletion, decodeSidebarNodes, type SidebarNodes, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
-  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatContext, decodeChatContexts, decodeChatEffort, decodeChatInfo, decodeRunSteps, decodeStepDetail, type RunSteps, type StepDetail, type ChatContexts, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
+  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatContext, decodeChatContexts, decodeChatEffort, decodeChatInfo, decodeChatSettings, decodeSuggestion, type ChatSettings, decodeRunSteps, decodeStepDetail, type RunSteps, type StepDetail, type ChatContexts, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
   decodeProjectInfo, type ChatInfo, type ChatMember, type ChatModels, type ProjectFiles, type ProjectInfo,
 } from './api.js';
 import { decodeKeptWindow, decodeWindows, MAIN_WINDOW, type AppWindowRecord } from './windows.js';
@@ -307,6 +307,16 @@ export class AppClient {
 
   async chatInfo(chat: string): Promise<ChatInfo> {
     return this.typed('chat.info', { chat }, decodeChatInfo);
+  }
+
+  /** What the settings.json files say for a chat. */
+  async chatSettings(chat: string): Promise<ChatSettings> {
+    return this.typed('chat.settings', { chat }, decodeChatSettings);
+  }
+
+  /** What the member would likely write next in a chat; '' — nothing to suggest. */
+  async chatSuggest(chat: string): Promise<string> {
+    return (await this.typed('chat.suggest', { chat }, decodeSuggestion)).text;
   }
 
   /** What the model of a chat can be, and what it is now. */

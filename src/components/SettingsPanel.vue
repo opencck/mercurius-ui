@@ -5,7 +5,7 @@ import { LANGS, t } from '../i18n.js';
 import { PALETTES, THEMES, useSettings } from '../settings/index.js';
 import type { Settings, SettingsStore } from '../settings/index.js';
 
-// Language, theme and the palette of the console: each choice applies at once and is remembered on the device.
+// Language, theme, the palette of the console and the suggestion of the next message: each choice applies at once and is remembered on the device.
 // spec: brief/client-app.md#язык-тема-и-вид
 const props = defineProps<{ store?: SettingsStore }>();
 const settings = props.store ?? useSettings();
@@ -16,6 +16,7 @@ const rows: Row[] = [
   { key: 'lang', label: 'settings.lang', options: LANGS, word: v => t('lang.' + v) },
   { key: 'theme', label: 'settings.theme', options: THEMES, word: v => t('theme.' + v) },
   { key: 'palette', label: 'settings.palette', options: PALETTES, word: v => t('palette.' + v) },
+  { key: 'nextMessage', label: 'settings.nextMessage', options: ['on', 'off'], word: v => t('settings.' + v) },
 ];
 
 function choose(row: Row, value: string): void {

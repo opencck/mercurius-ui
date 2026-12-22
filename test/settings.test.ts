@@ -10,13 +10,13 @@ afterEach(() => {
 
 describe('settings', () => {
   it('defaults to English, the dark theme and the chat view — not the language of the browser', () => {
-    expect(loadSettings(memoryStorage())).toEqual({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off', dictationModel: '', voiceModel: '', speakers: 'on', chatAction: 'voice', consoleAction: 'talk', noticeAnswer: 'on', noticeCard: 'on', noticeTurn: 'on', noticePeople: 'off' });
+    expect(loadSettings(memoryStorage())).toEqual({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off', dictationModel: '', voiceModel: '', speakers: 'on', chatAction: 'voice', consoleAction: 'talk', nextMessage: 'on', noticeAnswer: 'on', noticeCard: 'on', noticeTurn: 'on', noticePeople: 'off' });
   });
 
   it('ignores stored values it does not know', () => {
     const storage = memoryStorage({ [SETTINGS_KEYS.lang]: 'de', [SETTINGS_KEYS.theme]: '<x>', [SETTINGS_KEYS.view]: 'console' });
 
-    expect(loadSettings(storage)).toEqual({ lang: 'en', theme: 'dark', palette: 'theme', view: 'console', voiceInput: 'off', dictationModel: '', voiceModel: '', speakers: 'on', chatAction: 'voice', consoleAction: 'talk', noticeAnswer: 'on', noticeCard: 'on', noticeTurn: 'on', noticePeople: 'off' });
+    expect(loadSettings(storage)).toEqual({ lang: 'en', theme: 'dark', palette: 'theme', view: 'console', voiceInput: 'off', dictationModel: '', voiceModel: '', speakers: 'on', chatAction: 'voice', consoleAction: 'talk', nextMessage: 'on', noticeAnswer: 'on', noticeCard: 'on', noticeTurn: 'on', noticePeople: 'off' });
   });
 
   it('remembers a choice and applies the stored ones at start, before sign-in', () => {
@@ -31,7 +31,7 @@ describe('settings', () => {
     applyTheme('dark');
     const second = createSettings(storage);
 
-    expect(second.state).toEqual({ lang: 'ru', theme: 'light', palette: 'theme', view: 'console', voiceInput: 'off', dictationModel: '', voiceModel: '', speakers: 'on', chatAction: 'voice', consoleAction: 'talk', noticeAnswer: 'on', noticeCard: 'on', noticeTurn: 'on', noticePeople: 'off' });
+    expect(second.state).toEqual({ lang: 'ru', theme: 'light', palette: 'theme', view: 'console', voiceInput: 'off', dictationModel: '', voiceModel: '', speakers: 'on', chatAction: 'voice', consoleAction: 'talk', nextMessage: 'on', noticeAnswer: 'on', noticeCard: 'on', noticeTurn: 'on', noticePeople: 'off' });
     expect(currentLang()).toBe('ru');
     expect(t('signOut')).toBe('Выйти');
     expect(document.documentElement.classList.contains('dark')).toBe(false);

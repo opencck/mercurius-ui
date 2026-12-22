@@ -488,6 +488,38 @@ export function decodeProjectFiles(v: unknown): ProjectFiles | null {
   return path === null || list === null ? null : { path, items: list };
 }
 
+/** What the settings.json files of the levels say for a chat, already one over another; a key none of them sets is absent. */
+export type ChatSettings = {
+  spinnerVerbs?: { mode: 'append' | 'replace'; verbs: string[] };
+  prefersReducedMotion?: boolean;
+  promptSuggestionEnabled?: boolean;
+};
+
+/** A key of a wrong shape is left out: a mistake in one is no reason to lose the others. */
+export function decodeChatSettings(v: unknown): ChatSettings | null {
+  if (!isObj(v) || !isObj(v.settings)) {
+    return null;
+  }
+  const s = v.settings;
+  const verbs = isObj(s.spinnerVerbs) && Array.isArray(s.spinnerVerbs.verbs) ? s.spinnerVerbs.verbs.slice(0, 500).filter((w): w is string => typeof w === 'string' && w !== '' && w.length <= 80) : [];
+  const still = bool(s.prefersReducedMotion);
+  const suggest = bool(s.promptSuggestionEnabled);
+  return {
+    ...(verbs.length === 0 ? {} : { spinnerVerbs: { mode: isObj(s.spinnerVerbs) && s.spinnerVerbs.mode === 'replace' ? 'replace' as const : 'append' as const, verbs } }),
+    ...(still === null ? {} : { prefersReducedMotion: still }),
+    ...(suggest === null ? {} : { promptSuggestionEnabled: suggest }),
+  };
+}
+
+/** The likely next message: one line of plain text; '' — there is none. */
+export function decodeSuggestion(v: unknown): { text: string } | null {
+  if (!isObj(v)) {
+    return null;
+  }
+  const text = optStr(v.text, 400);
+  return text === undefined || /\p{C}/u.test(text ?? '') ? null : { text: text ?? '' };
+}
+
 export function decodeChatInfo(v: unknown): ChatInfo | null {
   if (!isObj(v)) {
     return null;

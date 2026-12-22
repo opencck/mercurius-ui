@@ -143,6 +143,19 @@
 @keyframes m-star { 50% { opacity: 0.35; } }
 .m-star { animation: m-star 1.4s ease-in-out infinite; display: inline-block; }
 
+/* the word of a running turn: gold, a band of light runs over its letters */
+@keyframes m-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.m-shimmer {
+  --m-gold: var(--c-system, #8a6100);
+  color: transparent;
+  background: linear-gradient(100deg, var(--m-gold) 40%, color-mix(in srgb, var(--m-gold) 25%, var(--ui-text-highlighted)) 50%, var(--m-gold) 60%) 0 0 / 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: m-shimmer 2.6s linear infinite;
+}
+.dark .m-shimmer { --m-gold: var(--c-system, #e4c35f); }
+.m-shimmer.m-still { animation: none; color: var(--m-gold); background: none; }
+
 /* the input of a console grows with its lines, up to ten */
 .m-console-input {
   field-sizing: content;

@@ -8,6 +8,8 @@ import { isAudio, isImage, isTextFile, type Images } from '../app/images.js';
 import type { Viewer } from '../app/viewer.js';
 import { OPEN_WHOLE } from '../render/whole.js';
 import ChatSteps from './ChatSteps.vue';
+import TurnWord from '../components/TurnWord.vue';
+import { useChatSettings } from '../app/chat-settings.js';
 import VideoMessage from './VideoMessage.vue';
 import VoiceMessage from './VoiceMessage.vue';
 import { AGENT_NAME, type Session } from '../app/session.js';
@@ -49,6 +51,7 @@ const GUESS = 96;
 
 const feed = useFeed({ session: props.session, chat: () => props.chat, guess: GUESS });
 const { agent, conversation, draft, sends, messages, list, loadingOlder, loadingNewer, away, missed, rows, before, after, measure, stepsOf, byId, loadOlder, toLatest, onScroll } = feed;
+const chatSettings = useChatSettings(props.session, () => props.chat, () => (draft.value !== null ? 'working' : conversation.value.status));
 const me = computed(() => agent.value.member?.id ?? null);
 const online = computed(() => agent.value.connection === 'online');
 const resolve = computed(() => props.images.resolver(props.chat));
@@ -171,7 +174,7 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
           <p class="mb-1 text-xs font-medium text-primary">{{ AGENT_NAME }}</p>
           <ChatSteps v-if="draft.steps.length > 0" :steps="draft.steps" live @open="openSteps(null, draft.id, $event)" />
           <MessageText v-if="draft.text !== ''" :text="draft.text" streaming :open-link="openLink" :resolve-image="resolve" />
-          <p v-else class="text-sm text-muted">{{ t('working') }}</p>
+          <p v-else class="text-sm"><TurnWord :settings="chatSettings" /></p>
         </div>
       </div>
 

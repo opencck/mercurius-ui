@@ -8,6 +8,9 @@ import { activateInput, liveText } from '../app/type-focus.js';
 import type { Drafts } from '../app/drafts.js';
 import { useFileDrop } from '../app/drop.js';
 import { insertText, useTextDrop } from '../app/text-drop.js';
+import { useChatSettings } from '../app/chat-settings.js';
+import { useNextMessage } from '../app/next-message.js';
+import TurnWord from '../components/TurnWord.vue';
 import { ownMessage, useChatInfo, useCommands, useFeed } from '../app/feed.js';
 import { useUnsaved } from '../app/guards.js';
 import { historyWalker, type InputHistory } from '../app/history.js';
@@ -75,6 +78,7 @@ const me = computed(() => agent.value.member?.id ?? null);
 const online = computed(() => agent.value.connection === 'online');
 const status = computed(() => (draft.value !== null ? 'working' : conversation.value.status));
 const { info, reload: reloadInfo } = useChatInfo(props.session, () => props.chat, () => status.value);
+const chatSettings = useChatSettings(props.session, () => props.chat, () => status.value);
 const item = computed(() => own(agent.value.chats, props.chat) ?? null);
 /** a run of a place of a messenger is stopped there, not from the app */
 const stops = computed(() => item.value?.kind !== 'place');
@@ -160,6 +164,8 @@ const openedOf = (id: string): ReadonlySet<string> => (Object.hasOwn(opened.valu
 const openSteps = (message: string | null, stream: string | null, focus: string): void => props.viewer?.open({ kind: 'steps', chat: props.chat, message, stream, focus });
 const walker = historyWalker(() => props.history.of(props.chat));
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
+// spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
+const next = useNextMessage({ session: props.session, chat: () => props.chat, text, status: () => status.value, enabled: () => props.canWrite && settings.state.nextMessage === 'on' });
 
 watch(() => props.chat, (chat, before) => {
   props.drafts.set(before, text.value);
@@ -402,7 +408,7 @@ function onKey(e: KeyboardEvent): void {
     return;
   }
   // walking the history goes on even when an entry looks like a command
-  if (!walker.walking() && suggestKey(e)) {
+  if (!walker.walking() && (suggestKey(e) || next.key(e))) {
     e.preventDefault();
     return;
   }
@@ -484,7 +490,7 @@ function onKey(e: KeyboardEvent): void {
     <p v-if="away" class="shrink-0 px-3 pb-1"><button type="button" class="m-system m-press" data-latest @click.stop="toLatest">[↓ {{ t('toLatest') }}<template v-if="missed > 0"> · {{ missed }}</template>]</button></p>
     <p v-if="status === 'working' || status === 'waiting'" class="m-line shrink-0 px-3 pb-1" :class="status === 'working' ? 'm-status' : 'm-system'" data-console-turn>
       <span :class="status === 'working' ? 'm-star' : ''">✻</span>
-      <span>{{ t(status === 'working' ? 'working' : 'status.waiting') }} <span v-if="status === 'working' && canWrite && (stops || turn.length > 0)" class="m-quiet">({{ [...turn, ...(stops ? [t('console.escStops')] : [])].join(' · ') }})</span></span>
+      <span><TurnWord v-if="status === 'working'" :settings="chatSettings" /><template v-else>{{ t('status.waiting') }}</template> <span v-if="status === 'working' && canWrite && (stops || turn.length > 0)" class="m-quiet">({{ [...turn, ...(stops ? [t('console.escStops')] : [])].join(' · ') }})</span></span>
     </p>
     <UploadProgress v-if="session.uploading.value[chat] !== undefined" class="shrink-0 px-3 py-0.5" :uploading="session.uploading.value[chat]!" @cancel="session.cancelUpload(chat)" />
     <div v-if="canWrite && (files.length > 0 || problem !== '')" class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5" data-console-files>
@@ -515,7 +521,7 @@ function onKey(e: KeyboardEvent): void {
         v-model="text"
         rows="1"
         class="m-console-input min-h-[1lh] flex-1 resize-none bg-transparent text-highlighted outline-none"
-        :placeholder="t('write')"
+        :placeholder="next.suggestion.value || t('write')"
         :aria-label="t('write')"
         data-console-input
         @keydown="onKey"

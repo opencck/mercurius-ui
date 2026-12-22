@@ -18,6 +18,7 @@ import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { ChatItem, ChatMessage } from '../protocol/index.js';
 import { useCommands } from '../app/feed.js';
+import { useNextMessage } from '../app/next-message.js';
 import { useUnsaved } from '../app/guards.js';
 import { canRecord, createRecorder, type Recording } from '../app/recorder.js';
 import { mayCarrySecret } from '../protocol/manage.js';
@@ -103,6 +104,8 @@ watch(() => props.chat, () => recorder.cancel());
 onUnmounted(() => recorder.cancel());
 
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
+// spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
+const next = useNextMessage({ session: props.session, chat: () => props.chat, text, status: () => (liveStream(conversation.value) !== null ? 'working' : conversation.value.status), enabled: () => settings.state.nextMessage === 'on' });
 
 // one button for the voice: a live conversation or a voice message, whichever the person chose for it
 // spec: brief/client-app.md#кнопка-действия-у-поля-ввода (main repository)
@@ -188,7 +191,7 @@ function onKey(e: KeyboardEvent): void {
   if (e.isComposing) {
     return;
   }
-  if (suggestKey(e)) {
+  if (suggestKey(e) || next.key(e)) {
     e.preventDefault();
   } else if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
@@ -261,7 +264,7 @@ function onPick(e: Event): void {
           <span class="font-mono">{{ clock }}</span>
           <span class="text-xs text-muted">{{ t('voice.recording') }}</span>
         </div>
-        <UTextarea v-else v-model="text" :rows="1" autoresize :maxrows="10" :placeholder="t('write')" class="flex-1" data-input @keydown="onKey" @paste="onPaste" />
+        <UTextarea v-else v-model="text" :rows="1" autoresize :maxrows="10" :placeholder="next.suggestion.value || t('write')" class="flex-1" data-input @keydown="onKey" @paste="onPaste" />
         <UButton v-if="working && place === null" color="error" variant="soft" icon="i-lucide-square" :disabled="!online" :aria-label="t('stop')" data-stop @click="session.stopRun(chat)" />
         <template v-if="talking" />
         <template v-else-if="recording">
