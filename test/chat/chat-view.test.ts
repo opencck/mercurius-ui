@@ -210,6 +210,18 @@ describe('the feed', () => {
     expect(session.calls.latest).toHaveBeenCalledWith('ws:c1');
   });
 
+  it('shows a message of a person that is JSON as a block of code, and other words as written', () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [
+      message('m1', { author: 'person', member: 5, name: 'Ann', text: '{"a":1,"b":[2]}' }), message('m2', { author: 'person', member: 5, name: 'Ann', text: 'see {"a":1}' }),
+    ] } });
+    const view = mount(ChatFeed, { props: { session, ...props({ group: false }) }, global });
+    const items = view.findAll('[data-message]');
+    expect(items[0]!.get('[data-code-lang]').attributes('data-code-lang')).toBe('json');
+    expect(items[0]!.findAll('.m-code-line')).toHaveLength(6);
+    expect(items[1]!.find('[data-code-lang]').exists()).toBe(false);
+    expect(items[1]!.text()).toContain('see {"a":1}');
+  });
+
   it('offers reply and copy on the right button of a message', async () => {
     const { menuFor } = await import('../../src/app/context-menu.js');
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { text: 'Hello' })] } });

@@ -5,6 +5,8 @@ import { partsOf } from '../app/parts.js';
 import { AGENT_NAME } from '../app/session.js';
 import { fill } from '../chat/words.js';
 import MessageText from '../components/MessageText.js';
+import CodeBlock from '../render/CodeBlock.js';
+import { prettyJson } from '../render/json.js';
 import { t } from '../i18n.js';
 import type { ChatMessage, FileRef, StepDetail } from '../protocol/index.js';
 import type { Step } from '../state/index.js';
@@ -47,6 +49,8 @@ const LINES_SHOWN = 60;
 
 const parts = computed(() => partsOf(props.message));
 const person = computed(() => props.message.author === 'person');
+// spec: brief/client-app.md#json-в-ленте (main repository) — what a person sent as JSON is a block of it
+const json = computed(() => (person.value ? prettyJson(props.message.text) : null));
 const lines = computed(() => props.message.text.split('\n'));
 const whole = computed(() => lines.value.length <= LINES_SHOWN || props.opened.has('text'));
 const text = computed(() => (whole.value ? props.message.text : lines.value.slice(0, LINES_SHOWN).join('\n')));
@@ -65,7 +69,7 @@ const number = (rows: { text: string }[][], r: number, j: number): number => row
       <p v-if="p.kind === 'reply' && (!follows || p.quote !== null)" class="m-line m-quiet" data-console-reply><span>↳</span><span class="truncate">{{ short(p.quote ?? replied?.text ?? '…') }}</span></p>
       <p v-else-if="p.kind === 'text' && person" class="m-request flex gap-2 px-1" :class="mine ? '' : 'm-request-other'" data-console-request>
         <span class="shrink-0 select-none"><span v-if="!mine" class="m-strong mr-[1ch]">{{ message.name }}</span>›</span>
-        <span class="min-w-0">{{ p.text }}<span v-if="message.editedAt !== null" class="m-quiet"> ({{ t('edited') }})</span></span>
+        <span class="min-w-0"><CodeBlock v-if="json !== null" :text="json" lang="json" /><template v-else>{{ p.text }}</template><span v-if="message.editedAt !== null" class="m-quiet"> ({{ t('edited') }})</span></span>
       </p>
       <div v-else-if="p.kind === 'text'" class="m-line" data-console-answer>
         <span class="m-dot">●</span>

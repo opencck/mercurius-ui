@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef } from 'vue';
 import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
 import type { StepDetail, StepFile } from '../protocol/index.js';
 import CodeBlock from '../render/CodeBlock.js';
 import DiffBlock from '../render/DiffBlock.js';
+import { prettyJson } from '../render/json.js';
 import { languageOfFile } from '../render/languages.js';
 import { OPEN_WHOLE } from '../render/whole.js';
 import '../viewer/words.js';
@@ -64,6 +65,11 @@ onBeforeUnmount(() => {
 });
 
 const codeOf = (f: StepFile): string => f.lines.map(l => l.text).join('\n');
+// spec: brief/client-app.md#json-в-ленте (main repository) — an output read whole that is JSON is a block of it
+const json = computed(() => {
+  const d = detail.value;
+  return d === null || d.output.length === 0 || d.total > d.output.length ? null : prettyJson(d.output.join('\n'));
+});
 /** lines of an output between its beginning and its end that are kept nowhere */
 const skipped = (d: StepDetail): number => d.total - d.output.length - (d.tail?.length ?? 0);
 const counts = (f: StepFile): string => (f.added === null ? '' : `+${String(f.added)} −${String(f.removed ?? 0)}`);
@@ -80,7 +86,8 @@ const counts = (f: StepFile): string => (f.added === null ? '' : `+${String(f.ad
         <DiffBlock v-else-if="f.lines.length > 0" :file="{ path: f.path, lines: f.lines, added: f.added ?? 0, removed: f.removed ?? 0 }" :limit="SHOWN" headless />
         <p v-if="f.more > 0" class="m-quiet" data-console-cut>{{ fill(all ? 'viewer.cut' : 'console.linesMore', { n: f.more }) }}</p>
       </div>
-      <template v-if="detail.output.length > 0">
+      <CodeBlock v-if="json !== null" :text="json" lang="json" :limit="SHOWN" />
+      <template v-else-if="detail.output.length > 0">
         <p v-for="(l, i) in detail.output" :key="'o' + i" class="m-quiet whitespace-pre-wrap break-words" data-console-output>{{ l }}</p>
         <template v-if="all">
           <p v-if="skipped(detail) > 0" class="m-dim" data-console-skipped>{{ fill('viewer.skipped', { n: skipped(detail) }) }}</p>

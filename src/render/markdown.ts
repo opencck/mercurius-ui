@@ -8,6 +8,7 @@
 import MarkdownIt from 'markdown-it';
 import type { Env, Token } from 'markdown-it';
 import { parseDiff, type DiffFile } from './diff.js';
+import { fenceJson, prettyJson } from './json.js';
 import { languageOf } from './languages.js';
 
 /** Elements a rendered answer may contain. */
@@ -136,7 +137,9 @@ function build(tokens: Token[]): MdNode[] {
       case 'code_block': {
         const lang = token.type === 'fence' ? (token.info.trim().split(/\s+/)[0] ?? '').slice(0, 32) : '';
         const files = languageOf(lang) === 'diff' ? parseDiff(token.content) : [];
-        top().push(files.length > 0 ? { kind: 'diff', files } : { kind: 'codeBlock', lang, text: token.content });
+        // spec: brief/client-app.md#json-в-ленте (main repository) — JSON in a block is indented, marked or not
+        const json = files.length === 0 && (lang === '' || languageOf(lang) === 'json') ? prettyJson(token.content) : null;
+        top().push(files.length > 0 ? { kind: 'diff', files } : json !== null ? { kind: 'codeBlock', lang: 'json', text: json } : { kind: 'codeBlock', lang, text: token.content });
         break;
       }
       case 'image':
@@ -157,7 +160,13 @@ export function parseMarkdown(src: string): MdNode[] {
   if (src.length > MAX_MARKDOWN) {
     return [{ kind: 'element', tag: 'p', plain: true, children: [{ kind: 'text', text: src }] }];
   }
-  return build(md.parse(src, {}));
+  return jsonBlock(src) ?? build(md.parse(fenceJson(src), {}));
+}
+
+/** A message that is JSON as a whole: one block of code instead of a paragraph of braces. */
+function jsonBlock(src: string): MdNode[] | null {
+  const json = prettyJson(src);
+  return json === null ? null : [{ kind: 'codeBlock', lang: 'json', text: json }];
 }
 
 // Finished blocks by their source: a message drawn again (scrolled back into view, another panel) is not parsed again.
@@ -215,6 +224,13 @@ export function parseBlocks(src: string, streaming: boolean): MdBlockPart[] {
   if (src.length > MAX_MARKDOWN) {
     return [{ src, nodes: parseMarkdown(src), finished: !streaming }];
   }
+  // a text still being written is not JSON yet, and one that is for a moment would change its look twice
+  const whole = streaming ? null : jsonBlock(src);
+  if (whole !== null) {
+    return [{ src, nodes: cached(src) ?? remember(src, whole), finished: true }];
+  }
+  // JSON among the words of the message gets blocks of its own; what has ended stays the same while the tail grows
+  src = fenceJson(src);
   const env: Env = {};
   const tokens = md.parse(src, env);
   // A reference link [text][label] resolves against definitions anywhere in the message, so a block's tree depends on

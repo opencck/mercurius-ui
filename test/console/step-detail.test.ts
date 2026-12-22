@@ -81,6 +81,16 @@ describe('a step in the console', () => {
 
   it('draws a new file as code and the first lines of an output, and names a file whose content is not told', async () => {
     const lines = Array.from({ length: 30 }, (_, i) => ({ kind: 'add' as const, text: 'l' + String(i), newNo: i + 1 }));
+    const json = show(step('2', { detail: 2 }), detail({ files: [], output: ['{"ok":true,', '"items":[1,2]}'], total: 2 }));
+    await flushPromises();
+    // spec: brief/client-app.md#json-в-ленте (main repository) — an output that is JSON as a whole is a block of it
+    expect(json.view.get('[data-code-lang]').attributes('data-code-lang')).toBe('json');
+    expect(json.view.findAll('.m-code-line').map(l => l.text())).toEqual(['{', '"ok": true,', '"items": [', '1,', '2', ']', '}']);
+    expect(json.view.findAll('[data-console-output]')).toHaveLength(0);
+    const cut = show(step('3', { detail: 3 }), detail({ files: [], output: ['{"ok":true}'], total: 40 }));
+    await flushPromises();
+    expect(cut.view.findAll('[data-console-output]'), 'a part of an output is not judged').toHaveLength(1);
+
     const { view } = show(step('1', { detail: 1 }), detail({
       files: [{ path: 'new.css', isNew: true, added: 30, removed: 0, lines, more: 0 }, { path: '.env', isNew: false, added: 1, removed: 1, lines: [], more: 0 }],
       output: ['one', 'two'], total: 12,

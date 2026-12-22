@@ -13,6 +13,7 @@ import VoiceMessage from './VoiceMessage.vue';
 import { AGENT_NAME, type Session } from '../app/session.js';
 import { factsOf, mediaOf } from '../app/parts.js';
 import MessageText from '../components/MessageText.js';
+import PersonText from '../components/PersonText.js';
 import { copyText } from '../app/copy.js';
 import { t } from '../i18n.js';
 import type { ChatMessage, FileRef } from '../protocol/index.js';
@@ -127,7 +128,7 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
             </button>
             <ChatSteps v-if="stepsOf.get(m.id) !== undefined" :steps="stepsOf.get(m.id)!" @open="openSteps(m.id, null, $event)" />
             <MessageText v-if="m.author === 'bot'" :text="m.text" :open-link="openLink" :resolve-image="resolve" />
-            <p v-else class="whitespace-pre-wrap break-words text-sm">{{ m.text }}</p>
+            <PersonText v-else :text="m.text" />
             <div v-for="(f, i) in m.files" :key="i" class="mt-2 text-sm">
               <VoiceMessage v-if="isAudio(f)" :chat="chat" :file="f" :images="images" />
               <VideoMessage v-else-if="mediaOf(f) === 'video'" :chat="chat" :file="f" :images="images" :download="download" @view="view" />
