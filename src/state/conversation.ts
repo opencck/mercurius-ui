@@ -188,7 +188,8 @@ export function aroundLoaded(c: Conversation, page: HistoryPage): Conversation {
 export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Conversation {
   switch (e.type) {
     case 'message':
-      return upsert(c, e.message.author === 'bot' && e.message.name === '' ? { ...e.message, name: agentName } : e.message);
+      // the answer to a pressed button is about what was above: the next words of a person take it away
+      return upsert(e.message.author === 'bot' ? c : { ...c, answer: null }, e.message.author === 'bot' && e.message.name === '' ? { ...e.message, name: agentName } : e.message);
     case 'edit': {
       const at = c.messages.findIndex(m => m.id === e.id);
       if (at === -1) {

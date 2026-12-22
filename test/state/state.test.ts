@@ -32,6 +32,13 @@ describe('a conversation', () => {
     expect(done.streams[0]).toMatchObject({ done: true, message: 'm9', steps: [{ state: 'done' }] });
   });
 
+  it('takes the answer to a pressed button away with the next words of a person', () => {
+    let c = apply(emptyConversation('ws:c1'), e(null, { type: 'answer', text: 'Allowed.', alert: false }), e(1, { type: 'message', message: msg('m1') }));
+    expect(c.answer).toEqual({ text: 'Allowed.', alert: false });
+    c = apply(c, e(2, { type: 'message', message: msg('m2', 'next', null, 'person') }));
+    expect(c.answer).toBeNull();
+  });
+
   it('drops the draft of a stream whose answer follows as messages, and bounds a stream', () => {
     const c = apply(emptyConversation('ws:c1'), e(1, { type: 'stream.start', stream: 's', text: 'x' }), e(2, { type: 'stream.stop', stream: 's', text: '', message: null }));
     expect(c.messages).toEqual([]);
