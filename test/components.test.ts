@@ -46,6 +46,14 @@ describe('AppShell', () => {
     expect(view.get('[data-shell-server]').text()).toBe('https://agent.example');
   });
 
+  it('puts the buttons of the device of the carrier beside the dictation, before the switch of the views', () => {
+    const view = mount(AppShell, { props, slots: { device: '<button data-device-button>PC</button>' }, ...plugins });
+    const header = view.get('[data-shell-header]').element;
+    const buttons = [...header.querySelectorAll('[data-device-button], [data-sign-out]')];
+    expect(buttons[0]?.hasAttribute('data-device-button')).toBe(true);
+    expect(header.querySelector('[data-shell-server]')?.compareDocumentPosition(buttons[0]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('lets the chat scroll inside the window instead of growing the page', () => {
     const main = mount(AppShell, { props, ...plugins }).find('main');
 

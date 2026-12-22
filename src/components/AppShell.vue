@@ -87,6 +87,8 @@ const color = computed(() => (props.state === 'online' ? 'success' : props.state
         <UBadge :color="color" variant="subtle" size="sm" class="shrink-0" data-shell-state>{{ t('state.' + state) }}</UBadge>
       </template>
       <div class="flex-1" />
+      <!-- the carrier's own buttons of this device beside the dictation (the access of the agent to this computer) -->
+      <slot v-if="signedIn" name="device" />
       <DictationControl v-if="signedIn && session" :session="session" :settings="settings" />
       <ViewSwitch v-if="signedIn" :model-value="current" @update:model-value="setMode" />
       <SettingsMenu v-bind="store === undefined ? {} : { store }">
