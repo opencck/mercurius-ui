@@ -131,6 +131,26 @@ describe('the management screen', () => {
     view.unmount();
   });
 
+  it('shows the skills of a project by place, from the nearest, with what a nearer one hides', () => {
+    const v = decodeManageSkills({ items: [
+      { name: 'notes', source: 'global', enabled: true },
+      { name: 'build', source: 'machine_project', about: 'Build', where: 'project on a machine «desk»', shadows: ['machine «desk»', 'project «Game»'], enabled: true },
+      { name: 'lint', source: 'machine', enabled: true },
+      { name: 'style', source: 'member', enabled: true },
+      { name: 'own', source: 'project', enabled: true },
+      { name: 'pdf', source: 'builtin', enabled: true },
+    ] }, words, true)!;
+    expect(v.blocks.map(b => [b.title, b.rows.map(r => r.title)])).toEqual([
+      ['manage.place.machine_project', ['build']],
+      ['manage.place.project', ['own']],
+      ['manage.place.machine', ['lint']],
+      ['manage.place.member', ['style']],
+      ['manage.place.global', ['notes']],
+      ['manage.place.builtin', ['pdf']],
+    ]);
+    expect(v.blocks[0]!.rows[0]!.detail).toBe('Build · manage.shadows: machine «desk», project «Game»');
+  });
+
   it('keeps the skills of the agent in a project to see, not to change', () => {
     const v = decodeManageSkills({ items: [
       { name: 'own', source: 'project', enabled: true, actions: [{ id: 'skill_off', label: 'Off', command: '/skill own off' }] },

@@ -178,29 +178,42 @@ export function decodeManageProject(v: unknown, words: (key: string) => string):
   };
 }
 
-/** `manage.skills` → one block of skills: where each comes from, whether it is on. */
+/** The places of skills from the nearest: a block each in a project. `agent` — a server before the places were told. */
+export const SKILL_PLACES = ['machine_project', 'project', 'machine', 'member', 'global', 'agent', 'builtin'] as const;
+
+/**
+ * `manage.skills` → the skills with where each comes from, whether it is on and the places a nearer one hides. In a
+ * project a block for each place, from the nearest.
+ */
 export function decodeManageSkills(v: unknown, words: (key: string) => string, project = false): ManageView | null {
   if (!isObj(v) || !Array.isArray(v.items)) {
     return null;
   }
+  const names = (x: unknown): string => (Array.isArray(x) ? x.slice(0, 8).filter((n): n is string => typeof n === 'string').map(n => n.slice(0, 120)).join(', ') : '');
   const items = list(v.items).map((s) => {
     const source = text(s.source);
-    const detail = [text(s.about), source === '' ? '' : words('manage.source.' + source)].filter(x => x !== '').join(' · ');
+    const shadows = names(s.shadows);
+    const detail = [
+      text(s.about),
+      project ? '' : source === '' ? '' : words('manage.source.' + source),
+      shadows === '' ? '' : words('manage.shadows') + ': ' + shadows,
+    ].filter(x => x !== '').join(' · ');
     const enabled = bool(s.enabled);
     return { source, row: row(text(s.name), detail, enabled === null ? null : enabled ? 'on' : 'off', decodeActions(s.actions)) };
   });
   if (!project) {
     return { title: words('manage.skills'), actions: decodeActions(v.actions), blocks: [block(words('manage.skills'), items.map(i => i.row))] };
   }
-  // spec: brief/client-app.md#разделы-управления (main repository) — in a project its own skills are managed; those of
-  //       the agent are only shown there: turning one off there would turn it off everywhere
-  const own = items.filter(i => i.source === 'project').map(i => i.row);
-  const shared = items.filter(i => i.source !== 'project').map(i => ({ ...i.row, actions: i.row.actions.filter(a => a.id === 'skill_show') }));
-  return {
-    title: words('manage.skills.project'),
-    actions: decodeActions(v.actions),
-    blocks: [block(words('manage.skills.project'), own), block(words('manage.skills.agent') + ' — ' + words('manage.skills.agentHint'), shared)],
-  };
+  // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — откуда скилл: a block for each place.
+  // In a project its own skills are managed; those of other places are only shown there: turning one off there would
+  // turn it off everywhere
+  const known = new Set<string>(SKILL_PLACES);
+  const blocks = SKILL_PLACES.map(place => block(
+    words('manage.place.' + place),
+    items.filter(i => (known.has(i.source) ? i.source : 'agent') === place)
+      .map(i => (place === 'project' ? i.row : { ...i.row, actions: i.row.actions.filter(a => a.id === 'skill_show') })),
+  )).filter(b => b.rows.length > 0);
+  return { title: words('manage.skills.project'), actions: decodeActions(v.actions), blocks };
 }
 
 /** `manage.mcp` → the connected servers (state, error, tools, names of secrets) and the ones that can be connected. */
@@ -216,6 +229,8 @@ export function decodeManageMcp(v: unknown, words: (key: string) => string): Man
       names(m.tools) === '' ? '' : words('manage.tools') + ': ' + names(m.tools),
       names(m.secrets) === '' ? '' : words('manage.secrets') + ': ' + names(m.secrets),
       bool(m.pending) === true ? words('manage.waitsApproval') : '',
+      // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — the context of the entry
+      text(m.source) === '' ? '' : words('manage.source.' + text(m.source)),
     ];
     return row(text(m.name), parts.filter(p => p !== '').join(' · '), stateOf(m.state), decodeActions(m.actions));
   });
