@@ -54,6 +54,11 @@ export interface SessionOptions {
   /** how this carrier sends the bytes of a file; without it there are no attachments */
   putFile?: PutFile;
   clock?: Clock;
+  /**
+   * Whether the person looks at the window: a message that came to a chat on screen while they do not stays unread
+   * until `seen`. Without it they always look.
+   */
+  looks?: () => boolean;
   /** the time in ms, for marking a chat read once in a while */
   now?: () => number;
   newId?: () => string;
@@ -97,6 +102,8 @@ export interface Session {
   open(chat: string): Promise<void>;
   /** The chat left the screen. */
   close(chat: string): void;
+  /** The person looks at the window again: the chat on screen is read. */
+  seen(): void;
   older(chat: string): Promise<void>;
   /** the page after the window of a chat that is away from the end */
   newer(chat: string): Promise<void>;
@@ -253,6 +260,7 @@ export function createSession(options: SessionOptions): Session {
   const error = ref('');
   const active = ref<string | null>(null);
   const now = options.now ?? Date.now;
+  const looks = options.looks ?? (() => true);
   /** chats whose conversation is on screen: loaded after each hello that needs it */
   const shown = new Set<string>();
   /** when each chat was last marked read, so a stream of messages marks it once in a while */
@@ -316,7 +324,7 @@ export function createSession(options: SessionOptions): Session {
             void load(chat);
           }
         }
-        if (active.value !== null) {
+        if (active.value !== null && looks()) {
           markRead(active.value, true);
         }
       },
@@ -325,7 +333,7 @@ export function createSession(options: SessionOptions): Session {
         if (event.type !== 'message' || replayed || event.message.member === agent.value.member?.id) {
           return;
         }
-        if (event.chat === active.value) {
+        if (event.chat === active.value && looks()) {
           markRead(event.chat, false);
         } else {
           apply(s => unreadBumped(s, AGENT, event.chat));
@@ -629,6 +637,11 @@ export function createSession(options: SessionOptions): Session {
         if (now() - (loadedAt.get(chat) ?? -Infinity) >= FRESH_MS) {
           await load(chat);
         }
+      }
+    },
+    seen() {
+      if (active.value !== null && (own(agent.value.chats, active.value)?.unread ?? 0) > 0) {
+        markRead(active.value, true);
       }
     },
     close(chat) {

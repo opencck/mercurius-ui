@@ -25,6 +25,7 @@ export { default as FieldRow } from './kit/FieldRow.vue';
 export { default as MessageText } from './components/MessageText.js';
 export { default as SettingsMenu } from './components/SettingsMenu.vue';
 export { default as SettingsPanel } from './components/SettingsPanel.vue';
+export { default as NoticeSettings } from './components/NoticeSettings.vue';
 export { default as SignIn } from './components/SignIn.vue';
 export { default as TelegramSignIn } from './components/TelegramSignIn.vue';
 export { default as QrCode } from './components/QrCode.vue';

@@ -36,6 +36,14 @@ export interface Settings {
   chatAction: ChatAction;
   /** the same for the input of a console */
   consoleAction: ConsoleAction;
+  /** what the system tells while the window is away (spec: brief/client-app.md#уведомления-и-отметки): an answer */
+  noticeAnswer: 'on' | 'off';
+  /** a confirmation card or a question */
+  noticeCard: 'on' | 'off';
+  /** the end of a long turn */
+  noticeTurn: 'on' | 'off';
+  /** messages of other people */
+  noticePeople: 'on' | 'off';
 }
 
 /** What the action button of an input can do: a live conversation, a voice message, a file, a shot of the camera. */
@@ -53,7 +61,7 @@ export interface SettingsStorage {
 export const THEMES: readonly Theme[] = ['black', 'dark', 'light'];
 export const PALETTES: readonly PaletteChoice[] = ['theme', 'black', 'dark', 'light'];
 export const VIEW_KINDS: readonly ViewKind[] = ['chat', 'console'];
-export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off', dictationModel: '', voiceModel: '', speakers: 'on', chatAction: 'voice', consoleAction: 'talk' });
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({ lang: 'en', theme: 'dark', palette: 'theme', view: 'chat', voiceInput: 'off', dictationModel: '', voiceModel: '', speakers: 'on', chatAction: 'voice', consoleAction: 'talk', noticeAnswer: 'on', noticeCard: 'on', noticeTurn: 'on', noticePeople: 'off' });
 export const SETTINGS_KEYS: Readonly<Record<keyof Settings, string>> = Object.freeze({
   lang: 'mercurius.lang',
   theme: 'mercurius.theme',
@@ -65,6 +73,10 @@ export const SETTINGS_KEYS: Readonly<Record<keyof Settings, string>> = Object.fr
   speakers: 'mercurius.speakers',
   chatAction: 'mercurius.chatAction',
   consoleAction: 'mercurius.consoleAction',
+  noticeAnswer: 'mercurius.noticeAnswer',
+  noticeCard: 'mercurius.noticeCard',
+  noticeTurn: 'mercurius.noticeTurn',
+  noticePeople: 'mercurius.noticePeople',
 });
 
 import { MODEL_REF } from '../app/dictation-models.js';
@@ -74,6 +86,7 @@ const MODELS = ['dictationModel', 'voiceModel'] as const;
 type ModelKey = (typeof MODELS)[number];
 const ALLOWED: { [K in Exclude<keyof Settings, ModelKey>]: readonly Settings[K][] } = {
   lang: LANGS, theme: THEMES, palette: PALETTES, view: VIEW_KINDS, voiceInput: ['on', 'off'], speakers: ['on', 'off'], chatAction: CHAT_ACTIONS, consoleAction: CONSOLE_ACTIONS,
+  noticeAnswer: ['on', 'off'], noticeCard: ['on', 'off'], noticeTurn: ['on', 'off'], noticePeople: ['on', 'off'],
 };
 
 /** Whether a value fits a setting: one of its options, or a model reference for a setting that keeps a model. */
@@ -132,6 +145,10 @@ export function loadSettings(storage: SettingsStorage): Settings {
     speakers: pick('speakers', storage.get(SETTINGS_KEYS.speakers)),
     chatAction: pick('chatAction', storage.get(SETTINGS_KEYS.chatAction)),
     consoleAction: pick('consoleAction', storage.get(SETTINGS_KEYS.consoleAction)),
+    noticeAnswer: pick('noticeAnswer', storage.get(SETTINGS_KEYS.noticeAnswer)),
+    noticeCard: pick('noticeCard', storage.get(SETTINGS_KEYS.noticeCard)),
+    noticeTurn: pick('noticeTurn', storage.get(SETTINGS_KEYS.noticeTurn)),
+    noticePeople: pick('noticePeople', storage.get(SETTINGS_KEYS.noticePeople)),
   };
 }
 

@@ -367,6 +367,33 @@ describe('the session of a carrier', () => {
     session.stop();
   });
 
+  it('leaves a message to the chat on screen unread while the person looks away, and marks it when they look again', async () => {
+    // spec: brief/client-app.md#уведомления-и-отметки (main repository)
+    const agent = fakeAgent({
+      'app.hello': () => ({ ...HELLO, features: ['marks'] }),
+      'chats.list': () => ({ items: [{ id: 'ws:c1', kind: 'private', project: null, title: 'One', archived: false, lastMessageAt: null, canWrite: true, messenger: null, unread: 0 }] }),
+      'chat.history': () => ({ items: [], next: null }),
+      'chats.read': () => ({ ok: true }),
+    });
+    let looks = false;
+    const session = createSession({ dial: agent.dial, server: 'https://a.example', looks: () => looks });
+    session.start('wss://a.example/connect/ws');
+    await settle();
+    await session.open('ws:c1');
+    await settle();
+    agent.notify('chat.event', { chat: 'ws:c1', seq: 1, type: 'message', payload: { id: 'm1', author: 'bot', member: null, name: 'X', text: 't' } });
+    const reads = () => agent.calls.filter(c => c.method === 'chats.read').length;
+    expect([session.agent.value.chats['ws:c1']!.unread, reads()]).toEqual([1, 0]);
+    looks = true;
+    session.seen();
+    await settle();
+    expect([session.agent.value.chats['ws:c1']!.unread, reads()]).toEqual([0, 1]);
+    session.seen();
+    await settle();
+    expect(reads(), 'nothing unread: no call').toBe(1);
+    session.stop();
+  });
+
   it('does not call what the server does not offer', async () => {
     const agent = fakeAgent({ 'app.hello': () => HELLO, 'chats.list': () => ({ items: [] }), 'chat.history': () => ({ items: [], next: null }) });
     const session = createSession({ dial: agent.dial, server: 'https://a.example' });

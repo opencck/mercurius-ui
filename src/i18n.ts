@@ -65,6 +65,14 @@ const en = {
   'link.question': 'Open this address outside the app?',
   'link.open': 'Open',
   'link.cancel': 'Cancel',
+  unread: 'Unread messages',
+  'notices.title': 'Notifications',
+  'notices.answer': 'Answers of the agent',
+  'notices.card': 'Confirmations and questions',
+  'notices.turn': 'The end of a long turn',
+  'notices.people': 'Messages of people',
+  'notices.allow': 'Show notifications',
+  'notices.blocked': 'Notifications are blocked in the settings of the browser',
 };
 
 type Words = typeof en;
@@ -131,6 +139,14 @@ const ru: Words = {
   'link.question': 'Открыть этот адрес вне приложения?',
   'link.open': 'Открыть',
   'link.cancel': 'Отмена',
+  unread: 'Непрочитанные сообщения',
+  'notices.title': 'Уведомления',
+  'notices.answer': 'Ответы агента',
+  'notices.card': 'Подтверждения и вопросы',
+  'notices.turn': 'Конец долгого хода',
+  'notices.people': 'Сообщения людей',
+  'notices.allow': 'Показывать уведомления',
+  'notices.blocked': 'Уведомления запрещены в настройках браузера',
 };
 
 const cn: Words = {
@@ -195,6 +211,14 @@ const cn: Words = {
   'link.question': '在应用外打开此地址？',
   'link.open': '打开',
   'link.cancel': '取消',
+  unread: '未读消息',
+  'notices.title': '通知',
+  'notices.answer': '代理的回答',
+  'notices.card': '确认与提问',
+  'notices.turn': '长回合结束',
+  'notices.people': '其他人的消息',
+  'notices.allow': '显示通知',
+  'notices.blocked': '浏览器设置已禁止通知',
 };
 
 export type Lang = 'en' | 'ru' | 'zh';

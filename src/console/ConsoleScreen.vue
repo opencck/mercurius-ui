@@ -926,6 +926,7 @@ const presetItems = computed(() => [[
         <ConsoleTab
           :title="titleOf((params as { chat: string }).chat)"
           :mark="markOn((params as { chat: string }).chat)"
+          :unread="(own(session.agent.value.chats, (params as { chat: string }).chat)?.unread ?? 0) > 0"
           :can-rename="canRename((params as { chat: string }).chat)"
           :menu="() => chatMenu((params as { chat: string }).chat)"
           @rename="rename((params as { chat: string }).chat, $event)"

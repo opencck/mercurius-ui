@@ -41,6 +41,7 @@ function makeCalls() {
   return {
     open: vi.fn(() => Promise.resolve()),
     close: vi.fn(),
+    seen: vi.fn(),
     older: vi.fn(() => Promise.resolve()),
     newer: vi.fn(() => Promise.resolve()),
     latest: vi.fn(() => Promise.resolve()),

@@ -12,7 +12,7 @@ import './words.js';
 // pane (the chat stays). The title comes from the list of chats, so a chat renamed elsewhere — in the chat view, on
 // another device — shows its new title here too.
 // spec: brief/client-app.md#вид-консоль (main repository) — переименование консоли на вкладке
-const props = defineProps<{ title: string; canRename: boolean; /** what the chat is bound to: the private chat, a place of a messenger, a shared chat */ mark?: ChatMark | null; /** what the console view adds to the menu: share, leave, archive, delete */ menu?: () => MenuSections }>();
+const props = defineProps<{ title: string; canRename: boolean; /** the chat has messages not read yet */ unread?: boolean; /** what the chat is bound to: the private chat, a place of a messenger, a shared chat */ mark?: ChatMark | null; /** what the console view adds to the menu: share, leave, archive, delete */ menu?: () => MenuSections }>();
 const emit = defineEmits<{ rename: [title: string]; close: [] }>();
 
 /** the longest title the server keeps */
@@ -39,6 +39,7 @@ defineExpose({ edit: () => {
 <template>
   <div ref="root" class="flex h-full min-w-0 items-center gap-1 px-2 text-xs" data-console-tab>
     <UIcon v-if="!editing && mark != null" :name="MARK_ICONS[mark]" class="shrink-0 text-muted" :aria-label="t('kind.' + mark)" :data-console-tab-mark="mark" />
+    <span v-if="unread" class="size-1.5 shrink-0 rounded-full bg-primary" :title="t('unread')" data-tab-unread />
     <InlineTitle v-if="editing" :value="title" :max="MAX_TITLE" @save="save" @cancel="editing = false" />
     <span v-else class="truncate" :title="canRename ? t('console.renameHint') : title" data-console-tab-title @dblclick.stop="editing = canRename">{{ title }}</span>
     <button
