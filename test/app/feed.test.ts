@@ -27,7 +27,7 @@ async function setup() {
   await nextTick();
   feed.toBottom();
   await feed.onScroll();
-  return { session, feed, size, wrapper };
+  return { session, feed, size, wrapper, el };
 }
 
 // spec: brief/client-app.md#вид-чат (main repository)
@@ -56,6 +56,46 @@ describe('the end of a chat', () => {
     s.size.top = 1500;
     await s.feed.onScroll();
     expect(s.feed.atBottom.value).toBe(true);
+    s.wrapper.unmount();
+  });
+
+  it('is kept when the answer being written gives way to its message', async () => {
+    const s = await setup();
+    s.size.scroll = 6000;
+    s.feed.toBottom();
+    // the draft is gone: the browser clamps the place, and the message is drawn before the event of the scroll comes
+    s.size.top = 1200;
+    s.size.scroll = 5000;
+    await s.feed.onScroll();
+    expect(s.feed.atBottom.value).toBe(true);
+    expect(s.size.top).toBe(4500);
+    s.wrapper.unmount();
+  });
+
+  it('is reached by a person whose way down draws higher messages', async () => {
+    const s = await setup();
+    const el = s.el;
+    el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 }));
+    s.size.top = 100;
+    await s.feed.onScroll();
+    expect(s.feed.atBottom.value).toBe(false);
+    el.dispatchEvent(new WheelEvent('wheel', { deltaY: 400 }));
+    s.size.top = 500;
+    s.size.scroll = 3000;
+    await s.feed.onScroll();
+    expect(s.feed.atBottom.value).toBe(true);
+    expect(s.size.top).toBe(2500);
+    s.wrapper.unmount();
+  });
+
+  it('is left by the wheel even while the heights change', async () => {
+    const s = await setup();
+    s.el.dispatchEvent(new WheelEvent('wheel', { deltaY: -300 }));
+    s.size.top = 200;
+    s.size.scroll = 1400;
+    await s.feed.onScroll();
+    expect(s.feed.atBottom.value).toBe(false);
+    expect(s.size.top).toBe(200);
     s.wrapper.unmount();
   });
 

@@ -12,6 +12,8 @@ import type { Session } from './session.js';
 
 /** closer than this to the bottom, new messages keep the view at the bottom; closer to the top, older ones load */
 const STICK = 80;
+/** milliseconds after a touch of the list during which its scroll is the person's */
+const TOUCH = 600;
 
 /** The steps of each finished turn of a conversation, by the message its answer became. */
 export function stepsByMessage(c: Conversation): Map<string, Step[]> {
@@ -62,8 +64,12 @@ export function useFeed(o: FeedOptions) {
   const messages = computed(() => conversation.value.messages);
   const list = ref<HTMLElement | null>(null);
   const atBottom = ref(true);
-  /** where the list stood at its last scroll: only a move up takes a chat from its end */
+  /** where the list stood at its last scroll, and how high it was */
   let stood = 0;
+  let height = 0;
+  /** when the person last touched the list, and whether they hold it (the scroll bar, a finger) */
+  let touched = 0;
+  let held = false;
   const loadingOlder = ref(false);
   const loadingNewer = ref(false);
   /** the window let its newest messages go: the end of the chat is pages away */
@@ -94,11 +100,16 @@ export function useFeed(o: FeedOptions) {
   const stepsOf = computed(() => stepsByMessage(conversation.value));
   const byId = computed(() => new Map(messages.value.map(m => [m.id, m] as const)));
 
+  const remember = (el: HTMLElement): void => {
+    stood = el.scrollTop;
+    height = el.scrollHeight;
+  };
+
   const stickToEnd = (): void => {
     const el = list.value;
     if (el !== null) {
       el.scrollTop = el.scrollHeight;
-      stood = el.scrollTop;
+      remember(el);
     }
   };
 
@@ -134,6 +145,7 @@ export function useFeed(o: FeedOptions) {
     const start = at === -1 ? undefined : virtualizer.value.getOffsetForIndex(at, 'start')?.[0];
     if (el !== null && start !== undefined) {
       el.scrollTop = start + shift;
+      remember(el);
     }
   }
 
@@ -163,15 +175,21 @@ export function useFeed(o: FeedOptions) {
       return;
     }
     const toEnd = el.scrollHeight - el.scrollTop - el.clientHeight;
+    // Messages drawn for the first time turn out higher than guessed, and an answer being written gives way to its
+    // message: the place and the end both move without anyone. So the end is left by the person alone, or by a move up
+    // of a list that kept its height (a search in the page); and who came down to where the end was is at the end.
+    // ref: references/hermes-agent/apps/desktop/src/components/assistant-ui/thread/list.tsx@e96221fa:L1221-L1246
+    //      (onWheel, onScroll) — the wheel and the pointer tell the person from the layout
+    const person = held || Date.now() - touched < TOUCH;
+    const left = el.scrollTop < stood && (person || el.scrollHeight === height);
+    const reached = toEnd < STICK || (person && el.scrollTop > stood && el.scrollTop + el.clientHeight >= height - STICK);
+    remember(el);
     // the bottom of a window that is away from the end is not the end of the chat
-    // messages drawn for the first time turn out higher than guessed: the end went down, the person did not go up
-    const pushed = atBottom.value && !away.value && toEnd >= STICK && el.scrollTop >= stood;
-    stood = el.scrollTop;
-    if (pushed) {
+    atBottom.value = !away.value && (reached || (atBottom.value && !left));
+    if (atBottom.value && toEnd >= STICK) {
       stickToEnd();
       return;
     }
-    atBottom.value = !away.value && toEnd < STICK;
     if (el.scrollTop <= STICK) {
       await loadOlder();
     } else if (away.value && toEnd <= STICK) {
@@ -216,6 +234,29 @@ export function useFeed(o: FeedOptions) {
     }
   });
   onMounted(toBottom);
+
+  const touch = (): void => { touched = Date.now(); };
+  const hold = (): void => { held = true; touch(); };
+  const release = (): void => {
+    if (held) {
+      held = false;
+      touch();
+    }
+  };
+  watch(list, (el, _, over) => {
+    if (el === null) {
+      return;
+    }
+    const stop = new AbortController();
+    const how = { passive: true, signal: stop.signal };
+    el.addEventListener('wheel', touch, how);
+    el.addEventListener('touchmove', touch, how);
+    el.addEventListener('keydown', touch, how);
+    el.addEventListener('pointerdown', hold, how);
+    window.addEventListener('pointerup', release, how);
+    window.addEventListener('pointercancel', release, how);
+    over(() => stop.abort());
+  }, { immediate: true });
 
   return { agent, conversation, draft, sends, messages, list, atBottom, loadingOlder, loadingNewer, away, missed, rows, before, after, measure, stepsOf, byId, loadOlder, loadNewer, toLatest, onScroll, scrollTo, toBottom };
 }
