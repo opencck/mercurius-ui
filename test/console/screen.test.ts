@@ -40,6 +40,14 @@ async function open(view: ReturnType<typeof screen>, id: string): Promise<void> 
   await flushPromises();
 }
 
+/** Opens a panel through the menu of panels. */
+async function openPanel(view: ReturnType<typeof screen>, kind: string): Promise<void> {
+  await view.get('[data-console-panels]').trigger('click');
+  await flushPromises();
+  document.body.querySelector<HTMLElement>(`[data-console-panel="${kind}"]`)!.click();
+  await flushPromises();
+}
+
 describe('the tab of a console in the tiling', () => {
   it('edits the title on a double click and closes the pane', async () => {
     const view = mount(ConsoleTab, { props: { title: 'Console 6', canRename: true }, global, attachTo: document.body });
@@ -184,7 +192,7 @@ describe('the console view on a narrow screen', () => {
     session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 3, dropped: [] });
     const view = screen(session);
     await flushPromises();
-    await view.get('[data-console-jobs]').trigger('click');
+    await openPanel(view, 'jobs');
     await flushPromises();
     expect(view.find('[data-jobs]').exists()).toBe(true);
     const written = session.calls.putLayout.mock.calls[0]?.[1] as { panes: { chat: string }[] } | undefined;
@@ -195,14 +203,38 @@ describe('the console view on a narrow screen', () => {
     view.unmount();
   });
 
+  it('keeps a panel opened while the layout is read: it joins the layout read', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {}, features: ['jobs'] });
+    let answer: (v: { layout: Record<string, unknown>; version: number; dropped: string[] }) => void = () => undefined;
+    session.calls.layout.mockReturnValueOnce(new Promise((resolve) => {
+      answer = resolve;
+    }));
+    const view = screen(session);
+    await flushPromises();
+    await openPanel(view, 'jobs');
+    answer({ layout: preset('one', ['ws:c1']), version: 3, dropped: [] });
+    await flushPromises();
+    expect(view.find('[data-jobs]').exists()).toBe(true);
+    const written = session.calls.putLayout.mock.calls.at(-1)?.[1] as { panes: { chat: string }[] } | undefined;
+    expect(written?.panes.map(p => p.chat)).toEqual(['ws:c1', 'jobs:member:5']);
+    view.unmount();
+  });
+
   it('opens the jobs of the project in a project', async () => {
     const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes', project: 3 })], pages: {}, features: ['jobs'] });
     session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 3, dropped: [] });
     const view = screen(session, { project: 3 });
     await flushPromises();
-    await view.get('[data-console-jobs]').trigger('click');
+    await openPanel(view, 'jobs');
     await flushPromises();
     expect(view.get('[data-jobs]').attributes('data-jobs-context')).toBe('project:3');
+    // the switch of the context stands below the list, as the line under the input of a console
+    const frame = view.get('[data-panel-frame="jobs"]');
+    expect(frame.element.lastElementChild?.hasAttribute('data-panel-status')).toBe(true);
+    expect(frame.find('[data-panel-status] [data-context-button]').exists() || frame.find('[data-panel-status] button').exists()).toBe(true);
+    await view.get('[data-console-panels]').trigger('click');
+    await flushPromises();
+    expect(document.body.querySelector('[data-console-panel-open="jobs"]'), 'an open kind is marked in the menu').not.toBeNull();
     view.unmount();
   });
 

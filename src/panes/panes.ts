@@ -5,6 +5,10 @@
 export const PANE_KINDS = ['jobs', 'daemons', 'skills', 'mcp', 'subagents', 'browser', 'machines'] as const;
 export type PaneKind = (typeof PANE_KINDS)[number];
 
+/** the key of the name of each kind of panel and its icon */
+export const PANEL_TITLE: Record<PaneKind, string> = { jobs: 'jobs.title', daemons: 'daemons.title', skills: 'panes.skills', mcp: 'panes.mcp', subagents: 'subagents.title', browser: 'browserTabs.title', machines: 'machines.title' };
+export const PANEL_ICON: Record<PaneKind, string> = { jobs: 'i-lucide-calendar-clock', daemons: 'i-lucide-cog', skills: 'i-lucide-book-open', mcp: 'i-lucide-plug', subagents: 'i-lucide-git-fork', browser: 'i-lucide-app-window', machines: 'i-lucide-monitor' };
+
 const PANE = /^(jobs|daemons|skills|mcp|subagents|browser|machines):(member:\d{1,10}|global|project:\d{1,10})$/;
 
 /** The kind of a panel, or null — the pane is a chat. */
