@@ -172,6 +172,18 @@ export function newerLoaded(c: Conversation, page: HistoryPage, after: number): 
   return oldestGone({ ...c, newer: prev, missed: prev === null ? 0 : c.missed, late: prev === null ? [] : c.late }, [...c.messages, ...fresh, ...late]);
 }
 
+/**
+ * The page that ends with a message the window does not show (a reply to it was clicked): the window moves there.
+ * A page with a newer one after it leaves the window away from the end; an empty page — the message is gone.
+ */
+export function aroundLoaded(c: Conversation, page: HistoryPage): Conversation {
+  if (page.items.length === 0) {
+    return c;
+  }
+  const prev = page.prev ?? null;
+  return { ...c, messages: page.items, older: page.next, newer: prev, missed: prev === null ? 0 : c.missed, late: prev === null ? [] : c.late };
+}
+
 /** One event of the chat; the caller passes each event once (AppClient numbers them). */
 export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Conversation {
   switch (e.type) {

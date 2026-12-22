@@ -10,7 +10,7 @@ import type { ChatItem, Hello, HistoryPage, Limits, Project, Receipt } from '../
 import type { Outgoing } from '../protocol/client.js';
 import type { State } from '../protocol/connection.js';
 import type { ChatEvent, ChatMessage, Notice } from '../protocol/events.js';
-import { emptyConversation, eventApplied, newerLoaded, pageLoaded, type Conversation } from './conversation.js';
+import { aroundLoaded, emptyConversation, eventApplied, newerLoaded, pageLoaded, type Conversation } from './conversation.js';
 
 export type PendingSend = Outgoing & {
   /** sending — no receipt yet; sent — the receipt came, the message has not shown yet; failed — the server refused it */
@@ -206,6 +206,10 @@ export const pageReceived = (s: ClientState, id: string, chat: string, page: His
 /** The page after the row `after` of a chat whose window is away from the end. */
 export const newerReceived = (s: ClientState, id: string, chat: string, page: HistoryPage, after: number): ClientState =>
   withAgent(s, id, a => withConversation(a, chat, c => newerLoaded(c, page, after)));
+
+/** The page that ends with a message the window of a chat did not show. */
+export const aroundReceived = (s: ClientState, id: string, chat: string, page: HistoryPage): ClientState =>
+  withAgent(s, id, a => withConversation(a, chat, c => aroundLoaded(c, page)));
 
 /** An event of a chat, once (AppClient numbers them). */
 export const eventReceived = (s: ClientState, id: string, event: ChatEvent, agentName = ''): ClientState =>

@@ -63,7 +63,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
   return {
     stepDetail: () => Promise.resolve(null),
     state, agent, error: ref(''), active: ref(null), canAttach: true,
-    start() {}, usePolicy() {}, stop() {}, open: () => Promise.resolve(), close() {}, older: () => Promise.resolve(), newer: () => Promise.resolve(), latest: () => Promise.resolve(),
+    start() {}, usePolicy() {}, stop() {}, open: () => Promise.resolve(), close() {}, older: () => Promise.resolve(), newer: () => Promise.resolve(), latest: () => Promise.resolve(), around: () => Promise.resolve(false),
     send: () => true, retry() {}, drop() {}, stopRun: () => Promise.resolve(), press: () => Promise.resolve(),
     refreshChats: () => Promise.resolve(), refreshProjects: () => Promise.resolve(), fileUrl: () => Promise.resolve('/x'),
     streamUrl: () => Promise.resolve(null), maxUpload: computed(() => 20_000_000), uploading: shallowRef({}), cancelUpload: () => undefined,

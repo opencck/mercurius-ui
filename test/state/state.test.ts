@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatEvent, ChatMessage } from '../../src/protocol/events.js';
 import {
   agentAdded, agentRemoved, chatsLoaded, chatsOf, connectionChanged, emptyConversation, emptyState, eventApplied, eventReceived,
-  helloReceived, layoutLoaded, liveStream, MAX_MESSAGES, MAX_STREAM_TEXT, MemoryStorage, newAgent, newerLoaded, noticeReceived, openStorage, pageLoaded,
+  aroundLoaded, helloReceived, layoutLoaded, liveStream, MAX_MESSAGES, MAX_STREAM_TEXT, MemoryStorage, newAgent, newerLoaded, noticeReceived, openStorage, pageLoaded,
   pageReceived, pendingOf, personalChat, readJson, sendAcknowledged, sendFailed, sendRetried, sendStarted, StorageTooNew, writeJson,
   WINDOW, type Conversation,
 } from '../../src/state/index.js';
@@ -171,6 +171,15 @@ describe('the window of a conversation', () => {
     expect(c.messages.length).toBe(WINDOW + 2);
     expect([c.older, c.messages[0]!.row]).toEqual([WINDOW, WINDOW]);
     expect(c.newer).toBeNull();
+  });
+
+  it('moves to the page that ends with a message outside it: the newer ones are pages away', () => {
+    const end = pageLoaded(emptyConversation('ws:c1'), { items: rows(501, 100), next: 501 }, false);
+    const c = aroundLoaded(end, { items: rows(201, 100), next: 201, prev: 300 });
+    expect([c.messages[0]!.id, c.messages.at(-1)!.id, c.older, c.newer]).toEqual(['m201', 'm300', 201, 300]);
+    expect(aroundLoaded(end, { items: [], next: null, prev: null }), 'the message is gone').toBe(end);
+    const last = aroundLoaded(end, { items: rows(591, 10), next: 591, prev: null });
+    expect([last.newer, last.messages.length]).toEqual([null, 10]);
   });
 
   it('keeps the old bound with a server that names no rows', () => {

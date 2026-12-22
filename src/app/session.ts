@@ -15,7 +15,7 @@ import { fill } from '../chat/words.js';
 import { offlineWriter, QUEUE_FRESH, readOffline, type OfflineStore } from './offline.js';
 import {
   agentAdded, chatMarked, chatsLoaded, layoutLoaded, sidebarLoaded, windowKept, windowRemoved, windowsLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
-  newerReceived, offlineRestored, own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
+  aroundReceived, newerReceived, offlineRestored, own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
   unreadBumped, type AgentState, type ClientState,
 } from '../state/index.js';
 
@@ -102,6 +102,8 @@ export interface Session {
   newer(chat: string): Promise<void>;
   /** the newest page again: the window of the chat is at the end */
   latest(chat: string): Promise<void>;
+  /** moves the window of a chat to a message it does not show; false — the server has no such message */
+  around(chat: string, message: string): Promise<boolean>;
   /** false — nothing to send, or the text is over the agent's limit */
   send(chat: string, text: string, options?: SendOptions): boolean | Promise<boolean>;
   retry(clientId: string): void;
@@ -663,6 +665,24 @@ export function createSession(options: SessionOptions): Session {
       }
     },
     latest: load,
+    async around(chat, message) {
+      if (!agent.value.features.includes('newer')) {
+        return false;
+      }
+      try {
+        const page = await client.historyAt(chat, message);
+        if (page.items.length === 0) {
+          return false;
+        }
+        apply(s => aroundReceived(s, AGENT, chat, page));
+        // the messages after it, so it is not the last line on screen
+        await this.newer(chat);
+        return true;
+      } catch (e) {
+        fail(e);
+        return false;
+      }
+    },
     send(chat, text, opts = {}) {
       // spec: brief/client-app.md#окно-ленты (main repository) — who writes looks at the end of the chat
       if (typeof own(agent.value.conversations, chat)?.newer === 'number') {

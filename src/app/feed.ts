@@ -169,8 +169,14 @@ export function useFeed(o: FeedOptions) {
     }
   }
 
-  function scrollTo(id: string): void {
-    const at = messages.value.findIndex(m => m.id === id);
+  /** Shows a message; one outside the window is asked from the server, and the window moves to it. */
+  async function scrollTo(id: string): Promise<void> {
+    let at = messages.value.findIndex(m => m.id === id);
+    if (at === -1 && await o.session.around(o.chat(), id)) {
+      atBottom.value = false;
+      await nextTick();
+      at = messages.value.findIndex(m => m.id === id);
+    }
     if (at !== -1) {
       virtualizer.value.scrollToIndex(at, { align: 'center' });
     }

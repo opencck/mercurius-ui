@@ -356,6 +356,11 @@ export class AppClient {
     return this.typed('chat.history', { chat, after, ...(limit === undefined ? {} : { limit }) }, v => decodePage(v));
   }
 
+  /** The page that ends with the message `message`; empty when the chat has no such message. */
+  async historyAt(chat: string, message: string, limit?: number): Promise<HistoryPage> {
+    return this.typed('chat.history', { chat, at: message, ...(limit === undefined ? {} : { limit }) }, v => decodePage(v));
+  }
+
   /** Stops the run of a chat; true when something ran. */
   async stopRun(chat: string): Promise<boolean> {
     return this.typed('chat.stop', { chat }, decodeStopped);

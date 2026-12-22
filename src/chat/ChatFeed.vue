@@ -74,7 +74,7 @@ async function copy(m: ChatMessage): Promise<void> {
   }
 }
 
-const showQuoted = (id: string): void => feed.scrollTo(id);
+const showQuoted = (id: string): void => void feed.scrollTo(id);
 
 // the right button on a message: reply, copy it; the menu adds copying a selection and links by itself
 useMenu(list, (target) => {
