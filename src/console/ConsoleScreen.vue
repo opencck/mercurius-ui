@@ -39,6 +39,7 @@ import { PANEL_TITLE, isPanel, paneKindOf, paneOf, type PaneKind } from '../pane
 import ConsoleTab from './ConsoleTab.vue';
 import ProjectMenu from './ProjectMenu.vue';
 import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, withZooms, withoutChats, zoomStep, type Envelope, type Preset } from './layout.js';
+import { followGroups, relayout } from './tiling';
 import './words.js';
 
 // The console view: the chats of one project as consoles tiled with dockview — split, resized, dragged, grouped in
@@ -283,21 +284,9 @@ function apply(next: Envelope): void {
   }
   lastJson = JSON.stringify(current(dock));
   readOpened();
-  relayout(dock);
+  relayout(dock, () => api.value === dock);
   dock.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === wanted)?.api.setActive();
   activeWide.value = (dock.activePanel?.params as { chat?: string } | undefined)?.chat ?? null;
-}
-
-/**
- * Measures the tiling again once the browser laid it out: a layout built anew (another project) or a panel added left
- * the overlays of the panels that keep their content at the sizes before, a narrow strip over the console next to it.
- */
-function relayout(dock: DockviewApi): void {
-  requestAnimationFrame(() => {
-    if (api.value === dock && dock.width > 0 && dock.height > 0) {
-      dock.layout(dock.width, dock.height, true);
-    }
-  });
 }
 
 /** the chat of the console on screen: the tab of a narrow screen, the active pane of the tiling */
@@ -405,6 +394,7 @@ function save(): void {
 
 function onReady(e: DockviewReadyEvent): void {
   api.value = e.api;
+  followGroups(e.api, () => api.value === e.api);
   e.api.onDidLayoutChange(() => {
     readOpened();
     save();
@@ -597,7 +587,7 @@ function openChat(chat: string, direction: 'right' | 'below' | 'within' = 'right
     renderer: 'always',
     ...(active === undefined ? {} : { position: { referencePanel: active.id, direction } }),
   });
-  relayout(dock);
+  relayout(dock, () => api.value === dock);
 }
 
 /**
