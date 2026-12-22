@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
 import { h, nextTick } from 'vue';
@@ -6,6 +6,7 @@ import AppShell from '../src/components/AppShell.vue';
 import SettingsPanel from '../src/components/SettingsPanel.vue';
 import { useLang } from '../src/i18n.js';
 import { createSettings, memoryStorage, SETTINGS_KEYS } from '../src/settings/index.js';
+import { fakeSession } from './chat/fake-session.js';
 
 const global = { plugins: [ui] };
 
@@ -79,6 +80,33 @@ describe('SettingsPanel', () => {
     expect(document.documentElement.dataset.palette).toBe('black');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(view.get('[data-setting="theme"][data-value="light"]').attributes('aria-pressed')).toBe('true');
+  });
+});
+
+// spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
+describe('who suggests the next message', () => {
+  it('is the model of the chat, a model of the list or nobody', async () => {
+    const { default: NextMessageSetting } = await import('../src/components/NextMessageSetting.vue');
+    const session = fakeSession({ chats: [], features: ['suggest', 'suggest.models'] });
+    session.calls.suggestModels.mockResolvedValue(['nvidia:fast/one']);
+    const settings = createSettings(memoryStorage());
+    const view = mount(NextMessageSetting, { props: { session, settings }, global, attachTo: document.body });
+    await flushPromises();
+    const choose = async (id: string): Promise<void> => {
+      await view.get('[data-next-message-button]').trigger('click');
+      await flushPromises();
+      document.body.querySelector<HTMLElement>(`[data-next-message-item="${id}"]`)!.click();
+      await flushPromises();
+    };
+    expect(settings.state.nextMessage).toBe('on');
+    await choose('nvidia:fast/one');
+    expect(settings.state.nextMessage).toBe('nvidia:fast/one');
+    await choose('off');
+    expect(settings.state.nextMessage).toBe('off');
+    await choose('*');
+    expect(settings.state.nextMessage).toBe('on');
+    view.unmount();
+    expect(mount(NextMessageSetting, { props: { session: fakeSession({ chats: [], features: [] }), settings }, global }).find('[data-next-message]').exists()).toBe(false);
   });
 });
 

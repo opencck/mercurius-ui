@@ -105,7 +105,7 @@ onUnmounted(() => recorder.cancel());
 
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
 // spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
-const next = useNextMessage({ session: props.session, chat: () => props.chat, text, status: () => (liveStream(conversation.value) !== null ? 'working' : conversation.value.status), enabled: () => settings.state.nextMessage === 'on' });
+const next = useNextMessage({ session: props.session, chat: () => props.chat, text, status: () => (liveStream(conversation.value) !== null ? 'working' : conversation.value.status), enabled: () => settings.state.nextMessage !== 'off', model: () => (settings.state.nextMessage === 'on' ? null : settings.state.nextMessage) });
 
 // one button for the voice: a live conversation or a voice message, whichever the person chose for it
 // spec: brief/client-app.md#кнопка-действия-у-поля-ввода (main repository)

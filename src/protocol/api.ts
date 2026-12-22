@@ -520,6 +520,11 @@ export function decodeSuggestion(v: unknown): { text: string } | null {
   return text === undefined || /\p{C}/u.test(text ?? '') ? null : { text: text ?? '' };
 }
 
+/** Names of models, each a model reference: another is left out. */
+export function decodeSuggestModels(v: unknown): string[] | null {
+  return isObj(v) && Array.isArray(v.models) ? v.models.filter((m): m is string => typeof m === 'string' && /^[A-Za-z0-9._:/@-]{1,200}$/.test(m)).slice(0, 200) : null;
+}
+
 export function decodeChatInfo(v: unknown): ChatInfo | null {
   if (!isObj(v)) {
     return null;

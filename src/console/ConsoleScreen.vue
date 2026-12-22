@@ -7,7 +7,7 @@ import UModal from '@nuxt/ui/components/Modal.vue';
 import { DockviewVue, type DockviewTheme, type DockviewApi, type DockviewReadyEvent, type IDockviewPanel } from 'dockview-vue';
 import 'dockview-vue/dist/styles/dockview.css';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
-import { DEED_ICONS, deedsOf, mayManage, type Deed, chatSettings } from '../app/chat-deeds.js';
+import { DEED_ICONS, deedsOf, mayManage, mayPress, type Deed, chatSettings } from '../app/chat-deeds.js';
 import type { MenuSections } from '../app/context-menu.js';
 import { createDrafts, type Drafts } from '../app/drafts.js';
 import { createInputHistory, type InputHistory } from '../app/history.js';
@@ -147,7 +147,7 @@ const paneProps = (chat: string) => {
   return {
     group: item?.kind === 'shared' || item?.kind === 'place',
     canWrite: personal || (item?.canWrite ?? false),
-    buttons: personal,
+    buttons: mayPress(props.session, item, personal),
   };
 };
 

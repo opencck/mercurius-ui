@@ -18,14 +18,14 @@ describe('the section of models', () => {
   it('has a tab for each category the agent has, text first, the history last', () => {
     const w = board();
     const tabs = w.findAll('[data-models-tab]').map(x => x.attributes('data-models-tab'));
-    expect(tabs).toEqual(['text', 'fallback', 'speech', 'voice', 'vision', 'history']);
+    expect(tabs).toEqual(['text', 'speech', 'voice', 'vision', 'history']);
     expect(w.find('[data-models-tab-select]').exists(), 'a narrow screen chooses the tab from a list').toBe(true);
   });
 
-  it('shows the three roles of text, each with the model that answers now', () => {
+  it('shows the three roles of text, each with the model that answers now, then the fallback and the suggestion', () => {
     const w = board();
     const lists = w.findAll('[data-model-list-edit]');
-    expect(lists.map(l => l.attributes('data-category'))).toEqual(['main', 'strong', 'cheap']);
+    expect(lists.map(l => l.attributes('data-category'))).toEqual(['main', 'strong', 'cheap', 'fallback', 'suggest']);
     expect(lists[0]!.get('[data-model-list-hint]').text()).toContain('claude-sonnet · anthropic');
     const row = lists[0]!.get('[data-model-row="openrouter:google/gemini-pro"]');
     expect(row.text()).toContain('google/gemini-pro');

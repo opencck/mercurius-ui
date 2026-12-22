@@ -7,7 +7,7 @@ import type { Session } from './session.js';
  *
  * spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
  */
-export function useNextMessage(o: { session: Session; chat: () => string; text: Ref<string>; status: () => string; enabled: () => boolean }) {
+export function useNextMessage(o: { session: Session; chat: () => string; text: Ref<string>; status: () => string; enabled: () => boolean; /** the model chosen for it; null — the one of the chat */ model: () => string | null }) {
   const got = ref('');
   /** what was asked for before the chat, the turn or the text changed is late */
   let asked = 0;
@@ -43,7 +43,7 @@ export function useNextMessage(o: { session: Session; chat: () => string; text: 
   async function ask(): Promise<void> {
     away = false;
     const mine = ++asked;
-    const text = await o.session.suggest(o.chat());
+    const text = await o.session.suggest(o.chat(), o.model());
     if (mine === asked && text !== null) {
       got.value = text;
     }

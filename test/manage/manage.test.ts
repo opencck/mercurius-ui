@@ -131,7 +131,7 @@ describe('the management screen', () => {
     await flushPromises();
     expect(view.get('[data-manage-answer]').text()).toContain('Saved.');
     await view.get('[data-manage-card-button]').trigger('click');
-    expect(session.calls.press).toHaveBeenCalledWith('m9', 'u');
+    expect(session.calls.press).toHaveBeenCalledWith('ws:p5', 'm9', 'u');
     view.unmount();
   });
 

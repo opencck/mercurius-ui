@@ -52,7 +52,7 @@ const props = defineProps<{
   /** a group chat or a place: names of people are shown */
   group: boolean;
   canWrite: boolean;
-  /** buttons of cards work in the member's own chat only */
+  /** buttons of cards work in a chat the member reads alone */
   buttons: boolean;
   openLink: (url: string) => void;
   resolveImage: (src: string) => string | null;
@@ -165,7 +165,7 @@ const openSteps = (message: string | null, stream: string | null, focus: string)
 const walker = historyWalker(() => props.history.of(props.chat));
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
 // spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
-const next = useNextMessage({ session: props.session, chat: () => props.chat, text, status: () => status.value, enabled: () => props.canWrite && settings.state.nextMessage === 'on' });
+const next = useNextMessage({ session: props.session, chat: () => props.chat, text, status: () => status.value, enabled: () => props.canWrite && settings.state.nextMessage !== 'off', model: () => (settings.state.nextMessage === 'on' ? null : settings.state.nextMessage) });
 
 watch(() => props.chat, (chat, before) => {
   props.drafts.set(before, text.value);
@@ -181,6 +181,16 @@ watch(() => props.chat, (chat, before) => {
 // the pane reads its chat itself: a console opened first (without the chat view) has its history too
 onMounted(() => void props.session.open(props.chat));
 onUnmounted(() => props.session.close(props.chat));
+// every pane stays mounted, also behind another tab: only the one in sight is read
+// spec: brief/client-app.md#уведомления-и-отметки (main repository)
+let sight: IntersectionObserver | null = null;
+onMounted(() => {
+  if (root.value !== null && typeof IntersectionObserver !== 'undefined') {
+    sight = new IntersectionObserver((seen) => props.session.look(props.chat, seen[seen.length - 1]!.isIntersecting));
+    sight.observe(root.value);
+  }
+});
+onUnmounted(() => sight?.disconnect());
 watch(text, (v) => props.drafts.set(props.chat, v));
 // a text with a secret is not kept as a draft: closing now loses it
 useUnsaved(() => sending.value || files.value.length > 0 || recorder.state.value === 'recording' || (text.value.trim() !== '' && mayCarrySecret(text.value)));
@@ -244,7 +254,7 @@ function cardKey(e: KeyboardEvent): boolean {
   }
   const typed = String(picked.value);
   if (e.key === 'Enter') {
-    void props.session.press(messages.value.at(-1)!.id, choices.value[picked.value - 1]!.data);
+    void props.session.press(props.chat, messages.value.at(-1)!.id, choices.value[picked.value - 1]!.data);
     picked.value = null;
     return true;
   }
@@ -463,7 +473,7 @@ function onKey(e: KeyboardEvent): void {
             :follows="m.replyTo !== null && messages[row.index - 1]?.id === m.replyTo"
             :detail-of="detailOf" :cards="buttons" :can-press="online" :picked="m.id === messages.at(-1)!.id ? picked : null" :opened="openedOf(m.id)"
             :images="images" :open-link="openLink" :resolve-image="resolveImage" :download="download"
-            @toggle="toggle(m.id, $event)" @press="session.press(m.id, $event)" @view="viewer?.open({ kind: 'file', chat, file: $event })" @whole="openSteps(m.id, null, $event)"
+            @toggle="toggle(m.id, $event)" @press="session.press(chat, m.id, $event)" @view="viewer?.open({ kind: 'file', chat, file: $event })" @whole="openSteps(m.id, null, $event)"
           />
         </template>
       </div>

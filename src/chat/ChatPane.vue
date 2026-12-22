@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
-import { mayManage } from '../app/chat-deeds.js';
+import { mayManage, mayPress } from '../app/chat-deeds.js';
 import type { Drafts } from '../app/drafts.js';
 import { useFileDrop } from '../app/drop.js';
 import { useTextDrop } from '../app/text-drop.js';
@@ -110,7 +110,7 @@ watch(() => props.chat, (chat, before) => {
       :chat="chat"
       :group="group"
       :can-write="canWrite"
-      :buttons="personal"
+      :buttons="mayPress(session, item, personal)"
       :images="images"
       :viewer="viewer"
       :open-link="openLink"

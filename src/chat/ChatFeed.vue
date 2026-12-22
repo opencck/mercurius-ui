@@ -34,7 +34,7 @@ const props = defineProps<{
   /** a group chat or a place: names of people are shown */
   group: boolean;
   canWrite: boolean;
-  /** buttons of cards work in the member's own chat only */
+  /** buttons of cards work in a chat the member reads alone */
   buttons: boolean;
   images: Images;
   /** where the steps of a turn, long code and files open */
@@ -156,7 +156,7 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
             </div>
             <template v-if="buttons">
               <div v-for="(line, r) in m.buttons" :key="r" class="mt-2 flex flex-wrap gap-2">
-                <UButton v-for="(b, j) in line" :key="j" size="xs" color="secondary" variant="outline" :disabled="!online" @click="session.press(m.id, b.data)">{{ b.text }}</UButton>
+                <UButton v-for="(b, j) in line" :key="j" size="xs" color="secondary" variant="outline" :disabled="!online" @click="session.press(chat, m.id, b.data)">{{ b.text }}</UButton>
               </div>
             </template>
             <div class="absolute -top-3 end-2 flex gap-0.5 rounded border border-default bg-default opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-within:opacity-100" data-message-actions>

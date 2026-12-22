@@ -367,6 +367,34 @@ describe('the session of a carrier', () => {
     session.stop();
   });
 
+  it('reads every chat in sight, and not one behind another tab', async () => {
+    // spec: brief/client-app.md#уведомления-и-отметки (main repository)
+    const item = (id: string) => ({ id, kind: 'private', project: null, title: id, archived: false, lastMessageAt: null, canWrite: true, messenger: null, unread: 0 });
+    const agent = fakeAgent({
+      'app.hello': () => ({ ...HELLO, features: ['marks'] }),
+      'chats.list': () => ({ items: [item('ws:c1'), item('ws:c2')] }),
+      'chat.history': () => ({ items: [], next: null }),
+      'chats.read': () => ({ ok: true }),
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example' });
+    session.start('wss://a.example/connect/ws');
+    await settle();
+    await session.open('ws:c1');
+    await session.open('ws:c2');
+    session.look('ws:c1', false);
+    const say = (chat: string, seq: number) => agent.notify('chat.event', { chat, seq, type: 'message', payload: { id: 'm' + seq, author: 'bot', member: null, name: 'X', text: 't' } });
+    const unread = () => ['ws:c1', 'ws:c2'].map(c => session.agent.value.chats[c]!.unread);
+    say('ws:c1', 1);
+    say('ws:c2', 2);
+    expect(unread()).toEqual([1, 0]);
+    session.look('ws:c1', true);
+    expect(unread(), 'the tab came to the front').toEqual([0, 0]);
+    say('ws:c1', 3);
+    say('ws:c2', 4);
+    expect(unread(), 'side by side').toEqual([0, 0]);
+    session.stop();
+  });
+
   it('leaves a message to the chat on screen unread while the person looks away, and marks it when they look again', async () => {
     // spec: brief/client-app.md#уведомления-и-отметки (main repository)
     const agent = fakeAgent({

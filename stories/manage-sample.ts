@@ -54,6 +54,7 @@ export const sampleBoard: ModelsBoard = {
     { category: 'main', setting: 'LLM_MAIN_MODELS', models: [{ id: 'anthropic:claude-sonnet', detail: '200K · $3/$15' }, { id: 'openrouter:google/gemini-pro', detail: '1000K · $1.25/$10' }] },
     { category: 'strong', setting: 'LLM_STRONG_MODELS', models: [{ id: 'anthropic:claude-opus', detail: '200K · $15/$75' }] },
     { category: 'fallback', setting: 'LLM_FALLBACK_MODELS', models: [] },
+    { category: 'suggest', setting: 'LLM_SUGGEST_MODELS', models: [] },
     { category: 'vision', setting: 'MEDIA_VISION_MODELS', models: [{ id: 'openrouter:google/gemini-flash', detail: '1000K · $0.1/$0.4' }] },
     { category: 'speech', setting: 'MEDIA_SPEECH_MODELS', models: [{ id: 'parakeet:unified-asr-0.6b', detail: '' }, { id: 'openrouter:openai/whisper', detail: '' }] },
     { category: 'voice', setting: 'MEDIA_AUDIO_GEN_MODELS', models: [{ id: 'openai:gpt-voice', detail: '' }] },

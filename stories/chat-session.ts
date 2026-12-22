@@ -61,6 +61,8 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
   const agent = computed(() => own(state.value.agents, 'main')!);
   const nothing = () => Promise.resolve(true);
   return {
+    look: () => undefined,
+    suggestModels: () => Promise.resolve([]),
     stepDetail: () => Promise.resolve(null),
     state, agent, error: ref(''), active: ref(null), canAttach: true,
     start() {}, usePolicy() {}, stop() {}, open: () => Promise.resolve(), close() {}, seen() {}, older: () => Promise.resolve(), newer: () => Promise.resolve(), latest: () => Promise.resolve(), around: () => Promise.resolve(false),

@@ -102,7 +102,9 @@ export interface Session {
   open(chat: string): Promise<void>;
   /** The chat left the screen. */
   close(chat: string): void;
-  /** The person looks at the window again: the chat on screen is read. */
+  /** A pane that stays open came into sight or went behind another: only a chat in sight is read. */
+  look(chat: string, visible: boolean): void;
+  /** The person looks at the window again: the chats on screen are read. */
   seen(): void;
   older(chat: string): Promise<void>;
   /** the page after the window of a chat that is away from the end */
@@ -116,7 +118,7 @@ export interface Session {
   retry(clientId: string): void;
   drop(clientId: string): void;
   stopRun(chat: string): Promise<void>;
-  press(messageId: string, data: string): Promise<void>;
+  press(chat: string, messageId: string, data: string): Promise<void>;
   refreshChats(): Promise<void>;
   refreshProjects(): Promise<void>;
   /** the path of a one-time ticket for a file of a chat (`/api/app/files/<token>`) */
@@ -151,7 +153,9 @@ export interface Session {
   /** What the settings.json files say for a chat; null — an older server or no answer. */
   chatSettings(chat: string): Promise<ChatSettings | null>;
   /** The likely next message of the member; null — none. */
-  suggest(chat: string): Promise<string | null>;
+  suggest(chat: string, model?: string | null): Promise<string | null>;
+  /** the models this member can choose for it; empty — an older server, or none */
+  suggestModels(): Promise<string[]>;
   /** The header of a chat changed (a turn ended, its model was chosen): the next reading asks the server. */
   forgetInfo(chat: string): void;
   /** What is behind the line of a step; null — nothing to show (no right, let go by its age, an older server). */
@@ -267,6 +271,8 @@ export function createSession(options: SessionOptions): Session {
   const looks = options.looks ?? (() => true);
   /** chats whose conversation is on screen: loaded after each hello that needs it */
   const shown = new Set<string>();
+  /** the chats in sight now: several panes of a console are read at once */
+  const sight = new Set<string>();
   /** when each chat was last marked read, so a stream of messages marks it once in a while */
   const readAt = new Map<string, number>();
   /** a mark held back by the pace, sent when the pace allows: the chat read on screen is read on the server too */
@@ -328,8 +334,10 @@ export function createSession(options: SessionOptions): Session {
             void load(chat);
           }
         }
-        if (active.value !== null && looks()) {
-          markRead(active.value, true);
+        if (looks()) {
+          for (const chat of sight) {
+            markRead(chat, true);
+          }
         }
       },
       event: (event, replayed) => {
@@ -337,7 +345,7 @@ export function createSession(options: SessionOptions): Session {
         if (event.type !== 'message' || replayed || event.message.member === agent.value.member?.id) {
           return;
         }
-        if (event.chat === active.value && looks()) {
+        if (sight.has(event.chat) && looks()) {
           markRead(event.chat, false);
         } else {
           apply(s => unreadBumped(s, AGENT, event.chat));
@@ -388,6 +396,17 @@ export function createSession(options: SessionOptions): Session {
     void keep(agent.value);
   })();
 
+  /** The chats in sight with something unread are read, while the person looks. */
+  function readSight(force: boolean): void {
+    if (looks()) {
+      for (const chat of sight) {
+        if ((own(agent.value.chats, chat)?.unread ?? 0) > 0) {
+          markRead(chat, force);
+        }
+      }
+    }
+  }
+
   /** Marks a chat read on the server (when it can) and here; `force` — now, not once in a while. */
   function markRead(chat: string, force: boolean): void {
     apply(s => chatMarked(s, AGENT, chat, { read: true }));
@@ -427,9 +446,7 @@ export function createSession(options: SessionOptions): Session {
     try {
       const chats = await client.chats();
       apply(s => chatsLoaded(s, AGENT, chats));
-      if (active.value !== null) {
-        apply(s => chatMarked(s, AGENT, active.value!, { read: true }));
-      }
+      readSight(false);
     } catch (e) {
       fail(e);
     }
@@ -623,6 +640,7 @@ export function createSession(options: SessionOptions): Session {
       keepTimer?.();
       keepTimer = null;
       shown.clear();
+      sight.clear();
       for (const cancel of heldMarks.values()) {
         cancel();
       }
@@ -631,6 +649,7 @@ export function createSession(options: SessionOptions): Session {
     },
     async open(chat) {
       shown.add(chat);
+      sight.add(chat);
       active.value = chat;
       client.follow(chat);
       if (client.state === 'online' && client.hello !== null) {
@@ -644,11 +663,18 @@ export function createSession(options: SessionOptions): Session {
       }
     },
     seen() {
-      if (active.value !== null && (own(agent.value.chats, active.value)?.unread ?? 0) > 0) {
-        markRead(active.value, true);
+      readSight(true);
+    },
+    look(chat, visible) {
+      if (visible) {
+        sight.add(chat);
+        readSight(true);
+      } else {
+        sight.delete(chat);
       }
     },
     close(chat) {
+      sight.delete(chat);
       if (active.value === chat) {
         active.value = null;
       }
@@ -749,8 +775,10 @@ export function createSession(options: SessionOptions): Session {
     async stopRun(chat) {
       await client.stopRun(chat).catch(fail);
     },
-    async press(messageId, data) {
-      await client.press(messageId, data).catch(fail);
+    async press(chat, messageId, data) {
+      const m = agent.value.member;
+      // an older server takes a press of the member's main private chat alone
+      await (has('press') && (m === null || chat !== personalChat(m.id)) ? client.chatPress(chat, messageId, data) : client.press(messageId, data)).catch(fail);
     },
     refreshChats,
     async refreshProjects() {
@@ -821,7 +849,8 @@ export function createSession(options: SessionOptions): Session {
       return got;
     },
     chatSettings: (chat) => (has('settings') ? client.chatSettings(chat).catch(() => null) : Promise.resolve(null)),
-    suggest: (chat) => (has('suggest') ? client.chatSuggest(chat).then(text => (text === '' ? null : text), () => null) : Promise.resolve(null)),
+    suggestModels: () => (has('suggest.models') ? client.suggestModels().catch(() => []) : Promise.resolve([])),
+    suggest: (chat, model = null) => (has('suggest') ? client.chatSuggest(chat, has('suggest.models') ? model : null).then(text => (text === '' ? null : text), () => null) : Promise.resolve(null)),
     forgetInfo: (chat) => {
       infos.delete(chat);
     },

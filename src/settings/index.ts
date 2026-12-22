@@ -36,8 +36,8 @@ export interface Settings {
   chatAction: ChatAction;
   /** the same for the input of a console */
   consoleAction: ConsoleAction;
-  /** the likely next message in an empty input (spec: brief/client-app.md#подсказка-следующего-сообщения) */
-  nextMessage: 'on' | 'off';
+  /** who suggests the next message: 'on' — the model of the chat, 'off' — nobody, else a model (spec: brief/client-app.md#подсказка-следующего-сообщения) */
+  nextMessage: string;
   /** what the system tells while the window is away (spec: brief/client-app.md#уведомления-и-отметки): an answer */
   noticeAnswer: 'on' | 'off';
   /** a confirmation card or a question */
@@ -84,12 +84,12 @@ export const SETTINGS_KEYS: Readonly<Record<keyof Settings, string>> = Object.fr
 
 import { MODEL_REF } from '../app/dictation-models.js';
 
-/** the settings that keep a model reference, '' — the agent's choice */
-const MODELS = ['dictationModel', 'voiceModel'] as const;
+/** the settings that keep a model reference, '' — the agent's choice; nextMessage has words of its own of the same shape */
+const MODELS = ['dictationModel', 'voiceModel', 'nextMessage'] as const;
 type ModelKey = (typeof MODELS)[number];
 const ALLOWED: { [K in Exclude<keyof Settings, ModelKey>]: readonly Settings[K][] } = {
   lang: LANGS, theme: THEMES, palette: PALETTES, view: VIEW_KINDS, voiceInput: ['on', 'off'], speakers: ['on', 'off'], chatAction: CHAT_ACTIONS, consoleAction: CONSOLE_ACTIONS,
-  nextMessage: ['on', 'off'], noticeAnswer: ['on', 'off'], noticeCard: ['on', 'off'], noticeTurn: ['on', 'off'], noticePeople: ['on', 'off'],
+  noticeAnswer: ['on', 'off'], noticeCard: ['on', 'off'], noticeTurn: ['on', 'off'], noticePeople: ['on', 'off'],
 };
 
 /** Whether a value fits a setting: one of its options, or a model reference for a setting that keeps a model. */

@@ -13,14 +13,15 @@ function setup(kind: 'private' | 'shared' = 'private') {
   const text = ref('');
   const status = ref('idle');
   const enabled = ref(true);
-  const next = effectScope().run(() => useNextMessage({ session, chat: () => at.value, text, status: () => status.value, enabled: () => enabled.value }))!;
+  const model = ref<string | null>(null);
+  const next = effectScope().run(() => useNextMessage({ session, chat: () => at.value, text, status: () => status.value, enabled: () => enabled.value, model: () => model.value }))!;
   const turn = async (): Promise<void> => {
     status.value = 'working';
     await flushPromises();
     status.value = 'idle';
     await flushPromises();
   };
-  return { session, at, text, status, enabled, next, turn };
+  return { session, at, text, status, enabled, model, next, turn };
 }
 
 // spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
@@ -34,6 +35,13 @@ describe('the suggestion of the next message', () => {
     expect(s.next.key(tab())).toBe(true);
     expect(s.text.value).toBe('Yes, go on');
     expect(s.session.calls.send).not.toHaveBeenCalled();
+  });
+
+  it('is asked of the model chosen for it', async () => {
+    const s = setup();
+    s.model.value = 'nvidia:fast/one';
+    await s.turn();
+    expect(s.session.calls.suggest).toHaveBeenCalledWith('ws:c1', 'nvidia:fast/one');
   });
 
   it('waits for a person who looks away while the answer comes, and asks once they are back', async () => {

@@ -16,7 +16,7 @@ import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
   decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
   decodeVersion, decodeDeletion, type Deletion, decodeSidebarNodes, type SidebarNodes, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
-  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatContext, decodeChatContexts, decodeChatEffort, decodeChatInfo, decodeChatSettings, decodeSuggestion, type ChatSettings, decodeRunSteps, decodeStepDetail, type RunSteps, type StepDetail, type ChatContexts, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
+  type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatContext, decodeChatContexts, decodeChatEffort, decodeChatInfo, decodeChatSettings, decodeSuggestion, decodeSuggestModels, type ChatSettings, decodeRunSteps, decodeStepDetail, type RunSteps, type StepDetail, type ChatContexts, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
   decodeProjectInfo, type ChatInfo, type ChatMember, type ChatModels, type ProjectFiles, type ProjectInfo,
 } from './api.js';
 import { decodeKeptWindow, decodeWindows, MAIN_WINDOW, type AppWindowRecord } from './windows.js';
@@ -315,8 +315,13 @@ export class AppClient {
   }
 
   /** What the member would likely write next in a chat; '' — nothing to suggest. */
-  async chatSuggest(chat: string): Promise<string> {
-    return (await this.typed('chat.suggest', { chat }, decodeSuggestion)).text;
+  async chatSuggest(chat: string, model: string | null = null): Promise<string> {
+    return (await this.typed('chat.suggest', { chat, ...(model === null ? {} : { model }) }, decodeSuggestion)).text;
+  }
+
+  /** The models this member can choose for the suggestion. */
+  async suggestModels(): Promise<string[]> {
+    return this.typed('suggest.models', {}, decodeSuggestModels);
   }
 
   /** What the model of a chat can be, and what it is now. */
@@ -659,6 +664,11 @@ export class AppClient {
   /** The path to GET a file a message of the chat carried. */
   async fileUrl(chat: string, file: string, stream = false): Promise<FileTicket> {
     return this.typed('files.get', { chat, file, ...(stream ? { stream: true } : {}) }, decodeTicket);
+  }
+
+  /** Presses a button of a message of a chat the member reads alone (a card that came next to its turn). */
+  async chatPress(chat: string, message: string, data: string): Promise<void> {
+    await this.ok('chat.press', { chat, message, data });
   }
 
   /** Presses a button of a message of the member's own chat (a card); the answer comes as the event `answer`. */

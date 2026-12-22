@@ -248,7 +248,7 @@ describe('a console pane', () => {
     await input.setValue('');
     await key('1');
     await key('Enter');
-    expect(session.calls.press).toHaveBeenCalledWith('m1', 'ap:1:a');
+    expect(session.calls.press).toHaveBeenCalledWith('ws:c1', 'm1', 'ap:1:a');
     expect(session.calls.send).not.toHaveBeenCalled();
 
     await key('1');

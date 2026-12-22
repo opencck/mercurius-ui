@@ -372,7 +372,7 @@ watch(answer, (a) => {
             <MessageText :text="answer.text" :open-link="openLink" :resolve-image="resolveImage ?? (() => null)" />
             <div v-if="answer.buttons.length > 0" class="mt-2 flex flex-wrap gap-1">
               <template v-for="(line, r) in answer.buttons" :key="r">
-                <UButton v-for="(b, j) in line" :key="j" size="xs" color="secondary" variant="outline" :disabled="agent.connection !== 'online'" data-manage-card-button @click="session.press(answer.id, b.data)">{{ b.text }}</UButton>
+                <UButton v-for="(b, j) in line" :key="j" size="xs" color="secondary" variant="outline" :disabled="agent.connection !== 'online'" data-manage-card-button @click="agent.member !== null && session.press(personalChat(agent.member.id), answer.id, b.data)">{{ b.text }}</UButton>
               </template>
             </div>
           </template>

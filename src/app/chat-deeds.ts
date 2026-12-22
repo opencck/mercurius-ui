@@ -15,6 +15,13 @@ export const mayManage = (chat: ChatItem): boolean => chat.kind !== 'place' && (
 /** Who sets whether the agent answers only when mentioned: who manages a shared chat; for a place the server says. */
 export const mayMode = (chat: ChatItem): boolean => (chat.kind === 'place' ? chat.canMode === true : chat.kind === 'shared' && mayManage(chat));
 /** The words of that switch: in a messenger the mode is of the whole group, whatever topic it is switched from. */
+/**
+ * Whether the buttons of cards work in a chat: only where the member reads alone — their main private chat, and a
+ * private chat of the app when the server takes a press there.
+ *
+ * spec: brief/agent-loop.md#место-карточки (main repository)
+ */
+export const mayPress = (session: Pick<Session, 'has'>, chat: ChatItem | null, main: boolean): boolean => main || (chat?.kind === 'private' && chat.canWrite && session.has('press'));
 export const modeWord = (chat: ChatItem): string => (chat.kind === 'place' ? 'action.mentionOnlyGroup' : 'action.mentionOnly');
 
 export function deedsOf(session: Session, chat: ChatItem): Deed[] {

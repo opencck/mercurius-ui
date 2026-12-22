@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
-import { chatSettings, deedsOf, mayManage } from '../../src/app/chat-deeds.js';
+import { chatSettings, deedsOf, mayManage, mayPress } from '../../src/app/chat-deeds.js';
 import ChatActions from '../../src/chat/ChatActions.vue';
 import { decodeChat } from '../../src/protocol/index.js';
 import { chat, fakeSession } from './fake-session.js';
@@ -22,6 +22,16 @@ describe('what a member may do with a chat', () => {
     expect(decodeChat(raw)).not.toHaveProperty('canManage');
     expect(mayManage(chat('ws:c1')), 'asked of an older server').toBe(true);
     expect(mayManage(chat('telegram:-1', { kind: 'place' }))).toBe(false);
+  });
+
+  // spec: brief/agent-loop.md#место-карточки (main repository)
+  it('presses cards where the member reads alone', () => {
+    const session = fakeSession({ features: ['press'] });
+    expect(mayPress(session, null, true), 'the main private chat').toBe(true);
+    expect(mayPress(session, chat('ws:c1'), false)).toBe(true);
+    expect(mayPress(session, chat('ws:c1', { kind: 'shared', project: 3 }), false), 'others read it').toBe(false);
+    expect(mayPress(session, chat('telegram:-1', { kind: 'place' }), false)).toBe(false);
+    expect(mayPress(fakeSession({ features: [] }), chat('ws:c1'), false), 'an older server refuses the press').toBe(false);
   });
 
   it('offers sharing to who may share, leaving to the members, deleting to who manages', () => {

@@ -14,7 +14,8 @@ import './words.js';
 import '../chat/words.js';
 
 // The section «Модели» of the management: the models of the agent in tabs by category, compact as the settings of the
-// client. Text — its three roles, each with the model that answers now; speech — the list of the dictation and the
+// client. Text — its three roles, each with the model that answers now, the fallback models and those of the next message
+// suggestion; speech — the list of the dictation and the
 // model of a live conversation with its voices; voice — the voice of the answers first; then the other categories and
 // the history. A wide screen shows the tabs in a row, a narrow one a list to choose from. What is changed is a command
 // of the owner of the agent; the screen sends it and reads the section again when the agent answers.
@@ -28,8 +29,7 @@ const emit = defineEmits<{ run: [command: string] }>();
 
 type Tab = { id: string; lists: string[]; icon: string };
 const TABS: Tab[] = [
-  { id: 'text', lists: ['main', 'strong', 'cheap'], icon: 'i-lucide-message-square-text' },
-  { id: 'fallback', lists: ['fallback'], icon: 'i-lucide-life-buoy' },
+  { id: 'text', lists: ['main', 'strong', 'cheap', 'fallback', 'suggest'], icon: 'i-lucide-message-square-text' },
   { id: 'speech', lists: ['speech'], icon: 'i-lucide-ear' },
   { id: 'voice', lists: ['voice'], icon: 'i-lucide-volume-2' },
   { id: 'vision', lists: ['vision'], icon: 'i-lucide-eye' },
