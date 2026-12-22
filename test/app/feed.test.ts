@@ -1,0 +1,72 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
+import { defineComponent, h, nextTick } from 'vue';
+import { useFeed } from '../../src/app/feed.js';
+import { sendStarted } from '../../src/state/index.js';
+import { chat, fakeSession } from '../chat/fake-session.js';
+
+type Feed = ReturnType<typeof useFeed>;
+
+/** A feed over a list whose heights the test sets: there is no layout here. */
+async function setup() {
+  const session = fakeSession({ chats: [chat('ws:c1')] });
+  let feed!: Feed;
+  const size = { scroll: 1000, view: 500, top: 0 };
+  const wrapper = mount(defineComponent({
+    setup() {
+      feed = useFeed({ session, chat: () => 'ws:c1', guess: 60 });
+      return () => h('div', { ref: feed.list });
+    },
+  }), { attachTo: document.body });
+  const el = wrapper.element as HTMLElement;
+  Object.defineProperties(el, {
+    scrollHeight: { get: () => size.scroll, configurable: true },
+    clientHeight: { get: () => size.view, configurable: true },
+    scrollTop: { get: () => size.top, set: (v: number) => { size.top = Math.max(0, Math.min(v, size.scroll - size.view)); }, configurable: true },
+  });
+  await nextTick();
+  feed.toBottom();
+  await feed.onScroll();
+  return { session, feed, size, wrapper };
+}
+
+// spec: brief/client-app.md#вид-чат (main repository)
+describe('the end of a chat', () => {
+  it('is kept when the messages just drawn turn out higher than guessed', async () => {
+    const s = await setup();
+    expect(s.size.top).toBe(500);
+    s.size.scroll = 6000;
+    // the event of the feed's own scroll comes when the heights have changed already
+    await s.feed.onScroll();
+    expect(s.feed.atBottom.value).toBe(true);
+    expect(s.size.top).toBe(5500);
+    s.wrapper.unmount();
+  });
+
+  it('is left when the person scrolls up, and taken again at the bottom', async () => {
+    const s = await setup();
+    s.size.top = 300;
+    await s.feed.onScroll();
+    expect(s.feed.atBottom.value).toBe(false);
+    s.size.scroll = 2000;
+    s.size.top = 400;
+    await s.feed.onScroll();
+    expect(s.feed.atBottom.value, 'further down is not yet the end').toBe(false);
+    expect(s.size.top).toBe(400);
+    s.size.top = 1500;
+    await s.feed.onScroll();
+    expect(s.feed.atBottom.value).toBe(true);
+    s.wrapper.unmount();
+  });
+
+  it('is shown when the person sends a message from higher up', async () => {
+    const s = await setup();
+    s.size.top = 200;
+    await s.feed.onScroll();
+    s.session.state.value = sendStarted(s.session.state.value, 'main', { chat: 'ws:c1', text: 'hi', clientId: 'k1' });
+    await flushPromises();
+    expect(s.feed.atBottom.value).toBe(true);
+    expect(s.size.top).toBe(500);
+    s.wrapper.unmount();
+  });
+});

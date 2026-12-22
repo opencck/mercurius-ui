@@ -62,6 +62,8 @@ export function useFeed(o: FeedOptions) {
   const messages = computed(() => conversation.value.messages);
   const list = ref<HTMLElement | null>(null);
   const atBottom = ref(true);
+  /** where the list stood at its last scroll: only a move up takes a chat from its end */
+  let stood = 0;
   const loadingOlder = ref(false);
   const loadingNewer = ref(false);
   /** the window let its newest messages go: the end of the chat is pages away */
@@ -96,6 +98,7 @@ export function useFeed(o: FeedOptions) {
     const el = list.value;
     if (el !== null) {
       el.scrollTop = el.scrollHeight;
+      stood = el.scrollTop;
     }
   };
 
@@ -161,6 +164,13 @@ export function useFeed(o: FeedOptions) {
     }
     const toEnd = el.scrollHeight - el.scrollTop - el.clientHeight;
     // the bottom of a window that is away from the end is not the end of the chat
+    // messages drawn for the first time turn out higher than guessed: the end went down, the person did not go up
+    const pushed = atBottom.value && !away.value && toEnd >= STICK && el.scrollTop >= stood;
+    stood = el.scrollTop;
+    if (pushed) {
+      stickToEnd();
+      return;
+    }
     atBottom.value = !away.value && toEnd < STICK;
     if (el.scrollTop <= STICK) {
       await loadOlder();
@@ -191,6 +201,12 @@ export function useFeed(o: FeedOptions) {
     if (atBottom.value) {
       await nextTick();
       toBottom();
+    }
+  });
+  // what the person sends is seen by them, wherever in the chat they were
+  watch(() => sends.value.length, (now, before) => {
+    if (now > before) {
+      void toLatest();
     }
   });
   // the heights of messages are known only once drawn: a chat at its end stays at its end while they are measured
