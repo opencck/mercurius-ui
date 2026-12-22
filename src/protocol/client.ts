@@ -29,7 +29,7 @@ export type ManageRead =
   | { kind: 'project'; project: number }
   /** own — the member's own MCP, for the owner of the agent too (whose MCP without a project are the agent's) */
   | { kind: 'skills' | 'mcp'; project: number | null; own?: boolean }
-  | { kind: 'agent'; section: Exclude<AgentSection, 'skills' | 'mcp' | 'settings'> };
+  | { kind: 'agent'; section: Exclude<AgentSection, 'skills' | 'mcp' | 'settings'>; devices?: boolean };
 import { isObj, str } from './guard.js';
 import { CALL_TIMEOUT, RPC_CLOSED, RPC_INVALID_PARAMS, RPC_NOT_FOUND, RPC_TIMEOUT, RpcClient, RpcError } from './rpc.js';
 
@@ -420,7 +420,7 @@ export class AppClient {
       case 'mcp':
         return this.typed('manage.mcp', what.own === true && what.project === null ? { own: true } : projectParam(what.project), v => decodeManageMcp(v, words));
       case 'agent':
-        return this.typed('manage.agent', { section: what.section }, decodeManageAgent);
+        return this.typed('manage.agent', { section: what.section, ...(what.devices === true ? { devices: true } : {}) }, decodeManageAgent);
     }
   }
 

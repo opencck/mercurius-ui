@@ -83,6 +83,7 @@ const places = computed<Place[]>(() => {
     { key: 'p.mcp', label: t('manage.mcp'), icon: ICONS.mcp!, group: 'project', read: { kind: 'mcp', project: p } },
   ];
 });
+const listsMachines = computed(() => agent.value.features.includes('machines') && agent.value.member !== null);
 const agentPlaces = computed<Place[]>(() => agent.value.manage.map((s: AgentSection): Place => {
   const base = { key: 'a.' + s, label: t('manage.' + s), icon: ICONS[s] ?? 'i-lucide-box', group: 'agent' as const };
   if (s === 'settings') {
@@ -91,7 +92,8 @@ const agentPlaces = computed<Place[]>(() => agent.value.manage.map((s: AgentSect
   if (s === 'skills' || s === 'mcp') {
     return { ...base, read: { kind: s, project: null } };
   }
-  return { ...base, read: { kind: 'agent', section: s } };
+  // the machines are a list of their own above the devices of the app
+  return { ...base, read: { kind: 'agent', section: s, ...(s === 'machines' && listsMachines.value ? { devices: true } : {}) } };
 }));
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — the daemons of the member's contexts;
 //       those of a project are on its page
@@ -102,7 +104,7 @@ const subagentsPlace = computed<Place[]>(() => (agent.value.features.includes('s
   ? [{ key: 'a.subagents', label: t('subagents.title'), icon: 'i-lucide-git-fork', group: 'agent', read: 'subagents' }]
   : []));
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — the machines of the member's contexts
-const machinesPlace = computed<Place[]>(() => (agent.value.features.includes('machines') && agent.value.member !== null
+const machinesPlace = computed<Place[]>(() => (listsMachines.value && !agent.value.manage.includes('machines')
   ? [{ key: 'a.machines', label: t('machines.title'), icon: 'i-lucide-monitor', group: 'agent', read: 'machines' }]
   : []));
 const machinesContext = ref('');
@@ -112,7 +114,8 @@ watch(() => agent.value.member?.id, (id) => {
     subagentsContext.value = 'member:' + String(id);
   }
   if (machinesContext.value === '' && id !== undefined) {
-    machinesContext.value = 'member:' + String(id);
+    // the owner of the agent begins with every machine, a member with their own
+    machinesContext.value = agent.value.rights.agentOwner ? 'global' : 'member:' + String(id);
   }
 }, { immediate: true });
 const daemonsContext = ref('');
@@ -129,6 +132,8 @@ watch(chosen, (key) => {
   }
 });
 const place = computed(() => all.value.find(p => p.key === chosen.value) ?? all.value[0] ?? null);
+/** the section of the machines: their list stands above the devices of the app */
+const withMachines = computed(() => typeof place.value?.read === 'object' && place.value.read.kind === 'agent' && place.value.read.devices === true);
 const sectionItems = computed(() => all.value.map(p => ({ id: p.key, label: p.label, icon: p.icon, detail: t(p.group === 'project' ? 'manage.group.projectNav' : 'manage.group.agentNav') })));
 /** what the search of a section starts with: what was found by the search of the management */
 const focus = ref('');
@@ -358,6 +363,10 @@ watch(answer, (a) => {
         <SubagentsList v-else-if="place.read === 'subagents'" :session="session" :context="subagentsContext" switchable @context="subagentsContext = $event" />
         <DaemonsList v-else-if="place.read === 'daemons'" :session="session" :context="daemonsContext" switchable @context="daemonsContext = $event" />
         <ModelsBoard v-else-if="board !== null && boarded(place)" :board="board" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
+        <template v-else-if="withMachines">
+          <MachinesList :session="session" :context="machinesContext" switchable class="mb-6" @context="machinesContext = $event" />
+          <ManageSection v-if="view !== null" :key="place.key + focus" :view="view" :query="focus" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
+        </template>
         <p v-else-if="view === null" class="text-sm text-muted">{{ t('manage.loading') }}</p>
         <ManageSection v-else :key="place.key + focus" :view="view" :query="focus" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
       </template>

@@ -11,6 +11,7 @@ import { useStartRun } from '../app/start-run.js';
 import { createViewer, type StartRun } from '../app/viewer.js';
 import type { AppWindow } from '../app/windows.js';
 import { t } from '../i18n.js';
+import { paneKindOf } from '../panes/panes.js';
 import type { FileRef } from '../protocol/index.js';
 import { own, personalChat } from '../state/index.js';
 import ChatMembers from './ChatMembers.vue';
@@ -50,8 +51,13 @@ const drafts = props.drafts ?? createDrafts();
 // spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — одно место на оба вида
 const place = props.place ?? props.win?.place ?? createPlace();
 const tabbed = computed(() => props.win?.enabled.value === true);
-const keptActive = props.win?.self.value.active ?? null;
-const kept: Shown = keptActive !== null && tabbed.value ? { kind: 'chat', id: keptActive } : place.get().shown;
+/** The chat for what the window names as open: a panel of the console is no chat, the first chat beside it is. */
+const chatFor = (open: string | null): string | null =>
+  (open === null || paneKindOf(open) === null ? open : props.win?.self.value.chats.find(c => paneKindOf(c) === null) ?? null);
+const keptActive = chatFor(props.win?.self.value.active ?? null);
+const keptPlace = place.get().shown;
+const kept: Shown = keptActive !== null && tabbed.value ? { kind: 'chat', id: keptActive }
+  : keptPlace?.kind === 'chat' && paneKindOf(keptPlace.id) !== null ? null : keptPlace;
 const keptGone = kept?.kind === 'chat' && agent.value.connection === 'online' && Object.keys(agent.value.chats).length > 0
   && kept.id !== personal.value && !Object.hasOwn(agent.value.chats, kept.id);
 const picked = ref<Shown>(keptGone ? null : kept);
@@ -106,10 +112,11 @@ function closeTab(chat: string): void {
 }
 
 // the open tab of the window is the chat shown: it changes when a tab is taken from or given to another window
-watch(() => props.win?.self.value.active ?? null, (active) => {
+watch(() => props.win?.self.value.active ?? null, (open) => {
   if (!tabbed.value) {
     return;
   }
+  const active = chatFor(open);
   if (active !== null && activeChat.value !== active) {
     pick({ kind: 'chat', id: active });
   } else if (active === null && picked.value?.kind === 'chat' && !(props.win?.self.value.chats ?? []).includes(picked.value.id)) {

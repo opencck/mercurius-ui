@@ -24,7 +24,11 @@ const emit = defineEmits<{ open: [chat: string]; close: [chat: string] }>();
 
 // a panel of the console (jobs, skills of a context…) is kept with the chats of the window, but it is no chat to show here
 const tabs = computed(() => props.win.self.value.chats.filter(c => paneKindOf(c) === null));
-const active = computed(() => props.win.self.value.active);
+const active = computed(() => {
+  const open = props.win.self.value.active;
+  // the console was left on a panel: the chat beside it is the open one here
+  return open !== null && paneKindOf(open) !== null ? tabs.value[0] ?? null : open;
+});
 const over = ref<string | null>(null);
 const unread = (chat: string): number => own(props.session.agent.value.chats, chat)?.unread ?? 0;
 

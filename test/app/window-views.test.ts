@@ -87,6 +87,17 @@ describe('the chat view in a window', () => {
     view.unmount();
   });
 
+  it('opens a chat, not the panel the console was left on', async () => {
+    const s = session([rec('main', ['machines:project:1', 'ws:c1'], { active: 'machines:project:1' })]);
+    const win = createAppWindow({ session: s, host: host('main'), view: 'chat', channel, storage: memoryStorage() });
+    const view = mount(ChatScreen, { props: { session: s, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), win }, global, attachTo: document.body });
+    await flushPromises();
+    expect(view.get('[data-chat-tab="ws:c1"]').attributes('aria-selected')).toBe('true');
+    expect(view.text()).not.toContain('machines:project:1');
+    win.dispose();
+    view.unmount();
+  });
+
   it('opens a chat another window shows as a tab here too', async () => {
     const s = session([rec('main', []), rec('w2', ['ws:c1'], { view: 'console' })]);
     const win = createAppWindow({ session: s, host: host('main'), view: 'chat', channel, storage: memoryStorage() });

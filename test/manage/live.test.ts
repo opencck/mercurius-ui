@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import ManageScreen from '../../src/manage/ManageScreen.vue';
 import { bytesOf, createLive, samplesOf, type LiveState } from '../../src/machines/live.js';
 import MachinesList from '../../src/machines/MachinesList.vue';
 import { decodeDisplays, decodeWatchNext, decodeWatchOpen, type MachineRow, type WatchNext, type WatchOpen } from '../../src/protocol/index.js';
@@ -59,6 +60,16 @@ describe('a live view of a machine', () => {
     expect(decodeWatchNext({ seq: 1, jpeg: 'AAAA', w: 99999, h: 1 })).toEqual({ seq: 1 });
     expect(decodeDisplays({ displays: [{ n: 1, w: 800, h: 600 }, { n: 0 }] })).toEqual({ displays: [{ n: 1, w: 800, h: 600, primary: false }] });
     expect([...samplesOf(bytesOf(btoa('\x00\x40\x00\xc0')))]).toEqual([0.5, -0.5]);
+  });
+
+  it('stands above the devices in the management section', async () => {
+    const session = fakeSession({ chats: [], manage: ['machines'], features: ['manage', 'machines'] });
+    const w = mount(ManageScreen, { props: { session, openLink: () => undefined }, global: { plugins: [ui] } });
+    await flushPromises();
+    expect(session.calls.manage).toHaveBeenCalledWith({ kind: 'agent', section: 'machines', devices: true });
+    expect(w.findAll('[data-manage-place="a.machines"]')).toHaveLength(1);
+    expect(w.find('[data-machines]').exists()).toBe(true);
+    w.unmount();
   });
 
   it('opens under the machine, lets choose the monitor, and ends with the place', async () => {
