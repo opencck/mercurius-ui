@@ -894,11 +894,12 @@ const presetItems = computed(() => [[
     </template>
 
     <DockviewVue v-else class="dockview-theme-dark m-dockview min-h-0 flex-1" :theme="THEME" :disable-floating-groups="true" @ready="onReady">
-      <template #panel-console="{ params }">
+      <template #panel-console="{ params, api: panel }">
         <PanelView v-if="isPanel(params.chat)" :session="session" :chat="params.chat" @context="switchJobs(params.chat, $event)" @skill="openSkill" />
         <ConsolePane
           v-else
           :session="session"
+          :panel="panel"
           :chat="params.chat"
           :zoom="zoomOf(params.chat)"
           v-bind="paneProps(params.chat)"

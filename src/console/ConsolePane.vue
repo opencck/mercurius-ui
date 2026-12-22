@@ -64,6 +64,8 @@ const props = defineProps<{
   download?: ((chat: string, file: FileRef) => void) | null | undefined;
   drafts: Drafts;
   history: InputHistory;
+  /** the panel of the tiling the pane stands in; without it the pane is in sight while it is mounted */
+  panel?: { isVisible: boolean; onDidVisibilityChange: (told: (e: { isVisible: boolean }) => void) => { dispose: () => void } } | undefined;
   /** the size of this console in percent, the member's own for the pane */
   zoom?: number;
 }>();
@@ -183,14 +185,14 @@ onMounted(() => void props.session.open(props.chat));
 onUnmounted(() => props.session.close(props.chat));
 // every pane stays mounted, also behind another tab: only the one in sight is read
 // spec: brief/client-app.md#уведомления-и-отметки (main repository)
-let sight: IntersectionObserver | null = null;
+let sight: { dispose: () => void } | null = null;
 onMounted(() => {
-  if (root.value !== null && typeof IntersectionObserver !== 'undefined') {
-    sight = new IntersectionObserver((seen) => props.session.look(props.chat, seen[seen.length - 1]!.isIntersecting));
-    sight.observe(root.value);
+  if (props.panel !== undefined) {
+    props.session.look(props.chat, props.panel.isVisible);
+    sight = props.panel.onDidVisibilityChange(e => props.session.look(props.chat, e.isVisible));
   }
 });
-onUnmounted(() => sight?.disconnect());
+onUnmounted(() => sight?.dispose());
 watch(text, (v) => props.drafts.set(props.chat, v));
 // a text with a secret is not kept as a draft: closing now loses it
 useUnsaved(() => sending.value || files.value.length > 0 || recorder.state.value === 'recording' || (text.value.trim() !== '' && mayCarrySecret(text.value)));

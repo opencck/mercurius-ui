@@ -48,6 +48,20 @@ describe('a console pane', () => {
     expect(lines[1]).toContain('All up.');
   });
 
+  it('is read only while its panel is in sight', () => {
+    // spec: brief/client-app.md#уведомления-и-отметки (main repository)
+    const session = fakeSession({ chats: [chat('ws:c1')], pages: {} });
+    const told: ((e: { isVisible: boolean }) => void)[] = [];
+    let gone = 0;
+    const panel = { isVisible: false, onDidVisibilityChange: (cb: (e: { isVisible: boolean }) => void) => (told.push(cb), { dispose: () => { gone++; } }) };
+    const view = pane(session, { panel });
+    expect(session.calls.look.mock.calls, 'behind another tab from the start').toEqual([['ws:c1', false]]);
+    told[0]!({ isVisible: true });
+    expect(session.calls.look).toHaveBeenLastCalledWith('ws:c1', true);
+    view.unmount();
+    expect(gone).toBe(1);
+  });
+
   it('folds finished steps and long output', async () => {
     const long = Array.from({ length: 90 }, (_, i) => 'line ' + String(i)).join('\n');
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [message('m1', { text: long })] } });
