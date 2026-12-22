@@ -6,6 +6,7 @@ import type { Session } from '../app/session.js';
 import { windowItems } from '../app/windows-menu.js';
 import type { AppWindow } from '../app/windows.js';
 import { t } from '../i18n.js';
+import { paneKindOf } from '../panes/panes.js';
 import { own } from '../state/index.js';
 import './words.js';
 
@@ -21,7 +22,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ open: [chat: string]; close: [chat: string] }>();
 
-const tabs = computed(() => props.win.self.value.chats);
+// a panel of the console (jobs, skills of a context…) is kept with the chats of the window, but it is no chat to show here
+const tabs = computed(() => props.win.self.value.chats.filter(c => paneKindOf(c) === null));
 const active = computed(() => props.win.self.value.active);
 const over = ref<string | null>(null);
 const unread = (chat: string): number => own(props.session.agent.value.chats, chat)?.unread ?? 0;

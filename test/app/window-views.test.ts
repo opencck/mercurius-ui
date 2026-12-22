@@ -76,6 +76,17 @@ describe('the chat view in a window', () => {
     view.unmount();
   });
 
+  it('shows no tab for a panel of the console the window keeps with its chats', async () => {
+    // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — a panel is a pane of the console, not a chat
+    const s = session([rec('main', ['skills:project:1', 'ws:c1'])]);
+    const win = createAppWindow({ session: s, host: host('main'), view: 'chat', channel, storage: memoryStorage() });
+    const view = mount(ChatScreen, { props: { session: s, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), win }, global, attachTo: document.body });
+    await flushPromises();
+    expect(view.findAll('[data-chat-tab]').map(t => t.attributes('data-chat-tab'))).toEqual(['ws:c1']);
+    win.dispose();
+    view.unmount();
+  });
+
   it('opens a chat another window shows as a tab here too', async () => {
     const s = session([rec('main', []), rec('w2', ['ws:c1'], { view: 'console' })]);
     const win = createAppWindow({ session: s, host: host('main'), view: 'chat', channel, storage: memoryStorage() });
