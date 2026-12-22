@@ -216,7 +216,13 @@ export function decodeManageSkills(v: unknown, words: (key: string) => string, p
   return { title: words('manage.skills.project'), actions: decodeActions(v.actions), blocks };
 }
 
-/** `manage.mcp` → the connected servers (state, error, tools, names of secrets) and the ones that can be connected. */
+/** The places of MCP connections from the nearest: a block each. `other` — a server that names no place. */
+export const MCP_PLACES = ['machine_project', 'project', 'machine', 'member', 'global', 'other'] as const;
+
+/**
+ * `manage.mcp` → the connected servers (state, error, tools, names of secrets) by the place each comes from, and the
+ * installed ones that can be connected.
+ */
 export function decodeManageMcp(v: unknown, words: (key: string) => string): ManageView | null {
   if (!isObj(v) || !Array.isArray(v.items)) {
     return null;
@@ -229,17 +235,21 @@ export function decodeManageMcp(v: unknown, words: (key: string) => string): Man
       names(m.tools) === '' ? '' : words('manage.tools') + ': ' + names(m.tools),
       names(m.secrets) === '' ? '' : words('manage.secrets') + ': ' + names(m.secrets),
       bool(m.pending) === true ? words('manage.waitsApproval') : '',
-      // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — the context of the entry
-      text(m.source) === '' ? '' : words('manage.source.' + text(m.source)),
     ];
-    return row(text(m.name), parts.filter(p => p !== '').join(' · '), stateOf(m.state), decodeActions(m.actions));
+    return { source: text(m.source), row: row(text(m.name), parts.filter(p => p !== '').join(' · '), stateOf(m.state), decodeActions(m.actions)) };
   });
+  // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — откуда MCP: a block for each place
+  const known = new Set<string>(MCP_PLACES);
+  const places = MCP_PLACES.map(place => block(
+    words('manage.mcpPlace.' + place),
+    rows.filter(r => (known.has(r.source) ? r.source : 'other') === place).map(r => r.row),
+  )).filter(b => b.rows.length > 0);
   const available = list(v.available).map(m => row(text(m.name), text(m.about), null, decodeActions(m.actions)));
   return {
     title: words('manage.mcp'),
     actions: decodeActions(v.actions),
-    // the connected ones always (an empty block says there are none), the available ones when there are some
-    blocks: [block(words('manage.connected'), rows), ...(available.length > 0 ? [block(words('manage.available'), available)] : [])],
+    // an empty block says there are none connected; the available ones when there are some
+    blocks: [...(places.length > 0 ? places : [block(words('manage.connected'), [])]), ...(available.length > 0 ? [block(words('manage.available'), available)] : [])],
   };
 }
 

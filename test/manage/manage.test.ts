@@ -51,6 +51,22 @@ describe('the reads of management', () => {
     expect(decodeSections(['keys', 'skills', 'evil'])).toEqual(['skills', 'keys']);
   });
 
+  // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) — откуда MCP
+  it('shows the MCP connections by the place each comes from, the nearest first', () => {
+    const mcp = decodeManageMcp({ items: [
+      { name: 'ssh', state: 'running', source: 'project' },
+      { name: 'notes-m28', state: 'running', source: 'machine_project', about: 'desk · machine #28' },
+      { name: 'odd', state: 'running', source: 'elsewhere' },
+    ], available: [{ name: 'mail', about: '' }] }, words)!;
+    expect(mcp.blocks.map(b => [b.title, b.rows.map(r => r.title)])).toEqual([
+      ['manage.mcpPlace.machine_project', ['notes-m28']],
+      ['manage.mcpPlace.project', ['ssh']],
+      ['manage.mcpPlace.other', ['odd']],
+      ['manage.available', ['mail']],
+    ]);
+    expect(decodeManageMcp({ items: [], available: [] }, words)!.blocks.map(b => [b.title, b.rows.length])).toEqual([['manage.connected', 0]]);
+  });
+
   it('shows a secret setting as set, and changes it with a hidden input', () => {
     const view = settingsView(sampleSettings, words);
     const key = view.blocks.find(b => b.title === 'keys')!.rows[0]!;

@@ -10,7 +10,7 @@
 import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
 import { decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
-import { decodeMachines, type MachineRow } from './machines.js';
+import { decodeDisplays, decodeMachines, decodeWatchNext, decodeWatchOpen, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen } from './machines.js';
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
 import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
@@ -464,6 +464,33 @@ export class AppClient {
 
   async browserTabAct(context: string, id: string, action: BrowserTabAction): Promise<{ ok: boolean; text: string }> {
     return this.typed('browser.tab', { context, id, action }, decodeBrowserTabAct);
+  }
+
+  /** Disconnects a machine for good, forgets a disconnected one, takes its folder from a project or gives it back. */
+  async machineAct(context: string, id: number, action: MachineAction): Promise<{ ok: true }> {
+    return this.typed('machine.act', { context, id, action }, v => (isObj(v) && v.ok === true ? { ok: true as const } : null));
+  }
+
+  // the live screen and sound of a machine (spec: brief/connections.md#живой-экран-и-звук)
+  async machineDisplays(context: string, id: number): Promise<{ displays: MachineDisplay[] }> {
+    return this.typed('machine.displays', { context, id }, decodeDisplays);
+  }
+
+  async machineWatchOpen(context: string, id: number, kind: 'screen' | 'audio', target: string): Promise<WatchOpen> {
+    return this.typed('machine.watch.open', { context, id, kind, target }, decodeWatchOpen);
+  }
+
+  /** Waits up to ten seconds for a picture after `after`, or for more sound. */
+  async machineWatchNext(watch: string, after: number): Promise<WatchNext> {
+    return this.typed('machine.watch.next', { watch, after }, decodeWatchNext);
+  }
+
+  async machineWatchClose(watch: string): Promise<{ ok: true }> {
+    return this.typed('machine.watch.close', { watch }, v => (isObj(v) && v.ok === true ? { ok: true as const } : null));
+  }
+
+  async machineWatcherForget(id: number, member: number, kind: 'screen' | 'audio'): Promise<{ ok: true }> {
+    return this.typed('machine.watcher.forget', { id, member, kind }, v => (isObj(v) && v.ok === true ? { ok: true as const } : null));
   }
 
   /** The machines of a context: on the line or not, what they share, their skills given and waiting. */
