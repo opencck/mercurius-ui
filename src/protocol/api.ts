@@ -26,6 +26,8 @@ export type Hello = {
   rights: { agentOwner: boolean };
   /** what this server offers beyond the base of the protocol (marks, members, project, info); an older one — none */
   features: string[];
+  /** how the addresses of runs begin in the messages of this agent; an older server names none */
+  runLinks?: string[];
   /** the sections of the agent this member may manage (`manage` feature); none — an older server or no right */
   manage: AgentSection[];
 };
@@ -189,7 +191,7 @@ export function decodeHello(v: unknown): Hello | null {
     || limits.text === null || limits.files === null || limits.page === null || limits.chats === null) {
     return null;
   }
-  return { protocol, epoch, member: { id: memberId, name: name ?? '' }, messengers, limits: limits as Limits, rights: { agentOwner }, features, manage: decodeSections(v.manage) };
+  return { protocol, epoch, member: { id: memberId, name: name ?? '' }, messengers, limits: limits as Limits, rights: { agentOwner }, features, runLinks: strings(v.runLinks, 512, 8) ?? [], manage: decodeSections(v.manage) };
 }
 
 export function decodeChat(v: unknown): ChatItem | null {

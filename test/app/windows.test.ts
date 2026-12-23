@@ -236,6 +236,22 @@ describe('windows of the app', () => {
     expect(main.self.value).toMatchObject({ chats: ['ws:a'], project: 2 });
   });
 
+  it('another window belongs to the project of its record, whatever its views say before or after it is read', async () => {
+    const s = session([rec('main', [], { project: 1 }), rec('w2', ['ws:a'], { project: 1 })]);
+    const items = s.agent.value.windows;
+    const windows = (over: object) => s.set(st => ({ ...st, agents: { ...st.agents, main: { ...st.agents.main!, windows: { ...items, ...over } } } }));
+    windows({ items: [], loaded: false });
+    const other = createAppWindow({ session: s, host: host('w2'), view: 'console', channel: bus()({}), storage: memoryStorage() });
+    made = [other];
+    other.place.set({ shown: null, project: null });
+    windows({ loaded: true });
+    await nextTick();
+    expect(other.self.value.project).toBe(1);
+    other.place.set({ shown: { kind: 'chat', id: 'ws:b' }, project: 2 });
+    expect(other.self.value.project, 'a chat of another project opened here does not move the window').toBe(1);
+    expect(other.place.get()).toEqual({ shown: { kind: 'chat', id: 'ws:b' }, project: 1 });
+  });
+
   it('closes in the web the windows of the project left, kept', async () => {
     vi.useFakeTimers();
     const s = session([rec('main', [], { project: 1 }), rec('w-a', ['ws:a'], { project: 1 })]);

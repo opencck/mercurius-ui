@@ -36,6 +36,8 @@ export type AgentState = {
   messengers: string[];
   /** what the server offers beyond the base of the protocol (`app.hello`) */
   features: string[];
+  /** how the addresses of runs begin in the messages of this agent */
+  runLinks: string[];
   /** the sections of the agent this member may manage */
   manage: AgentSection[];
   projects: Record<number, Project>;
@@ -82,7 +84,7 @@ const without = <T>(r: Record<string, T>, key: string): Record<string, T> => rec
 export const emptyState = (): ClientState => ({ agents: record(), current: null });
 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
-  id, title, server, connection: 'idle', detail: null, greeted: false, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], manage: [],
+  id, title, server, connection: 'idle', detail: null, greeted: false, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], runLinks: [], manage: [],
   projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false, choices: record(), sidebar: { version: 0, stale: false },
   windows: { items: [], loaded: false, stale: 0 }, jobs: 0, panels: {},
 });
@@ -136,7 +138,7 @@ export const connectionChanged = (s: ClientState, id: string, connection: State,
   withAgent(s, id, a => ({ ...a, connection, detail: detail ?? null, greeted: connection === 'online' && a.greeted }));
 
 export const helloReceived = (s: ClientState, id: string, hello: Hello): ClientState =>
-  withAgent(s, id, a => ({ ...a, greeted: true, member: hello.member, rights: hello.rights, limits: hello.limits, messengers: hello.messengers, features: hello.features, manage: hello.manage }));
+  withAgent(s, id, a => ({ ...a, greeted: true, member: hello.member, rights: hello.rights, limits: hello.limits, messengers: hello.messengers, features: hello.features, runLinks: hello.runLinks ?? [], manage: hello.manage }));
 
 /**
  * What the device kept from the last time, shown before the link is up: the member, the projects, the chats and the

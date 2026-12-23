@@ -46,6 +46,9 @@ export default defineComponent({
       if (resolve !== undefined) {
         out.resolveImage = resolve;
       }
+      if (given.ownLink !== undefined) {
+        out.ownLink = given.ownLink;
+      }
       return out;
     });
 

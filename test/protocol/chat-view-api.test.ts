@@ -18,6 +18,9 @@ describe('the answers the chat view reads', () => {
     expect(decodeHello(hello)?.features).toEqual([]);
     expect(decodeHello({ ...hello, features: ['marks', 'info'] })?.features).toEqual(['marks', 'info']);
     expect(decodeHello({ ...hello, features: 'marks' })).toBeNull();
+    expect(decodeHello(hello)?.runLinks).toEqual([]);
+    expect(decodeHello({ ...hello, runLinks: ['https://a.example/?run='] })?.runLinks).toEqual(['https://a.example/?run=']);
+    expect(decodeHello({ ...hello, runLinks: 'x' })?.runLinks, 'nothing the app cannot live without').toEqual([]);
   });
 
   it('reads the members of a chat and of a project', () => {

@@ -257,10 +257,14 @@ export function createAppWindow(options: {
   /** a view of this window told its project: a record kept by another device does not change it */
   let told = false;
   const place: PlaceStore = {
-    get: () => stored.get(),
+    get: () => (main ? stored.get() : { ...stored.get(), project: self.value.project }),
     set(p) {
-      told = true;
       stored.set(p);
+      if (!main) {
+        // another window belongs to the project of its record: what its views show does not move it to another one
+        return;
+      }
+      told = true;
       if (p.project !== self.value.project) {
         update({ project: p.project });
       }

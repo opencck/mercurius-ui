@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import { computed, ref } from 'vue';
 import type { Session } from '../app/session.js';
@@ -11,7 +12,12 @@ import './words.js';
 // The project of the console view: "without a project" first, then the projects by name, each with its unread, and a
 // search by parts of the name.
 // spec: brief/client-app.md#вид-консоль (main repository) — меню проектов
-const props = defineProps<{ session: Session; project: number | null }>();
+const props = defineProps<{
+  session: Session;
+  project: number | null;
+  /** the window belongs to this project: its name alone, nothing to choose */
+  fixed?: boolean;
+}>();
 const emit = defineEmits<{ pick: [project: number | null] }>();
 
 const NONE = 'none';
@@ -39,7 +45,11 @@ function pick(id: string): void {
 </script>
 
 <template>
-  <UPopover v-model:open="open" :content="{ align: 'start', sideOffset: 4, collisionPadding: 8 }">
+  <span v-if="fixed" class="flex max-w-48 min-w-0 items-center gap-1.5 px-1 text-sm text-muted" :title="t('console.project') + ': ' + name" data-console-project-name>
+    <UIcon :name="project === null ? 'i-lucide-user' : 'i-lucide-folder'" class="size-4 shrink-0" />
+    <span class="truncate">{{ name }}</span>
+  </span>
+  <UPopover v-else v-model:open="open" :content="{ align: 'start', sideOffset: 4, collisionPadding: 8 }">
     <UButton
       size="sm" color="neutral" variant="outline" :icon="project === null ? 'i-lucide-user' : 'i-lucide-folder'" trailing-icon="i-lucide-chevron-down"
       class="max-w-48 min-w-0" :title="t('console.project') + ': ' + name" :aria-label="t('console.project') + ': ' + name" data-console-project

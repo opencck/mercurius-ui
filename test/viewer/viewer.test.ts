@@ -98,6 +98,8 @@ describe('what the panel shows', () => {
     expect(viewer.target.value, 'it belongs to no chat on the screen').not.toBeNull();
     await view.get('[data-viewer-chat]').trigger('click');
     expect(view.emitted('open')).toEqual([['telegram:42']]);
+    await view.setProps({ here: 'telegram:42' });
+    expect(view.find('[data-viewer-chat]').exists(), 'opened from a message of that very chat').toBe(false);
     viewer.keep(null);
     expect(viewer.target.value).toBeNull();
     view.unmount();
@@ -171,6 +173,9 @@ describe('what the panel shows', () => {
     await flushPromises();
     press(view.get('[data-viewer]').element);
     press(opener);
+    const link = document.body.appendChild(document.createElement('a'));
+    link.dataset.runLink = '';
+    press(link);
     expect(viewer.target.value, 'a press inside, and of what opens it, is not one past it').not.toBeNull();
     press(past);
     expect(viewer.target.value).toBeNull();

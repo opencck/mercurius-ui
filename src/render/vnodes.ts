@@ -19,6 +19,8 @@ export interface RenderContext {
   openLink?: (url: string) => void;
   /** the address to show an image from when the source is the application's own file; null — not ours, show text */
   resolveImage?: (src: string) => string | null;
+  /** what the application itself opens for an address, with no question; null — an address like any other */
+  ownLink?: (url: string) => (() => void) | null;
 }
 
 export const RENDER_CONTEXT: InjectionKey<RenderContext> = Symbol('mercurius.render');
@@ -28,24 +30,26 @@ function link(href: string | null, children: VNodeChild[], ctx: RenderContext): 
   if (href === null) {
     return h('span', { class: 'm-md-link-off' }, children);
   }
-  if (open === undefined) {
+  const mine = ctx.ownLink?.(href) ?? null;
+  if (mine === null && open === undefined) {
     // nobody to ask: the address is shown so it can be copied
     return h('span', { class: 'm-md-link-off' }, [...children, ' (', href, ')']);
   }
+  const go = mine ?? ((): void => open?.(href));
   return h('a', {
     class: 'm-md-link',
     role: 'link',
     tabindex: 0,
-    title: href,
-    'data-href': href,
+    // the address of a thing the application shows itself is not where the link leads
+    ...(mine === null ? { title: href, 'data-href': href } : { 'data-run-link': '' }),
     onClick: (e: MouseEvent) => {
       e.preventDefault();
-      open(href);
+      go();
     },
     onKeydown: (e: KeyboardEvent) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        open(href);
+        go();
       }
     },
   }, children);

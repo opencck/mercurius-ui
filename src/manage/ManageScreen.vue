@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useMedia } from '../app/media.js';
 import { createPlace, type PlaceStore } from '../app/place.js';
 import { personalChat, type Session } from '../app/session.js';
+import { useRunLinks } from '../app/run-links.js';
 import { createViewer } from '../app/viewer.js';
 import MessageText from '../components/MessageText.js';
 import PickList from '../components/PickList.vue';
@@ -243,6 +244,7 @@ async function load(): Promise<void> {
 
 // spec: brief/client-app.md#просмотр-скилла (main repository) — a skill stands at the side of the list, not over it
 const viewer = createViewer();
+useRunLinks({ session: () => props.session, viewer });
 const wide = useMedia('(min-width: 1280px)');
 const narrow = useMedia('(max-width: 767px)');
 function openSkill(name: string): void {

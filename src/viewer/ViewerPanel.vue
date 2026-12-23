@@ -29,6 +29,8 @@ const props = defineProps<{
   download?: ((chat: string, file: FileRef) => void) | null | undefined;
   /** the view can open the chat of a run */
   opensChats?: boolean;
+  /** the chat on the screen: a run of it needs no way to its chat */
+  here?: string | null;
   /** a link in the text of a skill; without it links are text */
   openLink?: ((url: string) => void) | undefined;
 }>();
@@ -113,7 +115,7 @@ function onEsc(e: KeyboardEvent): void {
   }
 }
 /** What opens the panel closes it by itself when pressed again: a press there is not one past the panel. */
-const OPENERS = '[data-console-whole], [data-code-whole], [data-console-file], [data-manage-action="skill_show"]';
+const OPENERS = '[data-console-whole], [data-code-whole], [data-console-file], [data-run-link], [data-manage-action="skill_show"]';
 /** The panel lies over the consoles: a press past it puts it away, as anything that lies over a page. */
 function onPress(e: PointerEvent): void {
   if (target.value !== null && at.value === 'over' && e.target instanceof Element && root.value?.contains(e.target) === false
@@ -170,7 +172,7 @@ function onKey(e: KeyboardEvent): void {
         <p v-if="run === undefined" class="m-quiet p-3">{{ t('loading') }}</p>
         <p v-else-if="run === null" class="m-quiet p-3" data-viewer-none>{{ t('viewer.noDetails') }}</p>
         <template v-else>
-          <button v-if="opensChats && chatOfRun !== null" type="button" class="m-system m-press px-3 pt-3" data-viewer-chat @click="emit('open', chatOfRun)">{{ t('viewer.toChat') }}</button>
+          <button v-if="opensChats && chatOfRun !== null && chatOfRun !== here" type="button" class="m-system m-press px-3 pt-3" data-viewer-chat @click="emit('open', chatOfRun)">{{ t('viewer.toChat') }}</button>
           <ViewerSteps :key="'run' + String(target.run)" ref="stepsView" :steps="run.steps" :focus="target.focus === null ? null : 's' + String(target.focus)" :detail-of="detailOf" />
         </template>
       </template>

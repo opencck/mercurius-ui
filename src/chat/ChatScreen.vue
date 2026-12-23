@@ -7,6 +7,7 @@ import type { Images } from '../app/images.js';
 import { createPlace, type PlaceStore, type Shown } from '../app/place.js';
 import type { Session } from '../app/session.js';
 import { useMedia } from '../app/media.js';
+import { useRunLinks } from '../app/run-links.js';
 import { useStartRun } from '../app/start-run.js';
 import { createViewer, type StartRun } from '../app/viewer.js';
 import type { AppWindow } from '../app/windows.js';
@@ -80,6 +81,7 @@ const viewer = createViewer();
 const wide = useMedia('(min-width: 1280px)');
 watch(activeChat, chat => viewer.keep(chat));
 useStartRun({ session: () => props.session, viewer, start: () => props.startRun ?? null, started: () => emit('startedRun') });
+useRunLinks({ session: () => props.session, viewer });
 
 function openChat(id: string): void {
   narrowOpen.value = false;
@@ -249,7 +251,7 @@ watch(() => agent.value.connection === 'online', (online) => {
       <ProjectPage v-else-if="shown?.kind === 'project'" :session="session" :project="shown.id" @open="openChat" @sidebar="narrowOpen = true" @members="membersOf = $event" />
       <p v-else class="flex flex-1 items-center justify-center text-sm text-muted">{{ t('state.' + agent.connection) }}</p>
     </div>
-    <ViewerPanel :viewer="viewer" :session="session" :images="images" :download="download" :mode="wide ? 'side' : 'full'" opens-chats @open="openFromRun" />
+    <ViewerPanel :viewer="viewer" :session="session" :images="images" :download="download" :mode="wide ? 'side' : 'full'" opens-chats :here="activeChat" @open="openFromRun" />
     <ChatMembers v-if="membersItem !== null && membersItem.kind === 'shared'" :open="true" :session="session" :chat="membersItem" @close="membersOf = null" />
   </div>
 </template>

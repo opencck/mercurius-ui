@@ -23,6 +23,7 @@ import type { FileRef } from '../protocol/index.js';
 import { layoutKey, own, personalChat } from '../state/index.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import ChatMenu from './ChatMenu.vue';
+import { useRunLinks } from '../app/run-links.js';
 import { useStartRun } from '../app/start-run.js';
 import { createViewer, type StartRun } from '../app/viewer.js';
 import { windowItems } from '../app/windows-menu.js';
@@ -83,6 +84,14 @@ const history = props.history ?? createInputHistory();
 // spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — одно место на оба вида
 const place = props.place ?? props.win?.place ?? createPlace();
 const projectId = ref<number | null>(place.get().project ?? props.win?.self.value.project ?? null);
+// the project is chosen in the first window; another one belongs to the project of its record, which it may read after
+// it opened (spec: brief/client-app.md#окна-приложения)
+const bound = computed(() => props.win?.main === false);
+watch(() => (bound.value ? props.win?.self.value.project ?? null : undefined), (of) => {
+  if (of !== undefined) {
+    projectId.value = of;
+  }
+}, { immediate: true, flush: 'sync' });
 // the window learns the project shown at once: the unread on the icon of the app is of it
 place.set({ shown: place.get().shown, project: projectId.value });
 /** the chat of the active pane of the tiling */
@@ -96,6 +105,7 @@ const tab = ref<string | null>(null);
 const viewer = createViewer();
 const openSkill = (project: number | null, name: string): void => viewer.open({ kind: 'skill', chat: '', project, name });
 useStartRun({ session: () => props.session, viewer, start: () => props.startRun ?? null, started: () => emit('startedRun') });
+useRunLinks({ session: () => props.session, viewer });
 const paletteOpen = ref(false);
 const query = ref('');
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -489,7 +499,7 @@ watch(() => agent.value.connection === 'online', (online) => {
 });
 // the window knows its tabs: it reads its layout now
 watch(() => props.win?.ready.value === true, (known) => {
-  if (known && !ready) {
+  if (known && !ready && !reading) {
     void load();
   }
 });
@@ -839,7 +849,7 @@ const presetItems = computed(() => [[
 <template>
   <div ref="screen" class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip" data-console-screen>
     <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default px-3 py-1.5">
-      <ProjectMenu :session="session" :project="projectId" @pick="projectId = $event" />
+      <ProjectMenu :session="session" :project="projectId" :fixed="bound" @pick="projectId = $event" />
       <ChatMenu :session="session" :project="projectId" :opened="opened" @pick="openChat($event)" />
       <UButton size="sm" icon="i-lucide-square-terminal" data-console-new @click="newConsole('right')">{{ t('console.new') }}</UButton>
       <PanelMenu :kinds="menuKinds" :opened="openedKinds" @pick="newPanel($event)" />

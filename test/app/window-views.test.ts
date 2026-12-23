@@ -12,7 +12,7 @@ import ConsoleScreen from '../../src/console/ConsoleScreen.vue';
 import { useLang } from '../../src/i18n.js';
 import type { AppWindowRecord } from '../../src/protocol/windows.js';
 import { memoryStorage } from '../../src/settings/index.js';
-import { windowKept, windowRemoved, windowsLoaded } from '../../src/state/index.js';
+import { chatsLoaded, projectsLoaded, windowKept, windowRemoved, windowsLoaded } from '../../src/state/index.js';
 import { chat, fakeSession, message } from '../chat/fake-session.js';
 
 const global = { plugins: [ui] };
@@ -131,6 +131,36 @@ describe('the chat view in a window', () => {
 });
 
 describe('the console view in a window', () => {
+  it('another window names its project and offers no other; it takes the project of its record read after it opened', async () => {
+    window.matchMedia = ((q: string) => ({ matches: true, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+    const items = [rec('main', [], { project: 3 }), rec('w2', ['ws:c1'], { view: 'console', project: 3 })];
+    const s = session([]);
+    s.state.value = projectsLoaded(chatsLoaded(s.state.value, 'main', [chat('ws:c1', { title: 'Notes', project: 3 })]), 'main', [{ id: 3, name: 'Cartoons' } as never]);
+    s.state.value = { ...s.state.value, agents: { ...s.state.value.agents, main: { ...s.state.value.agents.main!, windows: { items: [], loaded: false, stale: 0 } } } };
+    const show = async (id: string) => {
+      const win = createAppWindow({ session: s, host: host(id), view: 'console', channel, storage: memoryStorage() });
+      const storage = memoryStorage();
+      const view = mount(ConsoleScreen, { props: { session: s, images, openLink: () => undefined, drafts: createDrafts(storage), history: createInputHistory(storage), win }, global, attachTo: document.body });
+      await flushPromises();
+      return { win, view };
+    };
+    const { win, view } = await show('w2');
+    s.state.value = windowsLoaded(s.state.value, 'main', items);
+    await flushPromises();
+    expect(win.self.value.project).toBe(3);
+    expect(s.calls.layout.mock.calls.every(c => c[0] === 3 && c[1] === 'w2'), 'no layout of another project is read').toBe(true);
+    expect(view.findAll('[role="tab"]').map(t => t.attributes('data-console-tab-chat'))).toEqual(['ws:c1']);
+    expect(view.find('[data-console-project]').exists()).toBe(false);
+    expect(view.get('[data-console-project-name]').text()).toBe('Cartoons');
+    win.dispose();
+    view.unmount();
+
+    const first = await show('main');
+    expect(first.view.find('[data-console-project]').exists(), 'the first window chooses').toBe(true);
+    first.win.dispose();
+    first.view.unmount();
+  });
+
   it('reads the layout of its window, starts with its tabs and lets a console taken elsewhere go', async () => {
     window.matchMedia = ((q: string) => ({ matches: true, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
     const s = session([rec('main', []), rec('w2', ['ws:c1', 'ws:c2'], { view: 'console' })]);
