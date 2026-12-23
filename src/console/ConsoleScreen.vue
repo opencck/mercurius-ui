@@ -83,6 +83,8 @@ const history = props.history ?? createInputHistory();
 // spec: brief/client-app.md#вид-чат-и-вид-консоль (main repository) — одно место на оба вида
 const place = props.place ?? props.win?.place ?? createPlace();
 const projectId = ref<number | null>(place.get().project ?? props.win?.self.value.project ?? null);
+// the window learns the project shown at once: the unread on the icon of the app is of it
+place.set({ shown: place.get().shown, project: projectId.value });
 /** the chat of the active pane of the tiling */
 const activeWide = ref<string | null>(null);
 const api = shallowRef<DockviewApi | null>(null);

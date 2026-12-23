@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import ProjectMenu from '../../src/console/ProjectMenu.vue';
 import ui from '@nuxt/ui/vue-plugin';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearDrafts, createDrafts } from '../../src/app/drafts.js';
 import { createInputHistory } from '../../src/app/history.js';
 import { createImages } from '../../src/app/images.js';
@@ -44,6 +44,14 @@ describe('the place shown, kept for both views', () => {
     place.set({ shown: { kind: 'chat', id: 'ws:c2' }, project: 8 });
     clearDrafts(storage);
     expect(createPlace(storage).get(), 'signing out forgets it').toEqual({ shown: null, project: null });
+  });
+
+  it('tells the window the project the console view opens on, also without a console in it', () => {
+    const place = createPlace(memoryStorage());
+    place.set({ shown: { kind: 'chat', id: 'ws:c9' }, project: 5 });
+    const set = vi.spyOn(place, 'set');
+    mount(ConsoleScreen, { props: { session: fakeSession({ chats, projects }), images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), history: createInputHistory(memoryStorage()), place }, global });
+    expect(set).toHaveBeenCalledWith({ shown: { kind: 'chat', id: 'ws:c9' }, project: 5 });
   });
 
   it('opens the chat view on the chat kept and tells the chat and its project picked there', async () => {

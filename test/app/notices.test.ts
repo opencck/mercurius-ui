@@ -2,7 +2,7 @@ import { mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { describe, expect, it } from 'vitest';
 import { nextTick, ref } from 'vue';
-import { titleWith, unreadAll, watchNotices, type Notice, type NoticeKind } from '../../src/app/notices.js';
+import { titleWith, unreadAll, unreadOfProject, watchNotices, type Notice, type NoticeKind } from '../../src/app/notices.js';
 import NoticeSettings from '../../src/components/NoticeSettings.vue';
 import { createSettings, memoryStorage } from '../../src/settings/index.js';
 import { eventReceived, own, type AgentState, type ClientState } from '../../src/state/index.js';
@@ -74,6 +74,17 @@ describe('what is told while the person is away', () => {
     expect(titleWith(3, 'Mercurius')).toBe('(3) Mercurius');
     expect(titleWith(99, 'Mercurius')).toBe('(99+) Mercurius');
     expect(titleWith(0, 'Mercurius')).toBe('Mercurius');
+  });
+
+  it('counts the unread of the project chosen for the icon of the app', () => {
+    const agent = fakeSession({ chats: [
+      chat('ws:c1', { unread: 2 }), chat('ws:c2', { unread: 1, project: 8 }), chat('ws:c3', { unread: 5, project: 8 }),
+      chat('ws:c4', { unread: 4, project: 8, archived: true }), chat('ws:c5', { unread: 7, project: 5 }),
+    ] }).agent.value;
+    expect(unreadOfProject(agent, 8)).toBe(6);
+    expect(unreadOfProject(agent, null), 'without a project — the chats of none').toBe(2);
+    expect(unreadOfProject(agent, 99)).toBe(0);
+    expect(unreadOfProject(null, 8)).toBe(0);
   });
 
   it('offers a switch for each kind, the words of people off at first', async () => {

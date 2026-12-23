@@ -254,9 +254,12 @@ export function createAppWindow(options: {
     save();
   }
 
+  /** a view of this window told its project: a record kept by another device does not change it */
+  let told = false;
   const place: PlaceStore = {
     get: () => stored.get(),
     set(p) {
+      told = true;
       stored.set(p);
       if (p.project !== self.value.project) {
         update({ project: p.project });
@@ -449,7 +452,7 @@ export function createAppWindow(options: {
     } else if (!adopted) {
       adopted = true;
       ready.value = true;
-      self.value = kept;
+      self.value = told ? { ...kept, project: self.value.project } : kept;
     } else if (saving === 0 && saveTimer === null && JSON.stringify([kept.chats, kept.active]) !== JSON.stringify([self.value.chats, self.value.active])) {
       // Every device of the member keeps its first window as `main`: a record written by another device is not a move.
       // A tab goes only when another window of the member holds it now — moved, never copied.

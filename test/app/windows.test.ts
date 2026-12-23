@@ -1,5 +1,6 @@
 // spec: brief/client-app.md#окна-приложения (main repository)
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
 import { createAppWindow, webWindowHost, type AppWindow, type WindowChannel, type WindowHost } from '../../src/app/windows.js';
 import type { AppWindowRecord } from '../../src/protocol/windows.js';
 import { memoryStorage } from '../../src/settings/index.js';
@@ -221,6 +222,18 @@ describe('windows of the app', () => {
     // the windows of project 1 are kept for the next time
     await settle(1000);
     expect(s.agent.value.windows.items.map(w => w.id)).toEqual(['main', 'w-a', 'w-b']);
+  });
+
+  it('keeps the project it shows when its record was written by another device', async () => {
+    const s = session([rec('main', ['ws:a'], { project: 1 })]);
+    const items = s.agent.value.windows;
+    s.set(st => ({ ...st, agents: { ...st.agents, main: { ...st.agents.main!, windows: { ...items, items: [], loaded: false } } } }));
+    const main = createAppWindow({ session: s, host: host('main'), view: 'console', channel: bus()({}), storage: memoryStorage() });
+    made = [main];
+    main.place.set({ shown: null, project: 2 });
+    s.set(st => ({ ...st, agents: { ...st.agents, main: { ...st.agents.main!, windows: { ...items, loaded: true } } } }));
+    await nextTick();
+    expect(main.self.value).toMatchObject({ chats: ['ws:a'], project: 2 });
   });
 
   it('closes in the web the windows of the project left, kept', async () => {

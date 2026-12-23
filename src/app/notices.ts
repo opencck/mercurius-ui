@@ -72,9 +72,14 @@ export function watchNotices(
   });
 }
 
-/** Unread messages of every chat not in the archive, up to 99: for the title of the page and the icon of the app. */
-export const unreadAll = (agent: AgentState | null): number =>
-  Math.min(99, Object.values(agent?.chats ?? {}).reduce((n, c) => n + (c.archived ? 0 : c.unread), 0));
+const unreadOf = (agent: AgentState | null, counts: (project: number | null) => boolean): number =>
+  Math.min(99, Object.values(agent?.chats ?? {}).reduce((n, c) => n + (c.archived || !counts(c.project) ? 0 : c.unread), 0));
+
+/** Unread messages of every chat not in the archive, up to 99: for the title of the page. */
+export const unreadAll = (agent: AgentState | null): number => unreadOf(agent, () => true);
+
+/** The same of the project chosen in the window, null — of the chats without a project: for the icon of the app. */
+export const unreadOfProject = (agent: AgentState | null, project: number | null): number => unreadOf(agent, p => p === project);
 
 /** The title of a page with the number of unread messages before it. */
 export const titleWith = (unread: number, title: string): string => (unread > 0 ? `(${unread >= 99 ? '99+' : unread}) ${title}` : title);
