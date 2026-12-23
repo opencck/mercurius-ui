@@ -14,6 +14,7 @@ import { own, personalChat, type Step } from '../state/index.js';
 import ViewerFile from './ViewerFile.vue';
 import ViewerSkill from './ViewerSkill.vue';
 import ViewerSteps from './ViewerSteps.vue';
+import { watchRun } from './watch.js';
 import './words.js';
 
 // What a feed only names, whole: the steps of a turn, code, changes, a file. One panel for both views; the view says
@@ -46,14 +47,34 @@ const covers = computed(() => at.value !== 'side');
 
 /** the run of a link: undefined — being read, null — none for this member */
 const run = ref<RunSteps | null | undefined>(undefined);
-watch(target, async (v) => {
+const going = computed(() => target.value?.kind === 'run' && run.value?.going === true);
+/** how near the end of the panel still counts as the end */
+const NEAR = 40;
+watch(target, (v, _, onCleanup) => {
   run.value = undefined;
-  if (v?.kind === 'run') {
-    const got = await props.session.runSteps(v.run);
-    if (target.value === v) {
-      run.value = got;
-    }
+  if (v?.kind !== 'run') {
+    return;
   }
+  onCleanup(watchRun({
+    read: () => props.session.runSteps(v.run),
+    online: () => props.session.agent.value.connection === 'online',
+    show: (got) => {
+      // a run that goes on is watched from its end; who scrolled up to read is left there
+      const box = root.value?.querySelector<HTMLElement>('[data-viewer-scroll]') ?? null;
+      const follow = run.value === undefined
+        ? got?.going === true && v.focus === null
+        : box !== null && box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
+      run.value = got;
+      if (follow) {
+        void nextTick(() => {
+          const end = root.value?.querySelector<HTMLElement>('[data-viewer-scroll]');
+          if (end != null) {
+            end.scrollTop = end.scrollHeight;
+          }
+        });
+      }
+    },
+  }));
 }, { immediate: true });
 const chatOfRun = computed(() => (target.value?.kind === 'run' ? run.value?.chat ?? null : null));
 
@@ -72,7 +93,7 @@ const steps = computed<Step[]>(() => {
 });
 const title = computed(() => {
   const v = target.value;
-  return v === null ? '' : v.kind === 'steps' || v.kind === 'run' ? t('viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'skill' ? v.name : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
+  return v === null ? '' : v.kind === 'steps' || v.kind === 'run' ? t(going.value ? 'viewer.stepsGoing' : 'viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'skill' ? v.name : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
 });
 const detailOf = (step: number) => {
   const v = target.value;

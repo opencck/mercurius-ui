@@ -5,6 +5,7 @@ import { nextTick } from 'vue';
 import { createImages, isTextFile, MAX_TEXT, mediaBound, textOf } from '../../src/app/images.js';
 import { createViewer } from '../../src/app/viewer.js';
 import type { FileRef, StepDetail } from '../../src/protocol/index.js';
+import { WATCH_MS } from '../../src/viewer/watch.js';
 import ViewerPanel from '../../src/viewer/ViewerPanel.vue';
 import { chat, fakeSession, message } from '../chat/fake-session.js';
 
@@ -103,6 +104,50 @@ describe('what the panel shows', () => {
     viewer.keep(null);
     expect(viewer.target.value).toBeNull();
     view.unmount();
+  });
+
+  // spec: brief/client-app.md#панель-просмотра (main repository) — a run that goes on is watched, not read once
+  it('watches a run that goes on: new steps come by themselves, until it ends or the panel is closed', async () => {
+    vi.useFakeTimers();
+    try {
+      const { session, viewer, view } = panel();
+      const done = (id: string) => ({ id, title: id, state: 'done', info: info({ fold: true, detail: 7 }) });
+      const now = { id: 'r1', title: 'now', state: 'running', info: info({ detail: null }) };
+      const ids = () => view.findAll('[data-viewer-step]').map(l => l.attributes('data-viewer-step'));
+      session.calls.runSteps.mockResolvedValueOnce({ chat: null, going: true, steps: [now] } as never);
+      viewer.open({ kind: 'run', chat: '', run: 7, focus: null });
+      await flushPromises();
+      expect(ids()).toEqual(['r1']);
+      expect(view.get('[data-viewer-step="r1"]').attributes('data-state')).toBe('running');
+      expect(view.get('[data-viewer-title]').text()).toContain('goes on');
+
+      session.calls.runSteps.mockResolvedValueOnce({ chat: null, going: true, steps: [done('s1'), { ...now, id: 'r2' }] } as never);
+      await vi.advanceTimersByTimeAsync(WATCH_MS);
+      expect(ids()).toEqual(['s1', 'r2']);
+      await view.get('[data-viewer-step="s1"]').trigger('click');
+
+      session.calls.runSteps.mockResolvedValueOnce(null);
+      await vi.advanceTimersByTimeAsync(WATCH_MS);
+      expect(ids(), 'one refused reading takes nothing away').toEqual(['s1', 'r2']);
+
+      session.calls.runSteps.mockResolvedValueOnce({ chat: null, going: false, steps: [done('s1'), done('s2')] } as never);
+      await vi.advanceTimersByTimeAsync(WATCH_MS);
+      expect(ids()).toEqual(['s1', 's2']);
+      expect(view.get('[data-viewer-step="s1"]').attributes('aria-expanded'), 'what was opened stays open').toBe('true');
+      expect(view.get('[data-viewer-title]').text()).not.toContain('goes on');
+      await vi.advanceTimersByTimeAsync(WATCH_MS * 5);
+      expect(session.calls.runSteps).toHaveBeenCalledTimes(4);
+
+      session.calls.runSteps.mockResolvedValue({ chat: null, going: true, steps: [now] } as never);
+      viewer.open({ kind: 'run', chat: '', run: 8, focus: null });
+      await flushPromises();
+      viewer.close();
+      await vi.advanceTimersByTimeAsync(WATCH_MS * 5);
+      expect(session.calls.runSteps, 'closed: nobody watches').toHaveBeenCalledTimes(5);
+      view.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says the same of a run that is not there and of one of another member', async () => {

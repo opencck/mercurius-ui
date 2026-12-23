@@ -131,11 +131,14 @@ export function decodeStepDetail(v: unknown): StepDetail | null {
   };
 }
 
-/** The steps of a run read by its number; `chat` — where it went, when the member has that chat in the app. */
-export type RunSteps = { chat: string | null; steps: Step[] };
+/**
+ * The steps of a run read by its number; `chat` — where it went, when the member has that chat in the app; `going` — the
+ * run goes on: more steps may come, those that run now stand at the end (an older agent does not say).
+ */
+export type RunSteps = { chat: string | null; going: boolean; steps: Step[] };
 
 export function decodeRunSteps(v: unknown): RunSteps | null {
-  return isObj(v) && Array.isArray(v.steps) ? { chat: optStr(v.chat, 200) ?? null, steps: steps(v.steps).steps ?? [] } : null;
+  return isObj(v) && Array.isArray(v.steps) ? { chat: optStr(v.chat, 200) ?? null, going: v.going === true, steps: steps(v.steps).steps ?? [] } : null;
 }
 
 /** A context a conversation of a private chat can work in: the member's own, the shared one of the owners, a project. */

@@ -157,7 +157,7 @@ describe('the session of a carrier', () => {
     const step = { step: 's3', state: 'done', tool: 'write_file', kind: 'edit', target: 'a.ts', note: '+1 −0', detail: 3 };
     const answers = (features: string[]) => fakeAgent({
       'app.hello': () => ({ ...HELLO, features }), 'chats.list': () => ({ items: [] }),
-      'run.steps': p => { if (p.run !== 7) { throw new Error('not_found'); } return { run: 7, chat: 'telegram:42', steps: [step] }; },
+      'run.steps': p => { if (p.run !== 7) { throw new Error('not_found'); } return { run: 7, chat: 'telegram:42', going: true, steps: [step, { ...step, step: 'r1', state: 'running', detail: null }] }; },
       'run.step': () => ({ files: [], command: 'ls', exit: 0, output: ['a'], total: 1 }),
     });
     const [old, agent] = [answers(['steps']), answers(['steps', 'runs'])];
@@ -166,7 +166,7 @@ describe('the session of a carrier', () => {
       session.start('wss://a.example/connect/ws');
       await settle();
       const got = await session.runSteps(7);
-      expect(got === null ? null : [got.chat, got.steps.map(s => s.id)]).toEqual(a === old ? null : ['telegram:42', ['s3']]);
+      expect(got === null ? null : [got.chat, got.going, got.steps.map(s => `${s.id} ${s.state}`)]).toEqual(a === old ? null : ['telegram:42', true, ['s3 done', 'r1 running']]);
       expect(await session.runSteps(8)).toBeNull();
       expect((await session.runStep(7, 3))?.command ?? null).toBe(a === old ? null : 'ls');
       session.stop();

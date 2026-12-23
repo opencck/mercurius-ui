@@ -5,6 +5,7 @@ import { addWords } from '../i18n.js';
 addWords({
   en: {
     'viewer.steps': 'Steps of the turn',
+    'viewer.stepsGoing': 'Steps of the turn · goes on',
     'viewer.toChat': 'Open the chat of this run',
     'viewer.code': 'Code',
     'viewer.changes': 'Changes',
@@ -32,6 +33,7 @@ addWords({
   },
   ru: {
     'viewer.steps': 'Шаги хода',
+    'viewer.stepsGoing': 'Шаги хода · идёт',
     'viewer.toChat': 'Открыть чат этого хода',
     'viewer.code': 'Код',
     'viewer.changes': 'Изменения',
@@ -59,6 +61,7 @@ addWords({
   },
   zh: {
     'viewer.steps': '本轮步骤',
+    'viewer.stepsGoing': '本轮步骤 · 进行中',
     'viewer.toChat': '打开此次运行的聊天',
     'viewer.code': '代码',
     'viewer.changes': '更改',
