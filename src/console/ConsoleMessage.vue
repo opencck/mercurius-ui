@@ -69,7 +69,7 @@ const number = (rows: { text: string }[][], r: number, j: number): number => row
       <p v-if="p.kind === 'reply' && (!follows || p.quote !== null)" class="m-line m-quiet" data-console-reply><span>↳</span><span class="truncate">{{ short(p.quote ?? replied?.text ?? '…') }}</span></p>
       <p v-else-if="p.kind === 'text' && person" class="m-request flex gap-2 px-1" :class="mine ? '' : 'm-request-other'" data-console-request>
         <span class="shrink-0 select-none"><span v-if="!mine" class="m-strong mr-[1ch]">{{ message.name }}</span>›</span>
-        <span class="min-w-0"><CodeBlock v-if="json !== null" :text="json" lang="json" /><template v-else>{{ p.text }}</template><span v-if="message.editedAt !== null" class="m-quiet"> ({{ t('edited') }})</span></span>
+        <span class="min-w-0"><CodeBlock v-if="json !== null" :text="json" lang="json" /><template v-else>{{ p.text }}</template></span>
       </p>
       <div v-else-if="p.kind === 'text'" class="m-line" data-console-answer>
         <span class="m-dot">●</span>
@@ -79,7 +79,6 @@ const number = (rows: { text: string }[][], r: number, j: number): number => row
           <button v-if="lines.length > LINES_SHOWN" type="button" class="m-quiet m-press" data-console-more @click.stop="emit('toggle', 'text')">
             {{ whole ? t('console.less') : fill('console.more', { n: lines.length }) }}
           </button>
-          <span v-if="message.editedAt !== null" class="m-dim">({{ t('edited') }})</span>
         </div>
       </div>
       <ConsoleAttachment

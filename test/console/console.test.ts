@@ -301,15 +301,16 @@ describe('a console pane', () => {
     expect(other.find('[data-console-confirm]').exists()).toBe(false);
   });
 
-  it('names another person before the sign of a request, and shows what a message answers and that it was edited', async () => {
+  it('names another person before the sign of a request, and shows what a message answers, with no mark that it was edited', async () => {
     const session = fakeSession({ chats: [chat('ws:c1', { kind: 'shared' })], pages: { 'ws:c1': [
-      message('m1', { text: 'The first answer' }),
+      message('m1', { text: 'The first answer', editedAt: '' }),
       message('m1a', { text: 'Straight after', replyTo: 'm1' }),
       message('m2', { author: 'person', member: 7, name: 'Bob', text: 'and then?', replyTo: 'm1', editedAt: '2026-12-16T10:00:00Z' }),
     ] } });
     const view = pane(session, { group: true });
     await flushPromises();
-    expect(view.get('[data-console-request]').text().replace(/\s+/g, ' ')).toBe('Bob›and then? (edited)');
+    expect(view.get('[data-console-request]').text().replace(/\s+/g, ' ')).toBe('Bob›and then?');
+    expect(view.text(), 'the agent writes its messages further as it works: the mark would say nothing').not.toContain('edited');
     expect(view.findAll('[data-console-reply]').map(r => r.text()), 'an answer right under needs no words').toEqual(['↳The first answer']);
   });
 

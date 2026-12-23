@@ -120,7 +120,6 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
           <div class="relative max-w-[85%] min-w-0 rounded-lg px-3 py-2" :class="mine(m) ? 'bg-primary/15' : 'bg-elevated'">
             <p v-if="!mine(m)" class="mb-1 text-xs text-dimmed">
               <span class="font-medium" :class="m.author === 'bot' ? 'text-primary' : ''">{{ nameOf(m) }}</span>
-              <span v-if="m.editedAt !== null"> · {{ t('edited') }}</span>
             </p>
             <button v-if="m.replyTo !== null" type="button" class="mb-1 block w-full border-s-2 border-primary/60 ps-2 text-start text-xs text-muted" data-quote @click="showQuoted(m.replyTo!)">
               <template v-if="byId.get(m.replyTo!) !== undefined">
