@@ -49,12 +49,14 @@ export type Conversation = {
   /** when the turn that goes on began, by this device's clock; null — not known */
   since: number | null;
   usage: Record<string, number | string> | null;
+  /** the messages sent during a turn the model has not got yet (spec: brief/client-app.md#отзыв-сообщения) */
+  waiting: string[];
   /** the last answer to a press of a button */
   answer: { text: string; alert: boolean } | null;
 };
 
 export const emptyConversation = (chat: string): Conversation =>
-  ({ chat, messages: [], older: undefined, newer: null, missed: 0, late: [], streams: [], status: 'idle', since: null, usage: null, answer: null });
+  ({ chat, messages: [], older: undefined, newer: null, missed: 0, late: [], streams: [], status: 'idle', since: null, usage: null, waiting: [], answer: null });
 
 /**
  * The messages of a conversation within the bound. Past it the oldest go, and with them the cursor of the older page:
@@ -134,7 +136,9 @@ export function pageLoaded(c: Conversation, page: HistoryPage, older: boolean): 
     const after = [...c.messages, ...c.late].filter(m => !ids.has(m.id) && m.at === null);
     // an end of the work missed while away is told by the page; an agent that does not say leaves what is known
     const work = page.working === undefined ? {} : page.working === null ? { status: 'idle' as const, since: null } : { status: 'working' as const, since: sinceOf(page.working) };
-    return withMessages({ ...c, ...work, newer: null, missed: 0, late: [], streams: c.streams.filter(s => s.done) }, [...page.items, ...after], page.next);
+    // one that came live and is not on the page may have been said to wait after the page was answered
+    const waiting = [...(page.waiting ?? []), ...c.waiting.filter(w => after.some(m => m.id === w))];
+    return withMessages({ ...c, ...work, waiting, newer: null, missed: 0, late: [], streams: c.streams.filter(s => s.done) }, [...page.items, ...after], page.next);
   }
   const known = new Set(c.messages.map(m => m.id));
   const fresh = page.items.filter(m => !known.has(m.id));
@@ -202,7 +206,7 @@ export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Con
       return { ...c, messages };
     }
     case 'delete':
-      return { ...c, messages: c.messages.filter(m => m.id !== e.id), late: c.late.some(m => m.id === e.id) ? c.late.filter(m => m.id !== e.id) : c.late };
+      return { ...c, messages: c.messages.filter(m => m.id !== e.id), waiting: c.waiting.filter(w => w !== e.id), late: c.late.some(m => m.id === e.id) ? c.late.filter(m => m.id !== e.id) : c.late };
     case 'file':
       // a file of the bot is fetched by the id of its message (files.get): the content of the event is not kept
       return upsert(c, {
@@ -250,11 +254,17 @@ export function eventApplied(c: Conversation, e: ChatEvent, agentName = ''): Con
       messages[at] = { ...old, files: old.files.map(f => (f.file === e.file ? { ...f, transcript: e.text } : f)) };
       return { ...c, messages };
     }
+    case 'note':
+      return { ...c, waiting: [...c.waiting.filter(w => w !== e.message), ...(e.state === 'waiting' ? [e.message] : [])] };
     case 'ack':
     case 'typing':
       return c;
   }
 }
+
+/** Of the messages asked back (`asked`) those of `gone` left the chat, the rest are with the agent. */
+export const takenBack = (c: Conversation, asked: string[], gone: string[]): Conversation =>
+  ({ ...c, messages: c.messages.filter(m => !gone.includes(m.id)), late: c.late.filter(m => !gone.includes(m.id)), waiting: c.waiting.filter(w => !asked.includes(w)) });
 
 /** The draft of a stream that has not ended, if any: the answer being written. */
 export const liveStream = (c: Conversation): StreamDraft | null => c.streams.findLast(s => !s.done) ?? null;

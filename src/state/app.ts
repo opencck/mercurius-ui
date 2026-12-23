@@ -10,7 +10,7 @@ import type { ChatItem, Hello, HistoryPage, Limits, Project, Receipt } from '../
 import type { Outgoing } from '../protocol/client.js';
 import type { State } from '../protocol/connection.js';
 import type { ChatEvent, ChatMessage, Notice } from '../protocol/events.js';
-import { aroundLoaded, emptyConversation, eventApplied, newerLoaded, pageLoaded, type Conversation } from './conversation.js';
+import { aroundLoaded, emptyConversation, eventApplied, newerLoaded, pageLoaded, takenBack, type Conversation } from './conversation.js';
 
 export type PendingSend = Outgoing & {
   /** sending — no receipt yet; sent — the receipt came, the message has not shown yet; failed — the server refused it */
@@ -216,6 +216,10 @@ export const aroundReceived = (s: ClientState, id: string, chat: string, page: H
 /** An event of a chat, once (AppClient numbers them). */
 export const eventReceived = (s: ClientState, id: string, event: ChatEvent, agentName = ''): ClientState =>
   withAgent(s, id, a => settle(withConversation(a, event.chat, c => eventApplied(c, event, agentName)), event.chat));
+
+/** Messages were asked back: `gone` left the chat, the others wait no more. */
+export const messagesWithdrawn = (s: ClientState, id: string, chat: string, asked: string[], gone: string[]): ClientState =>
+  withAgent(s, id, a => withConversation(a, chat, c => takenBack(c, asked, gone)));
 
 export const noticeReceived = (s: ClientState, id: string, notice: Notice): ClientState =>
   withAgent(s, id, a => {

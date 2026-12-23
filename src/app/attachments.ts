@@ -13,6 +13,8 @@ export interface Attachments {
   take(list: FileList | File[] | null | undefined): void;
   /** A file of the message with what is known of it beyond the file (a video taken by the camera: its length). */
   add(file: File, extra?: { duration?: number }): void;
+  /** Files the message had before: put after those there, whatever their number — the send tells one too many. */
+  put(list: Attachment[]): void;
   remove(index: number): void;
   clear(): void;
 }
@@ -52,6 +54,9 @@ export function useAttachments(o: { canAttach: () => boolean; max: () => number;
           break;
         }
       }
+    },
+    put(list) {
+      files.value = [...files.value, ...list];
     },
     remove(index) {
       files.value = files.value.filter((_, j) => j !== index);

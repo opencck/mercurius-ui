@@ -63,7 +63,7 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
   return {
     look: () => undefined,
     suggestModels: () => Promise.resolve([]),
-    stepDetail: () => Promise.resolve(null),
+    withdraw: () => Promise.resolve([]), unqueue: () => [], stepDetail: () => Promise.resolve(null),
     state, agent, error: ref(''), active: ref(null), canAttach: true,
     start() {}, usePolicy() {}, stop() {}, open: () => Promise.resolve(), close() {}, seen() {}, older: () => Promise.resolve(), newer: () => Promise.resolve(), latest: () => Promise.resolve(), around: () => Promise.resolve(false),
     send: () => true, retry() {}, drop() {}, stopRun: () => Promise.resolve(), press: () => Promise.resolve(),

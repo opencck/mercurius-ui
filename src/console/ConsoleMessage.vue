@@ -37,6 +37,8 @@ const props = defineProps<{
   /** the number typed for a choice, not confirmed yet */
   picked: number | null;
   opened: ReadonlySet<string>;
+  /** the model has not got it yet */
+  waiting?: boolean;
   images?: Images | undefined;
   openLink: (url: string) => void;
   resolveImage: (src: string) => string | null;
@@ -100,5 +102,6 @@ const number = (rows: { text: string }[][], r: number, j: number): number => row
         </div>
       </div>
     </template>
+    <p v-if="waiting" class="m-quiet px-1" data-waiting>— {{ t('waiting.mark') }}</p>
   </div>
 </template>

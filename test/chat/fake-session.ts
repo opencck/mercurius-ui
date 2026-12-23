@@ -82,6 +82,8 @@ function makeCalls() {
     refreshProjects: vi.fn(() => Promise.resolve()),
     retry: vi.fn(),
     drop: vi.fn(),
+    withdraw: vi.fn((_chat: string, _messages: string[]) => Promise.resolve<import('../../src/protocol/index.js').Withdrawn[] | null>([])),
+    unqueue: vi.fn((_chat: string) => [] as { text: string; replyTo: string | null; quote: string | null }[]),
     press: vi.fn(() => Promise.resolve()),
     layout: vi.fn((_project: number | null, _window?: string) => Promise.resolve<{ layout: Record<string, unknown>; version: number; dropped: string[] } | null>({ layout: {}, version: 0, dropped: [] })),
     windows: vi.fn(() => Promise.resolve<AppWindowRecord[] | null>(null)),

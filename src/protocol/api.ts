@@ -2,7 +2,7 @@
 // that pass and drops the rest; an answer whose own shape is wrong is an error of the call.
 // spec: brief/client-app.md#устройство-протокола (main repository)
 import { decodeSections, type AgentSection } from './manage.js';
-import { steps, type Step, decodeEvent, decodeMessage, MAX_ID, MAX_NAME, type ChatEvent, type ChatMessage } from './events.js';
+import { steps, type Step, decodeEvent, decodeMessage, MAX_ID, MAX_MESSAGE_TEXT, MAX_NAME, type ChatEvent, type ChatMessage } from './events.js';
 import { bool, int, isObj, optStr, str, type Obj } from './guard.js';
 
 export class BadAnswer extends Error {
@@ -60,7 +60,13 @@ export type ChatItem = {
 
 /** `working` — since when the agent works in the chat, null — it does not; absent — the agent does not say */
 /** `prev` — the cursor of the newer page, in the answer of a page asked after a row; null — the page reaches the end */
-export type HistoryPage = { items: ChatMessage[]; next: number | null; prev?: number | null; working?: string | null };
+/** `waiting` — on the newest page: the messages the model has not got yet */
+export type HistoryPage = { items: ChatMessage[]; next: number | null; prev?: number | null; working?: string | null; waiting?: string[] };
+/** A message taken back: its words and its files, uploaded again as they were; `lost` — the names of files that are gone. */
+export type Withdrawn = {
+  message: string; text: string; replyTo: string | null; quote: string | null;
+  files: { file: string; name: string; mime: string | null; size: number; kind: string }[]; lost: string[];
+};
 export type Receipt = { ack: string; duplicate: boolean };
 export type Since = { snapshot: true } | { snapshot: false; events: ChatEvent[] };
 export type Layout = { layout: Obj; version: number; dropped: string[] };
@@ -249,10 +255,44 @@ export function decodePage(v: unknown, agentName = ''): HistoryPage | null {
   const next = v.next === null || v.next === undefined ? null : int(v.next, 1);
   const working = v.working === undefined ? undefined : optStr(v.working, 40);
   const prev = v.prev === null || v.prev === undefined ? null : int(v.prev, 1);
+  const waiting = v.waiting === undefined ? null : strings(v.waiting, MAX_ID, 1000);
   if ((v.next !== null && v.next !== undefined && next === null) || (v.prev !== null && v.prev !== undefined && prev === null)) {
     return null;
   }
-  return { items: list, next, ...(v.prev === undefined ? {} : { prev }), ...(working === undefined ? {} : { working }) };
+  return { items: list, next, ...(v.prev === undefined ? {} : { prev }), ...(working === undefined ? {} : { working }), ...(waiting === null ? {} : { waiting }) };
+}
+
+/** The answer to `chat.withdraw`. */
+export function decodeWithdrawn(v: unknown): Withdrawn[] | null {
+  if (!isObj(v) || !Array.isArray(v.withdrawn) || v.withdrawn.length > 50) {
+    return null;
+  }
+  const out: Withdrawn[] = [];
+  for (const w of v.withdrawn as unknown[]) {
+    if (!isObj(w) || !Array.isArray(w.files) || w.files.length > 100) {
+      return null;
+    }
+    const message = str(w.message, MAX_ID);
+    const text = str(w.text, MAX_MESSAGE_TEXT);
+    const replyTo = optStr(w.replyTo, MAX_ID);
+    const quote = optStr(w.quote, MAX_MESSAGE_TEXT);
+    const lost = strings(w.lost, MAX_NAME, 100);
+    const files: Withdrawn['files'] = [];
+    for (const f of w.files as unknown[]) {
+      const file = isObj(f) ? str(f.file, MAX_ID) : null;
+      const name = isObj(f) ? str(f.name, MAX_NAME) : null;
+      const mime = isObj(f) ? optStr(f.mime, 200) : undefined;
+      if (!isObj(f) || file === null || file === '' || name === null || mime === undefined) {
+        return null;
+      }
+      files.push({ file, name, mime, size: int(f.size, 0) ?? 0, kind: str(f.kind, 32) ?? 'document' });
+    }
+    if (message === null || text === null || replyTo === undefined || quote === undefined || lost === null) {
+      return null;
+    }
+    out.push({ message, text, replyTo, quote, files, lost });
+  }
+  return out;
 }
 
 export function decodeReceipt(v: unknown): Receipt | null {
@@ -290,7 +330,7 @@ export function decodeSince(v: unknown, chat: string): Since | null {
   return { snapshot: false, events };
 }
 
-const KNOWN: ReadonlySet<string> = new Set(['message', 'edit', 'delete', 'file', 'stream.start', 'stream.delta', 'stream.step', 'stream.stop', 'status', 'usage']);
+const KNOWN: ReadonlySet<string> = new Set(['message', 'edit', 'delete', 'file', 'stream.start', 'stream.delta', 'stream.step', 'stream.stop', 'status', 'usage', 'note']);
 
 export function decodeLayout(v: unknown): Layout | null {
   if (!isObj(v) || !isObj(v.layout)) {

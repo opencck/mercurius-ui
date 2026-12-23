@@ -18,6 +18,7 @@ import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import type { ChatItem, ChatMessage } from '../protocol/index.js';
 import { useCommands } from '../app/feed.js';
+import { useRecall } from '../app/recall.js';
 import { useNextMessage } from '../app/next-message.js';
 import { useUnsaved } from '../app/guards.js';
 import { canRecord, createRecorder, type Recording } from '../app/recorder.js';
@@ -58,6 +59,8 @@ const settings = useSettings();
 const talk = useConversation(props.session, () => props.chat, { options: () => conversationOptions(settings) });
 const talking = computed(() => talk.phase.value !== 'idle');
 const sending = ref(false);
+// spec: brief/client-app.md#отзыв-сообщения (main repository)
+const recall = useRecall({ session: props.session, chat: () => props.chat, text, attachments, drafts: props.drafts, group: () => props.item !== null && props.item.kind !== 'private', enabled: () => true, working: () => working.value });
 const picker = ref<HTMLInputElement | null>(null);
 
 watch(() => props.chat, (chat, before) => {
@@ -170,7 +173,7 @@ async function submit(): Promise<void> {
   sending.value = true;
   const sent = await props.session.send(chat, text.value, {
     ...(files.value.length > 0 ? { files: files.value } : {}),
-    ...(props.replyTo === null ? {} : { replyTo: props.replyTo.id, ...(props.quote ? { quote: props.quote } : {}) }),
+    ...(props.replyTo === null ? recall.reply() : { replyTo: props.replyTo.id, ...(props.quote ? { quote: props.quote } : {}) }),
   });
   if (props.chat !== chat) {
     // the person moved to another chat while the files went: its draft stays, the sent chat's draft goes
@@ -182,6 +185,7 @@ async function submit(): Promise<void> {
   sending.value = false;
   if (sent) {
     next.drop();
+    recall.done();
     text.value = '';
     attachments.clear();
     emit('clearReply');
@@ -192,7 +196,7 @@ function onKey(e: KeyboardEvent): void {
   if (e.isComposing) {
     return;
   }
-  if (suggestKey(e) || next.key(e)) {
+  if (suggestKey(e) || next.key(e) || recall.key(e)) {
     e.preventDefault();
   } else if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
@@ -254,6 +258,15 @@ function onPick(e: Event): void {
       <UploadProgress v-if="session.uploading.value[chat] !== undefined" class="mb-2" :uploading="session.uploading.value[chat]!" @cancel="session.cancelUpload(chat)" />
       <p v-if="problem !== ''" class="mb-2 text-xs text-error" data-problem>{{ problem }}</p>
       <p v-if="talk.problem.value !== ''" class="mb-2 text-xs text-error" data-conversation-problem>{{ talk.problem.value }}</p>
+      <p v-if="recall.count.value > 0 || recall.editing.value || recall.notice.value !== ''" class="mb-2 flex flex-wrap items-center gap-x-3 text-xs text-muted" data-recall>
+        <template v-if="recall.count.value > 0">
+          <span class="inline-flex items-center gap-1"><UIcon name="i-lucide-clock" />{{ fill('waiting.line', { n: recall.count.value }) }}</span>
+          <UButton size="xs" variant="link" icon="i-lucide-pencil" title="↑" data-recall-edit @click="recall.edit()">{{ t('waiting.edit') }}</UButton>
+          <UButton size="xs" variant="link" color="neutral" icon="i-lucide-undo-2" title="Ctrl+X" data-recall-discard @click="recall.discard()">{{ t('waiting.discard') }}</UButton>
+        </template>
+        <span v-if="recall.notice.value !== ''" role="status" data-recall-notice>{{ recall.notice.value }}</span>
+        <span v-if="recall.editing.value && working" data-recall-editing>{{ t('waiting.editing') }}</span>
+      </p>
       <p v-if="place !== null" class="mb-2 text-xs text-muted" data-to-messenger>{{ fill('toMessenger', { messenger: t('kind.' + (place === 'telegram' || place === 'slack' ? place : 'place')) }) }}</p>
       <form class="flex items-end gap-2" @submit.prevent="submit">
         <input ref="picker" type="file" multiple class="hidden" @change="onPick" />

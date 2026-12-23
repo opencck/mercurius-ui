@@ -7,14 +7,14 @@ import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-mo
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
-  type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type SidebarNodes, type State, type RunSteps, type StepDetail,
+  type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type Withdrawn, type SidebarNodes, type State, type RunSteps, type StepDetail,
   type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen, type BrowserTabAction, type BrowserTabRow,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
 import { fill } from '../chat/words.js';
 import { offlineWriter, QUEUE_FRESH, readOffline, type OfflineStore } from './offline.js';
 import {
-  agentAdded, chatMarked, chatsLoaded, layoutLoaded, sidebarLoaded, windowKept, windowRemoved, windowsLoaded, connectionChanged, emptyState, eventReceived, helloReceived, newAgent, noticeReceived,
+  agentAdded, chatMarked, chatsLoaded, layoutLoaded, sidebarLoaded, windowKept, windowRemoved, windowsLoaded, connectionChanged, emptyState, messagesWithdrawn, eventReceived, helloReceived, newAgent, noticeReceived,
   aroundReceived, newerReceived, offlineRestored, own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
   unreadBumped, type AgentState, type ClientState,
 } from '../state/index.js';
@@ -25,7 +25,7 @@ export const AGENT = 'main';
 export const AGENT_NAME = 'Mercurius';
 /** a file the person attaches: the bytes the carrier sends by the ticket path */
 /** `duration` — how long a video taken by the camera plays (spec: brief/client-app.md#фото-и-видео-с-камеры) */
-export type Attachment = { name: string; size: number; type: string; blob: Blob; voice?: { duration: number }; duration?: number };
+export type Attachment = { name: string; size: number; type: string; blob: Blob; voice?: { duration: number }; duration?: number; /** the agent has the bytes already under this id (a message taken back) */ uploaded?: string };
 /**
  * Sends the bytes of an upload to its ticket path (`PUT /api/app/files/<token>`); false — not sent. `sent` is told how many
  * bytes went; the signal stops it.
@@ -41,6 +41,8 @@ const READ_EVERY = 2000;
 const STEPS_KEPT = 64;
 /** the refusal of the server for a step that is not there or not this member's to see */
 const NO_STEP = 'not_found';
+/** the most messages the agent takes back at once */
+const WITHDRAW_MAX = 50;
 /** what changed is written to the device at most this often */
 const KEEP_EVERY = 1000;
 const systemLater = systemClock;
@@ -117,6 +119,10 @@ export interface Session {
   send(chat: string, text: string, options?: SendOptions): boolean | Promise<boolean>;
   retry(clientId: string): void;
   drop(clientId: string): void;
+  /** Takes back messages the model has not got; one not in the answer is with the agent. null — refused, the error is told. */
+  withdraw(chat: string, messages: string[]): Promise<Withdrawn[] | null>;
+  /** Takes the texts that never left this device out of its queue. */
+  unqueue(chat: string): { text: string; replyTo: string | null; quote: string | null }[];
   stopRun(chat: string): Promise<void>;
   press(chat: string, messageId: string, data: string): Promise<void>;
   refreshChats(): Promise<void>;
@@ -372,6 +378,8 @@ export function createSession(options: SessionOptions): Session {
    * What the device kept is shown first and the sends it kept wait for the link again, with their own clientId; the
    * link starts after that, so nothing it brings is overwritten by older data.
    */
+  /** sends kept from the last time: whether the agent has them is not known */
+  const kept = new Set<string>();
   const restored: Promise<void> = (async () => {
     const store = options.offline;
     if (store === undefined) {
@@ -383,6 +391,7 @@ export function createSession(options: SessionOptions): Session {
     }
     apply(s => offlineRestored(s, AGENT, data));
     for (const { at, error: refused, ...outgoing } of data.queue) {
+      kept.add(outgoing.clientId);
       apply(s => sendStarted(s, AGENT, outgoing));
       if (refused !== undefined) {
         // the server refused it before: it waits for the person, not for the link
@@ -546,14 +555,16 @@ export function createSession(options: SessionOptions): Session {
     }
     const ids = new Map<Attachment, string>();
     const stop = new AbortController();
-    const total = files.reduce((n, f) => n + f.size, 0);
+    const fresh = files.filter(f => f.uploaded === undefined);
+    files.forEach(f => f.uploaded !== undefined && ids.set(f, f.uploaded));
+    const total = fresh.reduce((n, f) => n + f.size, 0);
     let done = 0;
     const tell = (f: Attachment, sent: number): void => {
       uploading.value = { ...uploading.value, [chat]: { name: f.name, sent: done + Math.min(sent, f.size), total } };
     };
     stops.set(chat, stop);
     try {
-      for (const f of [...files].sort((a, b) => Number(b.size > MAX_UPLOAD) - Number(a.size > MAX_UPLOAD))) {
+      for (const f of [...fresh].sort((a, b) => Number(b.size > MAX_UPLOAD) - Number(a.size > MAX_UPLOAD))) {
         tell(f, 0);
         const ticket = await client.upload(chat, f.name, f.size, f.type === '' ? undefined : f.type, f.voice, false, f.duration);
         const sent = !stop.signal.aborted && await put(ticket.url, f, n => tell(f, n), stop.signal);
@@ -773,6 +784,26 @@ export function createSession(options: SessionOptions): Session {
     drop(clientId) {
       client.forget(clientId);
       apply(s => sendDropped(s, AGENT, clientId));
+    },
+    async withdraw(chat, messages) {
+      const ids = messages.slice(0, WITHDRAW_MAX);
+      try {
+        const back = await client.withdraw(chat, ids);
+        apply(s => messagesWithdrawn(s, AGENT, chat, ids, back.map(b => b.message)));
+        return back;
+      } catch (e) {
+        fail(e);
+        return null;
+      }
+    },
+    unqueue(chat) {
+      const taken = Object.values(agent.value.pending)
+        .filter(p => p.chat === chat && p.status === 'sending' && (p.files?.length ?? 0) === 0 && !kept.has(p.clientId) && client.untried(p.clientId));
+      for (const p of taken) {
+        client.forget(p.clientId);
+        apply(s => sendDropped(s, AGENT, p.clientId));
+      }
+      return taken.map(p => ({ text: p.text, replyTo: p.replyTo ?? null, quote: p.quote ?? null }));
     },
     async stopRun(chat) {
       await client.stopRun(chat).catch(fail);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Dial, LinkEvents } from '../../src/protocol/index.js';
 import { liveStream, pendingOf } from '../../src/state/index.js';
 import { createSession, personalChat } from '../../src/app/session.js';
@@ -266,6 +266,42 @@ describe('the session of a carrier', () => {
     expect(session.error.value, 'in words, not the code of the refusal').toContain('The agent works in this chat now');
     expect(await session.renameChat('ws:c1', 'Draft')).toBe(true);
     expect(session.error.value, 'a refusal told before is over').toBe('');
+    session.stop();
+  });
+
+  // spec: brief/client-app.md#отзыв-сообщения (main repository)
+  it('takes back messages that wait, and sends their files again without an upload', async () => {
+    const chat = personalChat(5);
+    const said = (id: string) => ({ id, author: 'person', member: 5, text: id, at: '2026-12-10T10:00:00Z' });
+    const put = vi.fn(() => Promise.resolve(true));
+    const agent = fakeAgent({
+      'app.hello': () => ({ ...HELLO, features: ['withdraw'] }),
+      'chats.list': () => ({ items: [] }),
+      'chat.history': () => ({ items: [said('m1'), said('m2')], next: null, waiting: ['m1', 'm2'] }),
+      'chat.withdraw': () => ({ withdrawn: [{ message: 'm1', text: 'm1', replyTo: null, quote: null, files: [{ file: 'u1', name: 'a.txt', mime: null, size: 3, kind: 'document' }], lost: [] }] }),
+      'chat.submit': () => ({ ack: 'm3', duplicate: false }),
+    });
+    const session = createSession({ dial: agent.dial, server: 'https://a.example', putFile: put });
+    session.start('wss://a.example/connect/ws');
+    await session.open(chat);
+    await settle();
+    expect(session.agent.value.conversations[chat]!.waiting).toEqual(['m1', 'm2']);
+    expect((await session.withdraw(chat, ['m1', 'm2']))?.map(w => w.message)).toEqual(['m1']);
+    expect(session.agent.value.conversations[chat]!.messages.map(m => m.id), 'the delivered one stays').toEqual(['m2']);
+    expect(session.agent.value.conversations[chat]!.waiting, 'and waits no more').toEqual([]);
+
+    await session.send(chat, 'again', { files: [{ name: 'a.txt', size: 3, type: '', blob: new Blob([]), uploaded: 'u1' }] });
+    await settle();
+    expect(put).not.toHaveBeenCalled();
+    expect(agent.calls.find(c => c.method === 'chat.submit')?.params).toMatchObject({ text: 'again', files: [{ file: 'u1' }] });
+
+    // without the link: what never left the device comes back at once, what may have left stays
+    agent.setUp(false);
+    agent.breakLink();
+    await settle();
+    void session.send(chat, 'later');
+    expect(session.unqueue(chat)).toEqual([{ text: 'later', replyTo: null, quote: null }]);
+    expect(Object.values(session.agent.value.pending).filter(p => p.text === 'later')).toEqual([]);
     session.stop();
   });
 

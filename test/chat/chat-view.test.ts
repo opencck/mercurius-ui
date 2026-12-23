@@ -541,6 +541,22 @@ describe('the input', () => {
     expect(session.calls.send.mock.calls[0]?.[2]).toEqual({ replyTo: 'm1', quote: 'second step' });
   });
 
+  // spec: brief/client-app.md#отзыв-сообщения (main repository)
+  it('takes a waiting message into the input by its button, and sends it with what it answered', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], features: ['withdraw'], pages: { 'ws:c1': [message('m1', { author: 'person', member: 5, name: 'Ann', text: 'and the tests' })] } });
+    session.set(status('ws:c1', 'working'));
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 2, type: 'note', message: 'm1', state: 'waiting' }));
+    session.calls.withdraw.mockResolvedValue([{ message: 'm1', text: 'and the tests', replyTo: 'm0', quote: null, files: [], lost: [] }]);
+    const view = mountComposer(session, { chat: 'ws:c1', item: chat('ws:c1') });
+    await view.get('[data-recall-edit]').trigger('click');
+    await flushPromises();
+    expect(view.get<HTMLTextAreaElement>('textarea[data-input]').element.value).toBe('and the tests');
+    await view.get('form').trigger('submit');
+    await flushPromises();
+    expect(session.calls.send).toHaveBeenCalledWith('ws:c1', 'and the tests', { replyTo: 'm0' });
+    expect(view.find('[data-recall-editing]').exists()).toBe(false);
+  });
+
   it('tells where a message to a place of a messenger goes; its turn is stopped there, one of the app by Esc', async () => {
     const session = fakeSession({ chats: [chat('telegram:-1', { kind: 'place', messenger: 'telegram' })] });
     session.set(status('telegram:-1', 'working'));

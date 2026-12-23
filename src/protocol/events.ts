@@ -85,6 +85,8 @@ export type ChatPayload =
   | { type: 'answer'; callbackId: string; text: string | null; alert: boolean }
   /** the words of a voice of a person's message, recognized by the agent */
   | { type: 'transcript'; message: string; file: string; text: string }
+  /** a message sent during a turn waits for the model, or the model has it (spec: brief/client-app.md#отзыв-сообщения) */
+  | { type: 'note'; message: string; state: 'waiting' | 'taken' }
   | { type: 'typing' };
 
 /** An event of a chat; `seq` — its number in the chat, null for those that carry none (ack, answer, typing). */
@@ -322,6 +324,11 @@ function decodePayload(type: string, p: Obj, seq: number | null): ChatPayload | 
       const file = id(p.file);
       const text = str(p.text, MAX_TRANSCRIPT);
       return message === null || file === null || text === null ? null : { type, message, file, text };
+    }
+    case 'note': {
+      const message = id(p.message);
+      const state = p.state === 'waiting' || p.state === 'taken' ? p.state : null;
+      return message === null || state === null ? null : { type, message, state };
     }
     case 'typing':
       return { type };

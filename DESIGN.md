@@ -445,6 +445,8 @@ licence does not allow shipping it). Ligatures are off: `--` is two signs.
 - **system** — what asks the person to decide: the numbered choices of a card. **system-second** — links, focus.
 - **status** — the turn that goes on: `✻` and the dot of a running step. **ok / error** — the dot `●` of a step that
   ended; the dot of an answer is `strong`.
+- **waiting** — a message the agent has not got yet is marked `— waits its turn` in `quiet`; the line over the input
+  offers `[↑ Edit]` in `system` and `[Ctrl+X Take back]` in `quiet`, as other choices of the person.
 - **path** — code in a line and paths; they have no box in the console. A press on a path copies it.
 - Lists begin with `–`; a table is drawn in thin lines of the colour of the text and never wider than the feed: cells
   wrap.

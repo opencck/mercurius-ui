@@ -158,6 +158,7 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
                 <UButton v-for="(b, j) in line" :key="j" size="xs" color="secondary" variant="outline" :disabled="!online" @click="session.press(chat, m.id, b.data)">{{ b.text }}</UButton>
               </div>
             </template>
+            <p v-if="conversation.waiting.includes(m.id)" class="mt-1 flex items-center gap-1 text-xs text-muted" data-waiting><UIcon name="i-lucide-clock" />{{ t('waiting.mark') }}</p>
             <div class="absolute -top-3 end-2 flex gap-0.5 rounded border border-default bg-default opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-within:opacity-100" data-message-actions>
               <UButton v-if="canWrite" size="xs" color="neutral" variant="ghost" icon="i-lucide-reply" :aria-label="t('reply')" data-reply @click="emit('reply', m)" />
               <UButton v-if="m.text !== ''" size="xs" color="neutral" variant="ghost" :icon="copied === m.id ? 'i-lucide-check' : 'i-lucide-copy'" :aria-label="t(copied === m.id ? 'copied' : 'copy')" data-copy @click="copy(m)" />

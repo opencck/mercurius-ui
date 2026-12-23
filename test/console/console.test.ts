@@ -343,6 +343,31 @@ describe('a console pane', () => {
     view.unmount();
   });
 
+  // spec: brief/client-app.md#отзыв-сообщения (main repository)
+  it('marks a message that waits, takes it into the input on the up arrow and puts it back on Esc', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')], features: ['withdraw'], pages: { 'ws:c1': [message('m1', { author: 'person', member: 5, name: 'Ann', text: 'and the tests' })] } });
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 1, type: 'status', status: 'working' }));
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 2, type: 'note', message: 'm1', state: 'waiting' }));
+    session.calls.withdraw.mockResolvedValue([{ message: 'm1', text: 'and the tests', replyTo: null, quote: null, files: [], lost: [] }]);
+    const view = pane(session);
+    await flushPromises();
+    expect(view.get('[data-console-line] [data-waiting]').text()).toContain('waits its turn');
+    expect(view.get('[data-recall]').text()).toContain('1 waiting for the agent');
+    const input = view.get<HTMLTextAreaElement>('textarea[data-console-input]');
+    await input.trigger('keydown', { key: 'ArrowUp' });
+    await flushPromises();
+    expect(input.element.value).toBe('and the tests');
+    await input.trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+    expect(session.calls.stopRun, 'the first Esc is of the message').not.toHaveBeenCalled();
+    expect(session.calls.send).toHaveBeenCalledWith('ws:c1', 'and the tests', {});
+    expect(input.element.value).toBe('');
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 3, type: 'note', message: 'm1', state: 'taken' }));
+    await flushPromises();
+    expect(view.find('[data-waiting]').exists()).toBe(false);
+    expect(view.find('[data-recall]').exists()).toBe(false);
+  });
+
   it('stops a running turn on Esc', async () => {
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
     session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 1, type: 'status', status: 'working' }));

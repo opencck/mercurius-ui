@@ -29,6 +29,8 @@ describe('decodeEvent', () => {
     expect(decodeEvent(ev('usage', { input: 10, output: 3, model: 'm' }))).toMatchObject({ usage: { input: 10, output: 3, model: 'm' } });
     expect(decodeEvent(ev('ack', { id: 'c2', clientId: 'abc' }, null))).toEqual({ chat: 'ws:c1', seq: null, type: 'ack', id: 'c2', clientId: 'abc' });
     expect(decodeEvent(ev('answer', { callback_id: 'ws:cb1', text: 'ok', alert: false }, null))).toMatchObject({ callbackId: 'ws:cb1' });
+    expect(decodeEvent(ev('note', { message: 'm7', state: 'waiting' }, 4))).toEqual({ chat: 'ws:c1', seq: 4, type: 'note', message: 'm7', state: 'waiting' });
+    expect(decodeEvent(ev('note', { message: 'm7', state: 'lost' }, 4)), 'a state it does not know').toBeNull();
     expect(decodeEvent(ev('typing', {}, null))).toEqual({ chat: 'ws:c1', seq: null, type: 'typing' });
   });
 

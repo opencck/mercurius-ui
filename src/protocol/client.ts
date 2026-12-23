@@ -14,7 +14,7 @@ import { decodeDisplays, decodeMachines, decodeWatchNext, decodeWatchOpen, type 
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
 import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
-  decodePage, decodeProjects, decodeReceipt, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
+  decodePage, decodeProjects, decodeReceipt, decodeWithdrawn, type Withdrawn, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
   decodeVersion, decodeDeletion, type Deletion, decodeSidebarNodes, type SidebarNodes, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
   type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatContext, decodeChatContexts, decodeChatEffort, decodeChatInfo, decodeChatSettings, decodeSuggestion, decodeSuggestModels, type ChatSettings, decodeRunSteps, decodeStepDetail, type RunSteps, type StepDetail, type ChatContexts, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
   decodeProjectInfo, type ChatInfo, type ChatMember, type ChatModels, type ProjectFiles, type ProjectInfo,
@@ -72,7 +72,7 @@ type FrameCall = { kind: 'projects' | 'press'; frame: unknown; error: string | n
 export type Liveness = { ping: number; pong: number };
 type Held = { event: ChatEvent };
 type Replay = { held: Held[]; events: ChatEvent[] };
-type Waiting = { outgoing: Outgoing; promise: Promise<Receipt>; resolve(r: Receipt): void; reject(e: unknown): void; inFlight: boolean };
+type Waiting = { outgoing: Outgoing; promise: Promise<Receipt>; resolve(r: Receipt): void; reject(e: unknown): void; inFlight: boolean; /** it went to the agent at least once */ tried: boolean };
 
 const CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** a stream of a chat as one key: a chat id has no line break */
@@ -190,7 +190,7 @@ export class AppClient {
       resolve = res;
       reject = rej;
     });
-    const waiting: Waiting = { outgoing, promise, resolve, reject, inFlight: false };
+    const waiting: Waiting = { outgoing, promise, resolve, reject, inFlight: false, tried: false };
     this.outbox.set(outgoing.clientId, waiting);
     this.attempt(waiting);
     return promise;
@@ -199,6 +199,11 @@ export class AppClient {
   /** Sends that have no receipt yet, oldest first. */
   pending(): Outgoing[] {
     return [...this.outbox.values()].map(w => w.outgoing);
+  }
+
+  /** Whether a send without a receipt never left this device: the agent cannot have it. */
+  untried(clientId: string): boolean {
+    return this.outbox.get(clientId)?.tried === false;
   }
 
   /** Gives up a send that has no receipt; its promise is rejected. */
@@ -374,6 +379,14 @@ export class AppClient {
   /** The page that ends with the message `message`; empty when the chat has no such message. */
   async historyAt(chat: string, message: string, limit?: number): Promise<HistoryPage> {
     return this.typed('chat.history', { chat, at: message, ...(limit === undefined ? {} : { limit }) }, v => decodePage(v));
+  }
+
+  /**
+   * Takes back the member's own messages the model has not got (`withdraw` in the features). One that is not in the
+   * answer is with the agent already. spec: brief/client-app.md#отзыв-сообщения (main repository)
+   */
+  async withdraw(chat: string, messages: string[]): Promise<Withdrawn[]> {
+    return this.typed('chat.withdraw', { chat, messages }, decodeWithdrawn);
   }
 
   /** Stops the run of a chat; true when something ran. */
@@ -986,6 +999,7 @@ export class AppClient {
     }
     const { chat, text, files, replyTo, quote, clientId } = waiting.outgoing;
     waiting.inFlight = true;
+    waiting.tried = true;
     const link = this.link;
     this.typed('chat.submit', {
       chat, text, clientId,
