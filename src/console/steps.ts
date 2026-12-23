@@ -71,6 +71,12 @@ export function spentOf(ms: number): string {
   return s < 60 ? `${String(s)}s` : `${String(Math.floor(s / 60))}m ${String(s % 60).padStart(2, '0')}s`;
 }
 
+/** A count short enough for a line: `950`, `21.4k`, `1.2M`. */
+export function shortCount(n: number): string {
+  const short = (v: number, unit: string): string => (v < 100 ? String(Math.floor(v * 10) / 10) : String(Math.floor(v))) + unit;
+  return n < 1000 ? String(n) : n < 1_000_000 ? short(n / 1000, 'k') : short(n / 1_000_000, 'M');
+}
+
 /** A title written as `name(target)`: the name stands out; null — a title in words. */
 export function callOf(title: string): { name: string; target: string } | null {
   const m = /^([\w.:/-]{1,80})\((.*)\)$/s.exec(title);

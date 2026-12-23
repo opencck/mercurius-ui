@@ -327,8 +327,20 @@ describe('a console pane', () => {
     session.calls.chatInfo.mockResolvedValue({ ...told, turn: { tokens: 12_345 } });
     const next = pane(session, {});
     await flushPromises();
-    expect(next.get('[data-console-turn]').text()).toContain('12 345 tokens');
+    expect(next.get('[data-console-turn]').text(), 'an older agent tells one number').toContain('12 345 tokens');
     next.unmount();
+  });
+
+  it('tells the step of the turn, what the models wrote and what it took, in a place of a messenger too', async () => {
+    const id = 'telegram:-1#7';
+    const session = fakeSession({ chats: [chat(id, { kind: 'place', messenger: 'telegram', project: 2 })], pages: { [id]: [] } });
+    session.calls.chatInfo.mockResolvedValue({ project: 2, model: 'm', effort: null, usage: '$0.10', context: null, choice: null, turn: { tokens: 559_131, written: 21_480, steps: 14 } });
+    session.set(s => eventReceived(s, 'main', { chat: id, seq: 5, type: 'status', status: 'working', since: new Date(Date.now() - 65_000).toISOString() }));
+    const view = pane(session, { chat: id, canWrite: false });
+    await flushPromises();
+    expect(view.get('[data-console-turn]').text()).toMatch(/\(1m 0\ds · step 14 · ↓ 21\.4k tokens · spent 559k\)/);
+    expect(view.get('[data-console-turn] [title]').attributes('title')).toContain('21 480');
+    view.unmount();
   });
 
   it('stops a running turn on Esc', async () => {

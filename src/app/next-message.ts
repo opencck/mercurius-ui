@@ -4,7 +4,7 @@ import type { Session } from './session.js';
 /**
  * The likely next message of the member, grey in an empty input after an answer: Tab or the right arrow puts it into
  * the input, a text there hides it, and it is back once the input is empty again. A message sent, a new turn and
- * another chat drop it. It is asked for only when it can be seen, and is never sent by itself.
+ * another chat drop it. In a chat of several people the server gives it only to the one the answer was for. It is asked for only when it can be seen, and is never sent by itself.
  *
  * spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
  */
@@ -20,7 +20,7 @@ export function useNextMessage(o: { session: Session; chat: () => string; text: 
     got.value = '';
   };
   const wanted = (): boolean => o.enabled() && o.session.has('suggest') && o.session.agent.value.connection === 'online'
-    && o.session.agent.value.chats[o.chat()]?.kind === 'private' && o.text.value === '';
+    && o.text.value === '';
   watch(o.chat, drop, { flush: 'sync' });
   watch([o.chat, o.status], async ([chat, now], [chatBefore, before]) => {
     if (now === 'working') {

@@ -36,7 +36,7 @@ import CameraCapture from '../chat/CameraCapture.vue';
 import { canCapture } from '../app/camera.js';
 import { canRecord, createRecorder, type Recording } from '../app/recorder.js';
 import { conversationOptions, useSettings, type ConsoleAction } from '../settings/index.js';
-import { spentOf, stepRows } from './steps.js';
+import { shortCount, spentOf, stepRows } from './steps.js';
 import './words.js';
 
 // One chat as a terminal session in the manner of Claude Code: the feed of messages (ConsoleMessage) on black, the
@@ -151,17 +151,29 @@ const NONE: ReadonlySet<string> = new Set();
 /** the place of the steps of the turn that goes on */
 const live = computed(() => 'live:' + (draft.value?.id ?? ''));
 const detailOf = (step: number) => props.session.stepDetail(props.chat, step);
-// the turn that goes on: its time, and its tokens for who sees the spend
+// the turn that goes on: its time and its step, and for who sees the spend what the models wrote and what it took
+// spec: brief/client-app.md#токены-хода (main repository)
 const now = ref(Date.now());
 const clock = setInterval(() => {
   now.value = Date.now();
 }, 1000);
 onUnmounted(() => clearInterval(clock));
-const turn = computed(() => [
-  ...(conversation.value.since === null ? [] : [spentOf(now.value - conversation.value.since)]),
-  // nothing is counted before the first answer of the model
-  ...(info.value?.turn == null || info.value.turn.tokens === 0 ? [] : [fill('console.tokens', { n: info.value.turn.tokens.toLocaleString('en').replaceAll(',', ' ') })]),
-]);
+const exact = (n: number): string => n.toLocaleString('en').replaceAll(',', ' ');
+const turn = computed(() => {
+  const told = info.value?.turn ?? null;
+  const step = told?.steps ?? draft.value?.steps.length ?? 0;
+  return [
+    ...(conversation.value.since === null ? [] : [spentOf(now.value - conversation.value.since)]),
+    ...(step === 0 ? [] : [fill('console.turnStep', { n: step })]),
+    // nothing is counted before the first answer of the model
+    ...(told?.written ? [fill('console.written', { n: shortCount(told.written) })] : []),
+    ...(told === null || told.tokens === 0 ? [] : [told.written === undefined ? fill('console.tokens', { n: exact(told.tokens) }) : fill('console.spent', { n: shortCount(told.tokens) })]),
+  ];
+});
+const turnHint = computed(() => {
+  const told = info.value?.turn ?? null;
+  return told?.written === undefined || told.tokens === 0 ? undefined : fill('console.turnHint', { written: exact(told.written), spent: exact(told.tokens) });
+});
 const openedOf = (id: string): ReadonlySet<string> => (Object.hasOwn(opened.value, id) ? opened.value[id]! : NONE);
 const openSteps = (message: string | null, stream: string | null, focus: string): void => props.viewer?.open({ kind: 'steps', chat: props.chat, message, stream, focus });
 const walker = historyWalker(() => props.history.of(props.chat));
@@ -503,7 +515,7 @@ function onKey(e: KeyboardEvent): void {
     <p v-if="away" class="shrink-0 px-3 pb-1"><button type="button" class="m-system m-press" data-latest @click.stop="toLatest">[↓ {{ t('toLatest') }}<template v-if="missed > 0"> · {{ missed }}</template>]</button></p>
     <p v-if="status === 'working' || status === 'waiting'" class="m-line shrink-0 px-3 pb-1" :class="status === 'working' ? 'm-status' : 'm-system'" data-console-turn>
       <span :class="status === 'working' ? 'm-star' : ''">✻</span>
-      <span><TurnWord v-if="status === 'working'" :settings="chatSettings" /><template v-else>{{ t('status.waiting') }}</template> <span v-if="status === 'working' && canWrite && (stops || turn.length > 0)" class="m-quiet">({{ [...turn, ...(stops ? [t('console.escStops')] : [])].join(' · ') }})</span></span>
+      <span><TurnWord v-if="status === 'working'" :settings="chatSettings" /><template v-else>{{ t('status.waiting') }}</template> <span v-if="status === 'working' && ((canWrite && stops) || turn.length > 0)" class="m-quiet" :title="turnHint">({{ [...turn, ...(canWrite && stops ? [t('console.escStops')] : [])].join(' · ') }})</span></span>
     </p>
     <UploadProgress v-if="session.uploading.value[chat] !== undefined" class="shrink-0 px-3 py-0.5" :uploading="session.uploading.value[chat]!" @cancel="session.cancelUpload(chat)" />
     <div v-if="canWrite && (files.length > 0 || problem !== '')" class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5" data-console-files>

@@ -7,7 +7,7 @@ import { chat, fakeSession } from '../chat/fake-session.js';
 
 const tab = (over: object = {}) => new KeyboardEvent('keydown', { key: 'Tab', ...over });
 
-function setup(kind: 'private' | 'shared' = 'private') {
+function setup(kind: 'private' | 'shared' | 'place' = 'private') {
   const session = fakeSession({ chats: [chat('ws:c1', { kind }), chat('ws:c2')], features: ['suggest'] });
   const at = ref('ws:c1');
   const text = ref('');
@@ -120,16 +120,22 @@ describe('the suggestion of the next message', () => {
     expect(s.next.suggestion.value).toBe('');
   });
 
-  it('is not asked for when off, with a text in the input or in a chat of several people', async () => {
+  it('is asked for in a chat of several people and in a place of a messenger: the server knows whom the answer was for', async () => {
+    for (const kind of ['shared', 'place'] as const) {
+      const s = setup(kind);
+      await s.turn();
+      expect(s.next.suggestion.value).toBe('Yes, go on');
+    }
+  });
+
+  it('is not asked for when off, or with a text in the input', async () => {
     const off = setup();
     off.enabled.value = false;
     await off.turn();
     const typed = setup();
     typed.text.value = 'half';
     await typed.turn();
-    const shared = setup('shared');
-    await shared.turn();
-    for (const s of [off, typed, shared]) {
+    for (const s of [off, typed]) {
       expect(s.session.calls.suggest).not.toHaveBeenCalled();
     }
   });

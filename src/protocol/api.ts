@@ -89,9 +89,22 @@ export type ChatInfo = {
   choice: { model: string | null; effort: string | null } | null;
   /** where the conversation of a private chat works; null or absent — the chat has no context of its own, or the server tells none */
   conversationContext?: ChatContextItem | null;
-  /** the turn that goes on: its tokens so far, for who sees the spend (null — no turn); absent — not told */
-  turn?: { tokens: number } | null;
+  /**
+   * the turn that goes on, for who sees the spend (null — no turn; absent — not told): the tokens it took so far, those
+   * the models wrote and its steps (an older agent tells only the first)
+   */
+  turn?: { tokens: number; written?: number; steps?: number } | null;
 };
+
+function decodeTurn(v: unknown): { tokens: number; written?: number; steps?: number } | null {
+  const tokens = isObj(v) ? int(v.tokens, 0) : null;
+  if (!isObj(v) || tokens === null) {
+    return null;
+  }
+  const written = int(v.written, 0);
+  const steps = int(v.steps, 0);
+  return { tokens, ...(written === null ? {} : { written }), ...(steps === null ? {} : { steps }) };
+}
 
 /** A line of a changed file with its numbers in the old and the new one (the same shape as a line of render/diff.ts). */
 export type DiffLineOf = { kind: 'add' | 'remove' | 'context' | 'gap'; text: string; oldNo?: number; newNo?: number };
@@ -558,7 +571,7 @@ export function decodeChatInfo(v: unknown): ChatInfo | null {
     project, model, effort, usage, context,
     choice: chosen === undefined ? null : { model: chosen === '' ? null : chosen, effort: chosenEffort === '' ? null : chosenEffort },
     // an older server tells no context of the conversation: the field is not there
-    ...('turn' in v ? { turn: isObj(v.turn) && int(v.turn.tokens, 0) !== null ? { tokens: int(v.turn.tokens, 0)! } : null } : {}),
+    ...('turn' in v ? { turn: decodeTurn(v.turn) } : {}),
     ...('conversationContext' in v ? { conversationContext: contextItem(v.conversationContext) } : {}),
   };
 }

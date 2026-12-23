@@ -47,6 +47,10 @@ addWords({
 
     'console.allowed': 'allowed',
     'console.tokens': '{n} tokens',
+    'console.written': '↓ {n} tokens',
+    'console.turnStep': 'step {n}',
+    'console.spent': 'spent {n}',
+    'console.turnHint': 'Received from the models: {written} tokens. Spent by the turn: {spent} — what was sent and received, subagents too; what was read from the cache counts at a tenth.',
     'console.units': 'B KB MB GB',
     'console.play': 'Press to listen',
     'console.pin': 'Press to keep it here, again to open it',
@@ -105,6 +109,10 @@ addWords({
 
     'console.allowed': 'разрешено',
     'console.tokens': 'токенов {n}',
+    'console.written': '↓ {n} токенов',
+    'console.turnStep': 'шаг {n}',
+    'console.spent': 'расход {n}',
+    'console.turnHint': 'Получено от моделей токенов: {written}. Расход хода: {spent} — отправленное и полученное вместе с субагентами; прочитанное из кеша считается за десятую часть.',
     'console.units': 'Б КБ МБ ГБ',
     'console.play': 'Нажмите, чтобы прослушать',
     'console.pin': 'Нажмите, чтобы закрепить, ещё раз — открыть',
@@ -163,6 +171,10 @@ addWords({
 
     'console.allowed': '已允许',
     'console.tokens': '{n} 个令牌',
+    'console.written': '↓ {n} 个令牌',
+    'console.turnStep': '第 {n} 步',
+    'console.spent': '消耗 {n}',
+    'console.turnHint': '从模型收到 {written} 个令牌。本回合消耗 {spent}：发送与接收之和，含子代理；从缓存读取的按十分之一计。',
     'console.units': 'B KB MB GB',
     'console.play': '点击收听',
     'console.pin': '点击固定，再次点击打开',
