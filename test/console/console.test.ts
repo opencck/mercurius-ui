@@ -183,6 +183,29 @@ describe('a console pane', () => {
     expect((input.element as HTMLTextAreaElement).value).toBe('');
   });
 
+  it('gives the suggested message back once the text put by Tab is deleted, and none after a message sent', async () => {
+    // spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
+    const session = fakeSession({ chats: [chat('ws:c1')], features: ['suggest'] });
+    const view = pane(session);
+    const input = view.get<HTMLTextAreaElement>('textarea[data-console-input]');
+    const label = input.element.placeholder;
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 1, type: 'status', status: 'working' }));
+    await flushPromises();
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 2, type: 'status', status: 'idle' }));
+    await flushPromises();
+    for (let i = 0; i < 2; i++) {
+      expect(input.element.placeholder).toBe('Yes, go on');
+      await input.trigger('keydown', { key: 'Tab' });
+      expect(input.element.value).toBe('Yes, go on');
+      await input.setValue('');
+    }
+    await input.setValue('/help');
+    await input.trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    expect(input.element.value).toBe('');
+    expect(input.element.placeholder).toBe(label);
+  });
+
   it('takes files dropped on the pane and sends them with the text', async () => {
     const session = fakeSession({ chats: [chat('ws:c1')], pages: { 'ws:c1': [] } });
     const view = pane(session);

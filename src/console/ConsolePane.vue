@@ -298,6 +298,7 @@ async function send(): Promise<void> {
     props.drafts.set(chat, '');
     return;
   }
+  next.drop();
   text.value = '';
   attachments.clear();
   walker.reset();

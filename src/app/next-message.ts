@@ -3,13 +3,14 @@ import type { Session } from './session.js';
 
 /**
  * The likely next message of the member, grey in an empty input after an answer: Tab or the right arrow puts it into
- * the input, typing drops it. It is asked for only when it can be seen, and is never sent by itself.
+ * the input, a text there hides it, and it is back once the input is empty again. A message sent, a new turn and
+ * another chat drop it. It is asked for only when it can be seen, and is never sent by itself.
  *
  * spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
  */
 export function useNextMessage(o: { session: Session; chat: () => string; text: Ref<string>; status: () => string; enabled: () => boolean; /** the model chosen for it; null — the one of the chat */ model: () => string | null }) {
   const got = ref('');
-  /** what was asked for before the chat, the turn or the text changed is late */
+  /** what was asked for before a message was sent, a new turn or another chat is late */
   let asked = 0;
   /** an answer came while the window was out of sight: asked for when the person is back */
   let away = false;
@@ -21,11 +22,6 @@ export function useNextMessage(o: { session: Session; chat: () => string; text: 
   const wanted = (): boolean => o.enabled() && o.session.has('suggest') && o.session.agent.value.connection === 'online'
     && o.session.agent.value.chats[o.chat()]?.kind === 'private' && o.text.value === '';
   watch(o.chat, drop, { flush: 'sync' });
-  watch(o.text, (v) => {
-    if (v !== '') {
-      drop();
-    }
-  }, { flush: 'sync' });
   watch([o.chat, o.status], async ([chat, now], [chatBefore, before]) => {
     if (now === 'working') {
       drop();
@@ -64,5 +60,5 @@ export function useNextMessage(o: { session: Session; chat: () => string; text: 
     o.text.value = suggestion.value;
     return true;
   }
-  return { suggestion, key };
+  return { suggestion, key, /** a message was sent: the suggestion answered the one before it */ drop };
 }

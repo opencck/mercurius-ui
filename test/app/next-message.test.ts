@@ -71,25 +71,50 @@ describe('the suggestion of the next message', () => {
     seen.mockRestore();
   });
 
-  it('is dropped by typing, a new turn and another chat', async () => {
+  it('hides behind a text and is back once the input is empty again, for Tab too', async () => {
     const s = setup();
     await s.turn();
-    s.text.value = 'a';
-    s.text.value = '';
+    for (let i = 0; i < 2; i++) {
+      expect(s.next.key(tab())).toBe(true);
+      expect(s.text.value).toBe('Yes, go on');
+      expect(s.next.suggestion.value).toBe('');
+      expect(s.next.key(tab()), 'Tab with a text in the input is not its key').toBe(false);
+      s.text.value = '';
+      expect(s.next.suggestion.value).toBe('Yes, go on');
+    }
+    expect(s.session.calls.suggest).toHaveBeenCalledTimes(1);
+  });
+
+  it('is dropped by a message sent, a new turn and another chat', async () => {
+    const s = setup();
+    await s.turn();
+    s.next.drop();
     expect(s.next.suggestion.value).toBe('');
     await s.turn();
+    expect(s.next.suggestion.value).toBe('Yes, go on');
+    s.status.value = 'working';
+    await flushPromises();
+    expect(s.next.suggestion.value).toBe('');
+    s.status.value = 'idle';
+    await flushPromises();
     expect(s.next.suggestion.value).toBe('Yes, go on');
     s.at.value = 'ws:c2';
     expect(s.next.suggestion.value).toBe('');
   });
 
-  it('is late when the person began to type before it came', async () => {
+  it('waits behind a text typed before it came, and is late after a message sent', async () => {
     const s = setup();
     let tell = (_: string): void => undefined;
     s.session.calls.suggest.mockImplementation(() => new Promise((done) => { tell = done; }));
     await s.turn();
     s.text.value = 'a';
+    tell('Go on');
+    await flushPromises();
+    expect(s.next.suggestion.value).toBe('');
     s.text.value = '';
+    expect(s.next.suggestion.value).toBe('Go on');
+    await s.turn();
+    s.next.drop();
     tell('late');
     await flushPromises();
     expect(s.next.suggestion.value).toBe('');

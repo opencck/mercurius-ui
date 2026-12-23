@@ -181,6 +181,7 @@ async function submit(): Promise<void> {
   }
   sending.value = false;
   if (sent) {
+    next.drop();
     text.value = '';
     attachments.clear();
     emit('clearReply');

@@ -17,6 +17,7 @@ import ChatSidebar from '../../src/chat/ChatSidebar.vue';
 import ProjectPage from '../../src/chat/ProjectPage.vue';
 import { useLang } from '../../src/i18n.js';
 import { memoryStorage } from '../../src/settings/index.js';
+import { eventReceived } from '../../src/state/index.js';
 import { chat, fakeSession, message, status } from './fake-session.js';
 
 const global = { plugins: [ui] };
@@ -454,6 +455,29 @@ describe('the input', () => {
     expect((input.element as HTMLTextAreaElement).value).toBe('other draft');
     expect(drafts.get('ws:c2')).toBe('other draft');
     expect(drafts.get('ws:c1')).toBe('');
+  });
+
+  it('gives the suggested message back once the text put by Tab is deleted, and none after a message sent', async () => {
+    // spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
+    const session = fakeSession({ chats: [chat('ws:c1')], features: ['suggest'] });
+    const view = mountComposer(session);
+    const input = view.get<HTMLTextAreaElement>('textarea[data-input]');
+    const label = input.element.placeholder;
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 1, type: 'status', status: 'working' }));
+    await flushPromises();
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 2, type: 'status', status: 'idle' }));
+    await flushPromises();
+    for (let i = 0; i < 2; i++) {
+      expect(input.element.placeholder).toBe('Yes, go on');
+      await input.trigger('keydown', { key: 'Tab' });
+      expect(input.element.value).toBe('Yes, go on');
+      await input.setValue('');
+    }
+    await input.setValue('/help');
+    await input.trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    expect(input.element.value).toBe('');
+    expect(input.element.placeholder).toBe(label);
   });
 
   it('suggests commands after a slash and takes one with Tab', async () => {
