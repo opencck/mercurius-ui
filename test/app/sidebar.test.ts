@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../src/protocol/index.js';
 import { isOpen, markOf, sidebarOf, unreadTotal } from '../../src/app/sidebar.js';
-import { agentAdded, chatsLoaded, emptyState, eventReceived, helloReceived, newAgent, projectsLoaded } from '../../src/state/index.js';
+import { agentAdded, chatsLoaded, emptyConversation, emptyState, eventReceived, helloReceived, newAgent, projectsLoaded } from '../../src/state/index.js';
 
 const chat = (id: string, over: Partial<ChatItem> = {}): ChatItem => ({
   id, kind: 'private', project: null, title: id, mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true, messenger: null,
@@ -38,6 +38,13 @@ describe('the sidebar of the chat view', () => {
     expect(view.empty).toBe(false);
   });
 
+  it('tells a chat whose turn waits for a decision from one that works', () => {
+    const asked = { ...agent, conversations: { 'ws:c4': { ...emptyConversation('ws:c4'), status: 'waiting' } } };
+    const site = sidebarOf(asked).groups.find(g => g.name === 'Site')!;
+    expect(site.chats.map(c => [c.chat.id, c.working, c.asks])).toEqual([['ws:c4', false, true], ['telegram:-100', false, false]]);
+    expect(site.summary).toMatchObject({ working: false, asks: true });
+  });
+
   it('leaves the personal chat out (it has its own place) and searches titles and projects', () => {
     expect(JSON.stringify(sidebarOf(agent))).not.toContain('ws:p5');
     expect(sidebarOf(agent, 'rel').groups.map(g => g.chats.map(c => c.chat.id))).toEqual([['ws:c4']]);
@@ -69,7 +76,7 @@ describe('the sidebar of the chat view', () => {
 
   it('sums up a folded project: its chats, unread and a running turn', () => {
     const site = sidebarOf(agent).groups.find(g => g.project === 2)!;
-    expect(site.summary).toEqual({ chats: 2, unread: 5, working: true });
+    expect(site.summary).toEqual({ chats: 2, unread: 5, working: true, asks: false });
   });
 
   it('marks places by messenger and counts unread of chats not on screen', () => {

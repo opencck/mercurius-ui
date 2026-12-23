@@ -7,6 +7,7 @@ import type { PickSection } from './pick.js';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, nextTick, ref, watch } from 'vue';
 import { matchesParts } from '../chat/model-filter.js';
+import { ASKS_ICON } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import '../chat/words.js';
 
@@ -66,7 +67,8 @@ function key(e: KeyboardEvent): void {
         >
           <UIcon v-if="i.icon" :name="i.icon" class="shrink-0" /><span class="min-w-0 flex-1 truncate">{{ i.label }}</span>
           <span v-if="i.detail" class="shrink-0 text-dimmed">{{ i.detail }}</span>
-          <UIcon v-if="i.working" name="i-lucide-loader-circle" class="shrink-0 animate-spin text-primary" :aria-label="t('status.working')" data-pick-working />
+          <span v-if="i.asks" class="inline-flex shrink-0 text-warning" role="img" :title="t('status.waiting')" :aria-label="t('status.waiting')" data-pick-asks><UIcon :name="ASKS_ICON" /></span>
+          <UIcon v-else-if="i.working" name="i-lucide-loader-circle" class="shrink-0 animate-spin text-primary" :aria-label="t('status.working')" data-pick-working />
           <span v-if="(i.unread ?? 0) > 0" class="shrink-0 rounded bg-primary/20 px-1 text-default" data-pick-unread>{{ i.unread! >= 99 ? '99+' : i.unread }}</span>
           <span v-if="i.dot" class="size-1.5 shrink-0 rounded-full bg-primary" role="img" :title="dotHint" :aria-label="dotHint" data-pick-dot />
           <span v-else-if="i.dot === false" class="size-1.5 shrink-0" />

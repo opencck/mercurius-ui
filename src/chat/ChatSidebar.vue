@@ -8,7 +8,7 @@ import { DEED_ICONS, deedsOf, mayManage, type Deed } from '../app/chat-deeds.js'
 import type { MenuSections } from '../app/context-menu.js';
 import { NO_SELECTION, select, type Selection } from '../app/selection.js';
 import type { Session } from '../app/session.js';
-import { archiveNodeOf, sidebarOf, type NodeKey, type SidebarChat, type SidebarGroup } from '../app/sidebar.js';
+import { ASKS_ICON, archiveNodeOf, sidebarOf, type NodeKey, type SidebarChat, type SidebarGroup } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import { own, personalChat } from '../state/index.js';
 import { bringsFiles, filesOf } from '../app/drop.js';
@@ -76,6 +76,7 @@ const deed = ref<{ chat: string; what: Deed } | null>(null);
 const deedChat = computed(() => (deed.value === null ? null : own(agent.value.chats, deed.value.chat) ?? null));
 const view = computed(() => sidebarOf(agent.value, query.value, store.nodes.value, props.active));
 const personal = computed(() => (agent.value.member === null ? null : personalChat(agent.value.member.id)));
+const personalAsks = computed(() => personal.value !== null && own(agent.value.conversations, personal.value)?.status === 'waiting');
 const projects = computed(() => Object.values(agent.value.projects).sort((a, b) => a.name.localeCompare(b.name)));
 const online = computed(() => agent.value.connection === 'online');
 
@@ -247,6 +248,7 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
       >
         <UIcon name="i-lucide-bot" class="shrink-0" />
         <span class="truncate">{{ t('privateChat') }}</span>
+        <span v-if="personalAsks" class="inline-flex shrink-0 text-warning" role="img" :title="t('status.waiting')" :aria-label="t('status.waiting')" data-asks><UIcon :name="ASKS_ICON" /></span>
       </button>
 
       <p v-if="view.empty && query === ''" class="px-2 text-sm text-muted" data-no-chats>{{ t('noChats') }}</p>
@@ -286,7 +288,8 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
             <UIcon name="i-lucide-folder" class="shrink-0" /><span class="truncate">{{ g.name }}</span>
           </button>
           <span v-if="!g.open" class="ms-auto flex shrink-0 items-center gap-1 ps-1" :data-node-summary="g.key">
-            <UIcon v-if="g.summary.working" name="i-lucide-loader-circle" class="animate-spin text-primary" :aria-label="t('status.working')" />
+            <span v-if="g.summary.asks" class="inline-flex text-warning" role="img" :title="t('status.waiting')" :aria-label="t('status.waiting')" data-node-asks><UIcon :name="ASKS_ICON" /></span>
+            <UIcon v-else-if="g.summary.working" name="i-lucide-loader-circle" class="animate-spin text-primary" :aria-label="t('status.working')" />
             <span v-if="g.summary.unread > 0" class="rounded bg-primary/20 px-1 text-default" data-node-unread>{{ g.summary.unread >= 99 ? '99+' : g.summary.unread }}</span>
             <span :title="fill('tree.chats', { n: g.summary.chats })">{{ g.summary.chats }}</span>
           </span>

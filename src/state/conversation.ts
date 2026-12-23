@@ -135,7 +135,10 @@ export function pageLoaded(c: Conversation, page: HistoryPage, older: boolean): 
     const ids = new Set(page.items.map(m => m.id));
     const after = [...c.messages, ...c.late].filter(m => !ids.has(m.id) && m.at === null);
     // an end of the work missed while away is told by the page; an agent that does not say leaves what is known
-    const work = page.working === undefined ? {} : page.working === null ? { status: 'idle' as const, since: null } : { status: 'working' as const, since: sinceOf(page.working) };
+    // a card that waits for a decision is told over it: the turn goes on, but the person comes first
+    const since = page.working === undefined || page.working === null ? null : sinceOf(page.working);
+    const work = page.card === true ? { status: 'waiting' as const, since }
+      : page.working === undefined ? {} : page.working === null ? { status: 'idle' as const, since: null } : { status: 'working' as const, since };
     // one that came live and is not on the page may have been said to wait after the page was answered
     const waiting = [...(page.waiting ?? []), ...c.waiting.filter(w => after.some(m => m.id === w))];
     return withMessages({ ...c, ...work, waiting, newer: null, missed: 0, late: [], streams: c.streams.filter(s => s.done) }, [...page.items, ...after], page.next);
@@ -268,3 +271,9 @@ export const takenBack = (c: Conversation, asked: string[], gone: string[]): Con
 
 /** The draft of a stream that has not ended, if any: the answer being written. */
 export const liveStream = (c: Conversation): StreamDraft | null => c.streams.findLast(s => !s.done) ?? null;
+
+/** What the chat shows of the turn: a decision it waits for comes before the stream that stays open meanwhile. */
+export const turnStatus = (c: Conversation): string => (c.status === 'waiting' ? 'waiting' : liveStream(c) !== null ? 'working' : c.status);
+
+/** The same without the wait: a turn that waits for a decision goes on, so it is stopped and followed as any other. */
+export const turnGoing = (c: Conversation): string => (turnStatus(c) === 'waiting' ? 'working' : turnStatus(c));

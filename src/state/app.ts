@@ -174,10 +174,20 @@ export const chatsLoaded = (s: ClientState, id: string, chats: ChatItem[]): Clie
   withAgent(s, id, a => {
     const byId = record(chats.map(c => [c.id, c] as const));
     const keep = (chat: string) => Object.hasOwn(byId, chat) || (a.member !== null && chat === personalChat(a.member.id));
+    let conversations = record(Object.entries(a.conversations).filter(([chat]) => keep(chat)));
+    // spec: brief/client-app.md#ход-ждёт-решения (main repository) — a card asked for before the client came
+    for (const c of chats) {
+      const known = own(conversations, c.id);
+      if (c.card === true && known?.status !== 'waiting') {
+        conversations = put(conversations, c.id, { ...(known ?? emptyConversation(c.id)), status: 'waiting' });
+      } else if (c.card === false && known?.status === 'waiting') {
+        conversations = put(conversations, c.id, { ...known, status: 'idle', since: null });
+      }
+    }
     return {
       ...a,
       chats: byId,
-      conversations: record(Object.entries(a.conversations).filter(([chat]) => keep(chat))),
+      conversations,
       pending: record(Object.entries(a.pending).filter(([, p]) => keep(p.chat))),
       chatsStale: false,
     };

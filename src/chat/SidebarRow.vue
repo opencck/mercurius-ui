@@ -5,7 +5,7 @@ import { ref } from 'vue';
 import { mayManage } from '../app/chat-deeds.js';
 import { useMenu, type MenuSections } from '../app/context-menu.js';
 import type { Session } from '../app/session.js';
-import { MARK_ICONS, type SidebarChat } from '../app/sidebar.js';
+import { ASKS_ICON, MARK_ICONS, type SidebarChat } from '../app/sidebar.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import { t } from '../i18n.js';
 import ChatActions from './ChatActions.vue';
@@ -73,7 +73,9 @@ defineExpose({ edit: () => {
     >
       <UIcon :name="MARK_ICONS[item.mark]" class="shrink-0" :aria-label="t('kind.' + item.mark)" />
       <span class="truncate">{{ item.chat.title }}</span>
-      <UIcon v-if="item.working" name="i-lucide-loader-circle" class="shrink-0 animate-spin text-primary" :aria-label="t('status.working')" />
+      <!-- spec: brief/client-app.md#ход-ждёт-решения (main repository) -->
+      <span v-if="item.asks" class="inline-flex shrink-0 text-warning" role="img" :title="t('status.waiting')" :aria-label="t('status.waiting')" data-asks><UIcon :name="ASKS_ICON" /></span>
+      <UIcon v-else-if="item.working" name="i-lucide-loader-circle" class="shrink-0 animate-spin text-primary" :aria-label="t('status.working')" />
       <UBadge v-if="item.chat.unread > 0" size="sm" class="ms-auto shrink-0" data-unread>{{ item.chat.unread >= 99 ? '99+' : item.chat.unread }}</UBadge>
     </button>
     <ChatActions :session="session" :chat="item.chat" @members="emit('members', item.chat.id)" />

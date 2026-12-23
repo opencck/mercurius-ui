@@ -52,6 +52,8 @@ export type ChatItem = {
   pinned: boolean;
   /** messages not read by this member, 0–99 (99 — 99 and more) */
   unread: number;
+  /** its turn waits for a decision on a confirmation card; absent — the server does not tell */
+  card?: boolean;
   /** renames, archives and deletes it; absent — the server does not tell */
   canManage?: boolean;
   /** may make it shared (a private chat of a project); absent — the server does not tell */
@@ -60,8 +62,8 @@ export type ChatItem = {
 
 /** `working` — since when the agent works in the chat, null — it does not; absent — the agent does not say */
 /** `prev` — the cursor of the newer page, in the answer of a page asked after a row; null — the page reaches the end */
-/** `waiting` — on the newest page: the messages the model has not got yet */
-export type HistoryPage = { items: ChatMessage[]; next: number | null; prev?: number | null; working?: string | null; waiting?: string[] };
+/** `waiting` — on the newest page: the messages the model has not got yet; `card` — the turn waits for a decision */
+export type HistoryPage = { items: ChatMessage[]; next: number | null; prev?: number | null; working?: string | null; waiting?: string[]; card?: boolean };
 /** A message taken back: its words and its files, uploaded again as they were; `lost` — the names of files that are gone. */
 export type Withdrawn = {
   message: string; text: string; replyTo: string | null; quote: string | null;
@@ -238,6 +240,7 @@ export function decodeChat(v: unknown): ChatItem | null {
   }
   return {
     id: chatId, kind, project, title, mentionOnly, archived, lastMessageAt, canWrite, messenger, pinned, unread: Math.min(unread, 99),
+    ...(typeof v.card === 'boolean' ? { card: v.card } : {}),
     ...(typeof v.canManage === 'boolean' ? { canManage: v.canManage } : {}), ...(typeof v.canShare === 'boolean' ? { canShare: v.canShare } : {}),
     ...(typeof v.mirror === 'boolean' ? { mirror: v.mirror } : {}), ...(typeof v.canMode === 'boolean' ? { canMode: v.canMode } : {}),
   };
@@ -259,7 +262,7 @@ export function decodePage(v: unknown, agentName = ''): HistoryPage | null {
   if ((v.next !== null && v.next !== undefined && next === null) || (v.prev !== null && v.prev !== undefined && prev === null)) {
     return null;
   }
-  return { items: list, next, ...(v.prev === undefined ? {} : { prev }), ...(working === undefined ? {} : { working }), ...(waiting === null ? {} : { waiting }) };
+  return { items: list, next, ...(v.prev === undefined ? {} : { prev }), ...(working === undefined ? {} : { working }), ...(waiting === null ? {} : { waiting }), ...(typeof v.card === 'boolean' ? { card: v.card } : {}) };
 }
 
 /** The answer to `chat.withdraw`. */

@@ -8,7 +8,7 @@ import type { Session } from '../app/session.js';
 import { markOf, projectName } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import type { ChatItem } from '../protocol/index.js';
-import { emptyConversation, liveStream, own } from '../state/index.js';
+import { emptyConversation, own, turnGoing, turnStatus } from '../state/index.js';
 import ChatActions from './ChatActions.vue';
 import ModelMenu from './ModelMenu.vue';
 import './words.js';
@@ -21,9 +21,9 @@ const emit = defineEmits<{ sidebar: []; project: [project: number]; members: [];
 
 const agent = computed(() => props.session.agent.value);
 const conversation = computed(() => own(agent.value.conversations, props.chat) ?? emptyConversation(props.chat));
-const status = computed(() => (liveStream(conversation.value) !== null ? 'working' : conversation.value.status));
+const status = computed(() => turnStatus(conversation.value));
 const mark = computed(() => (props.item === null ? 'personal' : markOf(props.item)));
-const { info, reload: reloadInfo } = useChatInfo(props.session, () => props.chat, () => status.value);
+const { info, reload: reloadInfo } = useChatInfo(props.session, () => props.chat, () => turnGoing(conversation.value));
 const project = computed(() => props.item?.project ?? info.value?.project ?? null);
 // under "Auto" the model and the effort shown are the ones of the role, with the mark of "Auto" in place of the word
 const model = computed(() => info.value?.model ?? null);

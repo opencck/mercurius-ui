@@ -25,7 +25,7 @@ import MessageText from '../components/MessageText.js';
 import { copyText } from '../app/copy.js';
 import { t } from '../i18n.js';
 import type { ChatMessage, FileRef } from '../protocol/index.js';
-import { own } from '../state/index.js';
+import { own, turnGoing, turnStatus } from '../state/index.js';
 import { fill } from '../chat/words.js';
 import ConsoleMessage from './ConsoleMessage.vue';
 import ConversationBar from '../chat/ConversationBar.vue';
@@ -79,9 +79,11 @@ const feed = useFeed({ session: props.session, chat: () => props.chat, guess: GU
 const { agent, conversation, draft, sends, messages, list, away, missed, rows, before, after, measure, stepsOf, byId, toLatest, onScroll } = feed;
 const me = computed(() => agent.value.member?.id ?? null);
 const online = computed(() => agent.value.connection === 'online');
-const status = computed(() => (draft.value !== null ? 'working' : conversation.value.status));
-const { info, reload: reloadInfo } = useChatInfo(props.session, () => props.chat, () => status.value);
-const chatSettings = useChatSettings(props.session, () => props.chat, () => status.value);
+const status = computed(() => turnStatus(conversation.value));
+/** a turn that waits for a decision goes on: it is stopped and followed as any other */
+const going = computed(() => turnGoing(conversation.value));
+const { info, reload: reloadInfo } = useChatInfo(props.session, () => props.chat, () => going.value);
+const chatSettings = useChatSettings(props.session, () => props.chat, () => going.value);
 const item = computed(() => own(agent.value.chats, props.chat) ?? null);
 /** a run of a place of a messenger is stopped there, not from the app */
 const stops = computed(() => item.value?.kind !== 'place');
@@ -102,7 +104,7 @@ const attachments = useAttachments({ canAttach: () => props.canWrite && props.se
 const { files, problem } = attachments;
 const sending = ref(false);
 // spec: brief/client-app.md#отзыв-сообщения (main repository)
-const recall = useRecall({ session: props.session, chat: () => props.chat, text, attachments, drafts: props.drafts, group: () => props.group, enabled: () => props.canWrite, working: () => status.value === 'working' });
+const recall = useRecall({ session: props.session, chat: () => props.chat, text, attachments, drafts: props.drafts, group: () => props.group, enabled: () => props.canWrite, working: () => going.value === 'working' });
 const settings = useSettings();
 // spec: brief/client-app.md#живой-разговор (main repository) — a live conversation from the console as from the chat
 const talk = useConversation(props.session, () => props.chat, { options: () => conversationOptions(settings) });
@@ -182,7 +184,7 @@ const openSteps = (message: string | null, stream: string | null, focus: string)
 const walker = historyWalker(() => props.history.of(props.chat));
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
 // spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
-const next = useNextMessage({ session: props.session, chat: () => props.chat, text, status: () => status.value, enabled: () => props.canWrite && settings.state.nextMessage !== 'off', model: () => (settings.state.nextMessage === 'on' ? null : settings.state.nextMessage) });
+const next = useNextMessage({ session: props.session, chat: () => props.chat, text, status: () => going.value, enabled: () => props.canWrite && settings.state.nextMessage !== 'off', model: () => (settings.state.nextMessage === 'on' ? null : settings.state.nextMessage) });
 
 watch(() => props.chat, (chat, before) => {
   props.drafts.set(before, text.value);
@@ -451,7 +453,7 @@ function onKey(e: KeyboardEvent): void {
       void send();
     }
   } else if (e.key === 'Escape') {
-    if (status.value === 'working' && stops.value) {
+    if (going.value === 'working' && stops.value) {
       void props.session.stopRun(props.chat);
     }
   } else if (e.code === 'KeyC' && e.ctrlKey && !e.altKey && area.selectionStart === area.selectionEnd) {
@@ -523,7 +525,7 @@ function onKey(e: KeyboardEvent): void {
     <p v-if="away" class="shrink-0 px-3 pb-1"><button type="button" class="m-system m-press" data-latest @click.stop="toLatest">[↓ {{ t('toLatest') }}<template v-if="missed > 0"> · {{ missed }}</template>]</button></p>
     <p v-if="status === 'working' || status === 'waiting'" class="m-line shrink-0 px-3 pb-1" :class="status === 'working' ? 'm-status' : 'm-system'" data-console-turn>
       <span :class="status === 'working' ? 'm-star' : ''">✻</span>
-      <span><TurnWord v-if="status === 'working'" :settings="chatSettings" /><template v-else>{{ t('status.waiting') }}</template> <span v-if="status === 'working' && ((canWrite && stops) || turn.length > 0)" class="m-quiet" :title="turnHint">({{ [...turn, ...(canWrite && stops ? [t('console.escStops')] : [])].join(' · ') }})</span></span>
+      <span><TurnWord v-if="status === 'working'" :settings="chatSettings" /><template v-else>{{ t('status.waiting') }}</template> <span v-if="going === 'working' && ((canWrite && stops) || turn.length > 0)" class="m-quiet" :title="turnHint">({{ [...turn, ...(canWrite && stops ? [t('console.escStops')] : [])].join(' · ') }})</span></span>
     </p>
     <p v-if="canWrite && (recall.count.value > 0 || recall.editing.value || recall.notice.value !== '')" class="flex shrink-0 flex-wrap gap-x-3 px-3 pb-1" data-recall>
       <template v-if="recall.count.value > 0">
@@ -532,7 +534,7 @@ function onKey(e: KeyboardEvent): void {
         <button type="button" class="m-quiet m-press" data-recall-discard @click.stop="recall.discard()">[Ctrl+X {{ t('waiting.discard') }}]</button>
       </template>
       <span v-if="recall.notice.value !== ''" class="m-quiet" role="status" data-recall-notice>{{ recall.notice.value }}</span>
-      <span v-if="recall.editing.value && status === 'working'" class="m-quiet" data-recall-editing>{{ t('waiting.editing') }}</span>
+      <span v-if="recall.editing.value && going === 'working'" class="m-quiet" data-recall-editing>{{ t('waiting.editing') }}</span>
     </p>
     <UploadProgress v-if="session.uploading.value[chat] !== undefined" class="shrink-0 px-3 py-0.5" :uploading="session.uploading.value[chat]!" @cancel="session.cancelUpload(chat)" />
     <div v-if="canWrite && (files.length > 0 || problem !== '')" class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5" data-console-files>

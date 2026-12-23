@@ -575,6 +575,19 @@ describe('the input', () => {
   });
 });
 
+describe('a turn that waits for a decision', () => {
+  it('is told in the list and the head of the chat, and can still be stopped', () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Plans' })] });
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 1, type: 'status', status: 'working' }));
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 2, type: 'stream.start', stream: 's1', text: 'x' }));
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 3, type: 'status', status: 'waiting' }));
+    const list = mount(ChatSidebar, { props: { session, active: null, activeProject: null }, global });
+    expect(list.find('[data-chat="ws:c1"] [data-asks]').exists()).toBe(true);
+    const head = mount(ChatHeader, { props: { session, chat: 'ws:c1', item: session.agent.value.chats['ws:c1']!, title: 'Plans' }, global });
+    expect(head.get('[data-chat-status]').text()).toContain('Waiting for a decision');
+  });
+});
+
 describe('the head of a chat and the page of a project', () => {
   it('shows the kind, the state, the project and what chat.info gave', async () => {
     const session = fakeSession({ chats: [chat('ws:c1', { kind: 'shared', project: 2 })], projects: [{ id: 2, name: 'Site', goal: '', status: 'active', access: 'own' }] });

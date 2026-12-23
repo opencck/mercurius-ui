@@ -54,6 +54,10 @@ describe('a conversation', () => {
     expect(pageLoaded(emptyConversation('c'), { items: [], next: null, working: at }, false)).toMatchObject({ status: 'working', since: Date.parse(at) });
     expect(pageLoaded(work, { items: [], next: null }, false)).toMatchObject({ status: 'working', since: 5 });
     expect(decodePage({ items: [], next: null })).not.toHaveProperty('working');
+    // a card nobody answered: the page tells it over "working", and after a restart of the agent without it
+    expect(pageLoaded(emptyConversation('c'), { items: [], next: null, working: at, card: true }, false)).toMatchObject({ status: 'waiting', since: Date.parse(at) });
+    expect(pageLoaded(emptyConversation('c'), { items: [], next: null, working: null, card: true }, false)).toMatchObject({ status: 'waiting', since: null });
+    expect(decodePage({ items: [], next: null, card: true })).toMatchObject({ card: true });
     expect(decodePage({ items: [], next: null, working: at })).toMatchObject({ working: at });
   });
 
@@ -261,6 +265,14 @@ describe('the state of the client app', () => {
     s = sendStarted(s, 'a1', { chat: 'ws:c1', text: 'x', clientId: 'k' });
     s = noticeReceived(s, 'a1', { type: 'chats.changed' });
     expect(s.agents.a1!.chatsStale).toBe(true);
+    // the list tells of a card that waits where no event came, and that it was decided meanwhile
+    const status = (): unknown => s.agents.a1!.conversations[chat.id]?.status;
+    s = chatsLoaded(s, 'a1', [{ ...chat, card: true }]);
+    expect(status()).toBe('waiting');
+    s = chatsLoaded(s, 'a1', [chat]);
+    expect(status(), 'an agent that does not say changes nothing').toBe('waiting');
+    s = chatsLoaded(s, 'a1', [{ ...chat, card: false }]);
+    expect(status()).toBe('idle');
     s = chatsLoaded(s, 'a1', []);
     expect(Object.keys(s.agents.a1!.conversations)).toEqual(['ws:p3']);
     expect(s.agents.a1!.pending).toEqual({});

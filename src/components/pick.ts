@@ -3,5 +3,5 @@
 // spec: brief/client-app.md#библиотека-компонентов-клиента (main repository)
 
 /** One line to pick: `detail` is dim and found by the search too, `dot` marks what is on screen already. */
-export type PickItem = { id: string; label: string; icon?: string; detail?: string; unread?: number; working?: boolean; dot?: boolean };
+export type PickItem = { id: string; label: string; icon?: string; detail?: string; unread?: number; working?: boolean; asks?: boolean; dot?: boolean };
 export type PickSection = { title?: string; items: PickItem[] };

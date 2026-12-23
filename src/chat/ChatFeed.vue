@@ -19,6 +19,7 @@ import PersonText from '../components/PersonText.js';
 import { copyText } from '../app/copy.js';
 import { t } from '../i18n.js';
 import type { ChatMessage, FileRef } from '../protocol/index.js';
+import { turnGoing } from '../state/index.js';
 import '../console/words.js';
 import '../viewer/words.js';
 
@@ -51,7 +52,7 @@ const GUESS = 96;
 
 const feed = useFeed({ session: props.session, chat: () => props.chat, guess: GUESS });
 const { agent, conversation, draft, sends, messages, list, loadingOlder, loadingNewer, away, missed, rows, before, after, measure, stepsOf, byId, loadOlder, toLatest, onScroll } = feed;
-const chatSettings = useChatSettings(props.session, () => props.chat, () => (draft.value !== null ? 'working' : conversation.value.status));
+const chatSettings = useChatSettings(props.session, () => props.chat, () => turnGoing(conversation.value));
 const me = computed(() => agent.value.member?.id ?? null);
 const online = computed(() => agent.value.connection === 'online');
 const resolve = computed(() => props.images.resolver(props.chat));

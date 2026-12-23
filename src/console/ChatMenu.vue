@@ -13,7 +13,7 @@ import './words.js';
 // The chats of the project of the console view: closing a console only takes it off the layout, and from here any chat
 // opens again or, when it is open, comes to the front. The private chat with the agent — the main one, its notices
 // come there — is first; then the chats others write in too: shared ones and the places of messengers, told apart by
-// the mark; then the member's own consoles. Each says whether it is open, its unread and a working agent.
+// the mark; then the member's own consoles. Each says whether it is open, its unread, a working agent and a turn that waits for a decision.
 // spec: brief/client-app.md#вид-консоль (main repository) — меню чатов
 const props = defineProps<{ session: Session; project: number | null; /** the chats that have a console now */ opened: ReadonlySet<string> }>();
 const emit = defineEmits<{ pick: [chat: string] }>();
@@ -23,7 +23,10 @@ const agent = computed(() => props.session.agent.value);
 const chats = computed(() => chatsOfProject(agent.value, props.project));
 const unread = computed(() => chats.value.reduce((n, c) => n + c.unread, 0));
 const sections = computed((): PickSection[] => {
-  const state = (chat: string) => ({ working: own(agent.value.conversations, chat)?.status === 'working', dot: props.opened.has(chat) });
+  const state = (chat: string) => {
+    const status = own(agent.value.conversations, chat)?.status;
+    return { working: status === 'working', asks: status === 'waiting', dot: props.opened.has(chat) };
+  };
   const personal: PickItem[] = [];
   const shared: PickItem[] = [];
   const consoles: PickItem[] = [];

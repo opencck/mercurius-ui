@@ -5,6 +5,7 @@ import PickList from '../../src/components/PickList.vue';
 import ChatMenu from '../../src/console/ChatMenu.vue';
 import ProjectMenu from '../../src/console/ProjectMenu.vue';
 import { preset, withoutChats } from '../../src/console/layout.js';
+import { eventReceived } from '../../src/state/index.js';
 import { chat, fakeSession } from '../chat/fake-session.js';
 
 const global = { plugins: [ui] };
@@ -24,6 +25,20 @@ async function type(q: string, text: string): Promise<void> {
 
 afterEach(() => {
   document.body.innerHTML = '';
+});
+
+describe('a chat that waits for a decision', () => {
+  it('has its own sign in the menu of chats', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { project: 3 }), chat('ws:c2', { project: 3 })] });
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 1, type: 'status', status: 'waiting' }));
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c2', seq: 1, type: 'status', status: 'working' }));
+    const view = mount(ChatMenu, { ...body, props: { session, project: 3, opened: new Set<string>() } });
+    await view.get('[data-console-chats]').trigger('click');
+    await flushPromises();
+    expect(document.querySelectorAll('[data-pick-asks]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-pick-working]')).toHaveLength(1);
+    view.unmount();
+  });
 });
 
 // spec: brief/client-app.md#вид-консоль (main repository) — меню проектов и меню чатов

@@ -23,7 +23,7 @@ import { useNextMessage } from '../app/next-message.js';
 import { useUnsaved } from '../app/guards.js';
 import { canRecord, createRecorder, type Recording } from '../app/recorder.js';
 import { mayCarrySecret } from '../protocol/manage.js';
-import { emptyConversation, liveStream, own } from '../state/index.js';
+import { emptyConversation, own, turnGoing } from '../state/index.js';
 import { fill } from './words.js';
 
 // The input of a chat: several lines (Enter sends, Shift+Enter breaks the line), the commands of the member after
@@ -44,7 +44,7 @@ const emit = defineEmits<{ clearReply: [] }>();
 const agent = computed(() => props.session.agent.value);
 const online = computed(() => agent.value.connection === 'online');
 const conversation = computed(() => own(agent.value.conversations, props.chat) ?? emptyConversation(props.chat));
-const working = computed(() => liveStream(conversation.value) !== null || conversation.value.status === 'working');
+const working = computed(() => turnGoing(conversation.value) === 'working');
 const maxFiles = computed(() => agent.value.limits?.files ?? 10);
 
 const text = ref(props.drafts.get(props.chat));
@@ -108,7 +108,7 @@ onUnmounted(() => recorder.cancel());
 
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
 // spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
-const next = useNextMessage({ session: props.session, chat: () => props.chat, text, status: () => (liveStream(conversation.value) !== null ? 'working' : conversation.value.status), enabled: () => settings.state.nextMessage !== 'off', model: () => (settings.state.nextMessage === 'on' ? null : settings.state.nextMessage) });
+const next = useNextMessage({ session: props.session, chat: () => props.chat, text, status: () => turnGoing(conversation.value), enabled: () => settings.state.nextMessage !== 'off', model: () => (settings.state.nextMessage === 'on' ? null : settings.state.nextMessage) });
 
 // one button for the voice: a live conversation or a voice message, whichever the person chose for it
 // spec: brief/client-app.md#кнопка-действия-у-поля-ввода (main repository)

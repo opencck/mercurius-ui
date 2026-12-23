@@ -18,7 +18,8 @@ export type NodeKey = 'none' | `project:${number}` | `archive:${'none' | number}
 /** The member's explicit choices by node; a node without one takes its default. */
 export type Nodes = Readonly<Record<string, boolean>>;
 
-export type SidebarChat = { chat: ChatItem; mark: ChatMark; working: boolean };
+/** `asks` — its turn waits for a decision of a person: shown instead of the work */
+export type SidebarChat = { chat: ChatItem; mark: ChatMark; working: boolean; asks: boolean };
 export type SidebarGroup = {
   project: number | null;
   name: string;
@@ -30,7 +31,7 @@ export type SidebarGroup = {
   /** the archived chats are shown */
   archiveOpen: boolean;
   /** what a folded group tells without opening it */
-  summary: { chats: number; unread: number; working: boolean };
+  summary: { chats: number; unread: number; working: boolean; asks: boolean };
 };
 export type Sidebar = { pinned: SidebarChat[]; groups: SidebarGroup[]; empty: boolean };
 
@@ -57,6 +58,9 @@ export const archiveNodeOf = (project: number | null): NodeKey => `archive:${pro
 /** Whether a node is open: the member's choice, else the chats without a project open and the rest folded. */
 export const isOpen = (nodes: Nodes, key: NodeKey): boolean => (Object.hasOwn(nodes, key) ? nodes[key] === true : key === 'none');
 
+/** a hand: the agent asks the person for a decision */
+export const ASKS_ICON = 'i-lucide-hand';
+
 const byRecent = (a: SidebarChat, b: SidebarChat): number =>
   (b.chat.lastMessageAt ?? '').localeCompare(a.chat.lastMessageAt ?? '') || a.chat.title.localeCompare(b.chat.title);
 
@@ -65,7 +69,7 @@ export function projectName(agent: AgentState, project: number): string {
 }
 
 const newGroup = (project: number | null, name: string): SidebarGroup => ({
-  project, name, key: nodeOf(project), chats: [], archived: [], open: false, archiveOpen: false, summary: { chats: 0, unread: 0, working: false },
+  project, name, key: nodeOf(project), chats: [], archived: [], open: false, archiveOpen: false, summary: { chats: 0, unread: 0, working: false, asks: false },
 });
 
 /**
@@ -91,11 +95,14 @@ export function sidebarOf(agent: AgentState, query = '', nodes: Nodes = {}, acti
     any = true;
     const group = groups.get(chat.project) ?? newGroup(chat.project, chat.project === null ? '' : projectName(agent, chat.project));
     groups.set(chat.project, group);
-    const working = own(agent.conversations, chat.id)?.status === 'working';
+    const status = own(agent.conversations, chat.id)?.status;
+    const working = status === 'working';
+    const asks = status === 'waiting';
     if (!chat.archived) {
       group.summary.chats += 1;
       group.summary.unread += chat.unread;
       group.summary.working ||= working;
+      group.summary.asks ||= asks;
     }
     if (!matchesParts(q, `${chat.title} ${group.name}`)) {
       continue;
@@ -104,7 +111,7 @@ export function sidebarOf(agent: AgentState, query = '', nodes: Nodes = {}, acti
       activeGroup = chat.project;
       activeArchived = chat.archived;
     }
-    const item: SidebarChat = { chat, mark: markOf(chat), working };
+    const item: SidebarChat = { chat, mark: markOf(chat), working, asks };
     if (chat.archived) {
       group.archived.push(item);
     } else if (chat.pinned) {
