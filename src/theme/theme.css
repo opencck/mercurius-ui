@@ -137,7 +137,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    /* not a short one: in the frame a size changes a transition still gives the size before to whoever measures */
+    transition-duration: 0s !important;
   }
 }
 
