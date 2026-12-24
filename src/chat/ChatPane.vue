@@ -116,6 +116,7 @@ watch(() => props.chat, (chat, before) => {
       :open-link="openLink"
       :download="download"
       @reply="reply"
+      @recall="composer?.recall($event)"
     />
     <ChatComposer v-if="canWrite" ref="composer" :session="session" :chat="chat" :item="item" :reply-to="replyTo" :quote="quote" :drafts="drafts" @clear-reply="replyTo = null; quote = null" />
     <div v-else class="flex shrink-0 items-center justify-center gap-3 border-t border-default p-3 text-sm text-muted" data-read-only>

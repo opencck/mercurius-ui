@@ -45,7 +45,7 @@ const props = defineProps<{
   download: ((chat: string, file: FileRef) => void) | null;
 }>();
 /** `quote` — the piece of the message the person selected and replies to */
-const emit = defineEmits<{ reply: [message: ChatMessage, quote?: string] }>();
+const emit = defineEmits<{ reply: [message: ChatMessage, quote?: string]; recall: [what: 'edit' | 'discard'] }>();
 
 /** the height a message is taken to have until it is drawn and measured */
 const GUESS = 96;
@@ -159,8 +159,12 @@ const short = (text: string): string => (text.length > 140 ? text.slice(0, 140) 
                 <UButton v-for="(b, j) in line" :key="j" size="xs" color="secondary" variant="outline" :disabled="!online" @click="session.press(chat, m.id, b.data)">{{ b.text }}</UButton>
               </div>
             </template>
-            <p v-if="conversation.waiting.includes(m.id)" class="mt-1 flex items-center gap-1 text-xs text-muted" data-waiting><UIcon name="i-lucide-clock" />{{ t('waiting.mark') }}</p>
             <div class="absolute -top-3 end-2 flex gap-0.5 rounded border border-default bg-default opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus-within:opacity-100" data-message-actions>
+              <!-- spec: brief/client-app.md#отзыв-сообщения (main repository) — nothing under the message says that it waits: only its buttons -->
+              <template v-if="canWrite && mine(m) && conversation.waiting.includes(m.id)">
+                <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-pencil" :aria-label="t('waiting.edit')" :title="t('waiting.edit') + ' (↑)'" data-recall-edit @click="emit('recall', 'edit')" />
+                <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-undo-2" :aria-label="t('waiting.discard')" :title="t('waiting.discard') + ' (Ctrl+X)'" data-recall-discard @click="emit('recall', 'discard')" />
+              </template>
               <UButton v-if="canWrite" size="xs" color="neutral" variant="ghost" icon="i-lucide-reply" :aria-label="t('reply')" data-reply @click="emit('reply', m)" />
               <UButton v-if="m.text !== ''" size="xs" color="neutral" variant="ghost" :icon="copied === m.id ? 'i-lucide-check' : 'i-lucide-copy'" :aria-label="t(copied === m.id ? 'copied' : 'copy')" data-copy @click="copy(m)" />
             </div>

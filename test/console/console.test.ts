@@ -351,8 +351,7 @@ describe('a console pane', () => {
     session.calls.withdraw.mockResolvedValue([{ message: 'm1', text: 'and the tests', replyTo: null, quote: null, files: [], lost: [] }]);
     const view = pane(session);
     await flushPromises();
-    expect(view.get('[data-console-line] [data-waiting]').text()).toContain('waits its turn');
-    expect(view.get('[data-recall]').text()).toContain('1 waiting for the agent');
+    expect(view.text(), 'no line and no mark take room').not.toMatch(/wait/i);
     const input = view.get<HTMLTextAreaElement>('textarea[data-console-input]');
     await input.trigger('keydown', { key: 'ArrowUp' });
     await flushPromises();
@@ -364,8 +363,9 @@ describe('a console pane', () => {
     expect(input.element.value).toBe('');
     session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 3, type: 'note', message: 'm1', state: 'taken' }));
     await flushPromises();
-    expect(view.find('[data-waiting]').exists()).toBe(false);
-    expect(view.find('[data-recall]').exists()).toBe(false);
+    await input.trigger('keydown', { key: 'ArrowUp' });
+    await flushPromises();
+    expect(session.calls.withdraw, 'the agent has it: nothing to take back').toHaveBeenCalledTimes(1);
   });
 
   it('stops a running turn on Esc', async () => {

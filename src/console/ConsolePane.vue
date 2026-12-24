@@ -496,7 +496,7 @@ function onKey(e: KeyboardEvent): void {
           <ConsoleMessage
             :message="m" :chat="chat" :mine="mine(m)" :group="group" :steps="stepsOf.get(m.id) ?? []" :replied="m.replyTo === null ? null : byId.get(m.replyTo) ?? null"
             :follows="m.replyTo !== null && messages[row.index - 1]?.id === m.replyTo"
-            :detail-of="detailOf" :cards="buttons" :can-press="online" :picked="m.id === messages.at(-1)!.id ? picked : null" :opened="openedOf(m.id)" :waiting="conversation.waiting.includes(m.id)"
+            :detail-of="detailOf" :cards="buttons" :can-press="online" :picked="m.id === messages.at(-1)!.id ? picked : null" :opened="openedOf(m.id)"
             :images="images" :open-link="openLink" :resolve-image="resolveImage" :download="download"
             @toggle="toggle(m.id, $event)" @press="session.press(chat, m.id, $event)" @view="viewer?.open({ kind: 'file', chat, file: $event })" @whole="openSteps(m.id, null, $event)"
           />
@@ -527,15 +527,7 @@ function onKey(e: KeyboardEvent): void {
       <span :class="status === 'working' ? 'm-star' : ''">✻</span>
       <span><TurnWord v-if="status === 'working'" :settings="chatSettings" /><template v-else>{{ t('status.waiting') }}</template> <span v-if="going === 'working' && ((canWrite && stops) || turn.length > 0)" class="m-quiet" :title="turnHint">({{ [...turn, ...(canWrite && stops ? [t('console.escStops')] : [])].join(' · ') }})</span></span>
     </p>
-    <p v-if="canWrite && (recall.count.value > 0 || recall.editing.value || recall.notice.value !== '')" class="flex shrink-0 flex-wrap gap-x-3 px-3 pb-1" data-recall>
-      <template v-if="recall.count.value > 0">
-        <span class="m-quiet">{{ fill('waiting.line', { n: recall.count.value }) }}</span>
-        <button type="button" class="m-system m-press" data-recall-edit @click.stop="recall.edit()">[↑ {{ t('waiting.edit') }}]</button>
-        <button type="button" class="m-quiet m-press" data-recall-discard @click.stop="recall.discard()">[Ctrl+X {{ t('waiting.discard') }}]</button>
-      </template>
-      <span v-if="recall.notice.value !== ''" class="m-quiet" role="status" data-recall-notice>{{ recall.notice.value }}</span>
-      <span v-if="recall.editing.value && going === 'working'" class="m-quiet" data-recall-editing>{{ t('waiting.editing') }}</span>
-    </p>
+    <p v-if="canWrite && recall.notice.value !== ''" class="m-quiet shrink-0 px-3 pb-1" role="status" data-recall-notice>{{ recall.notice.value }}</p>
     <UploadProgress v-if="session.uploading.value[chat] !== undefined" class="shrink-0 px-3 py-0.5" :uploading="session.uploading.value[chat]!" @cancel="session.cancelUpload(chat)" />
     <div v-if="canWrite && (files.length > 0 || problem !== '')" class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5" data-console-files>
       <span v-for="(f, i) in files" :key="i" class="flex max-w-full items-center gap-1 text-muted">

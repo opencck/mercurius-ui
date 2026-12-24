@@ -163,7 +163,7 @@ function put(dropped: string): void {
 }
 
 /** Files and text dropped on the chat (the feed or the input) come here: files as chosen ones do, text into the input. */
-defineExpose({ take, put });
+defineExpose({ take, put, recall: (what: 'edit' | 'discard'): void => void recall[what]() });
 
 async function submit(): Promise<void> {
   if (!canSend.value) {
@@ -258,15 +258,7 @@ function onPick(e: Event): void {
       <UploadProgress v-if="session.uploading.value[chat] !== undefined" class="mb-2" :uploading="session.uploading.value[chat]!" @cancel="session.cancelUpload(chat)" />
       <p v-if="problem !== ''" class="mb-2 text-xs text-error" data-problem>{{ problem }}</p>
       <p v-if="talk.problem.value !== ''" class="mb-2 text-xs text-error" data-conversation-problem>{{ talk.problem.value }}</p>
-      <p v-if="recall.count.value > 0 || recall.editing.value || recall.notice.value !== ''" class="mb-2 flex flex-wrap items-center gap-x-3 text-xs text-muted" data-recall>
-        <template v-if="recall.count.value > 0">
-          <span class="inline-flex items-center gap-1"><UIcon name="i-lucide-clock" />{{ fill('waiting.line', { n: recall.count.value }) }}</span>
-          <UButton size="xs" variant="link" icon="i-lucide-pencil" title="↑" data-recall-edit @click="recall.edit()">{{ t('waiting.edit') }}</UButton>
-          <UButton size="xs" variant="link" color="neutral" icon="i-lucide-undo-2" title="Ctrl+X" data-recall-discard @click="recall.discard()">{{ t('waiting.discard') }}</UButton>
-        </template>
-        <span v-if="recall.notice.value !== ''" role="status" data-recall-notice>{{ recall.notice.value }}</span>
-        <span v-if="recall.editing.value && working" data-recall-editing>{{ t('waiting.editing') }}</span>
-      </p>
+      <p v-if="recall.notice.value !== ''" class="mb-2 text-xs text-muted" role="status" data-recall-notice>{{ recall.notice.value }}</p>
       <p v-if="place !== null" class="mb-2 text-xs text-muted" data-to-messenger>{{ fill('toMessenger', { messenger: t('kind.' + (place === 'telegram' || place === 'slack' ? place : 'place')) }) }}</p>
       <form class="flex items-end gap-2" @submit.prevent="submit">
         <input ref="picker" type="file" multiple class="hidden" @change="onPick" />
