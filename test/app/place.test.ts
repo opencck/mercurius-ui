@@ -11,6 +11,7 @@ import ChatSidebar from '../../src/chat/ChatSidebar.vue';
 import ConsoleScreen from '../../src/console/ConsoleScreen.vue';
 import { preset } from '../../src/console/layout.js';
 import { memoryStorage } from '../../src/settings/index.js';
+import { projectsLoaded } from '../../src/state/index.js';
 import { chat, fakeSession } from '../chat/fake-session.js';
 
 const global = { plugins: [ui] };
@@ -73,6 +74,33 @@ describe('the place shown, kept for both views', () => {
     await flushPromises();
     expect(place.get()).toEqual({ shown: { kind: 'project', id: 5 }, project: 5 });
     view.unmount();
+  });
+
+  // spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении (main repository)
+  it('leaves a project deleted elsewhere in both views, and not one the list has not told yet', async () => {
+    const without = (id: number) => projects.filter(p => p.id !== id);
+    const place = createPlace(memoryStorage());
+    place.set({ shown: { kind: 'project', id: 5 }, project: 5 });
+    const session = fakeSession({ chats, projects });
+    const view = mount(ChatScreen, { props: { session, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), place }, global });
+    expect(session.calls.showProject).toHaveBeenLastCalledWith(5);
+    session.set(s => projectsLoaded(s, 'main', without(5)));
+    await flushPromises();
+    expect(place.get()).toEqual({ shown: null, project: null });
+    view.unmount();
+
+    const other = createPlace(memoryStorage());
+    other.set({ shown: null, project: 8 });
+    const late = fakeSession({ chats });
+    const wall = mount(ConsoleScreen, { props: { session: late, images, openLink: () => undefined, download: null, drafts: createDrafts(memoryStorage()), history: createInputHistory(memoryStorage()), place: other }, global });
+    await flushPromises();
+    expect(wall.getComponent(ProjectMenu).props('project'), 'the list is not read yet').toBe(8);
+    late.set(s => projectsLoaded(s, 'main', projects));
+    await flushPromises();
+    late.set(s => projectsLoaded(s, 'main', without(8)));
+    await flushPromises();
+    expect(wall.getComponent(ProjectMenu).props('project')).toBe(null);
+    wall.unmount();
   });
 
   it('gives way to the private chat when the chat kept is gone', async () => {

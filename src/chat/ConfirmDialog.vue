@@ -6,7 +6,7 @@ import './words.js';
 
 // A question before an action that cannot be undone (delete a chat, leave it): the app's own dialog, translated,
 // never the browser's confirm.
-const props = defineProps<{ open: boolean; title: string; text: string; action: string; danger?: boolean }>();
+const props = defineProps<{ open: boolean; title: string; text: string; action: string; danger?: boolean; /** why it was not done: the dialog stays */ error?: string; busy?: boolean }>();
 const emit = defineEmits<{ confirm: []; cancel: [] }>();
 
 function setOpen(v: boolean): void {
@@ -18,10 +18,13 @@ function setOpen(v: boolean): void {
 
 <template>
   <UModal :open="open" :title="title" :description="text" @update:open="setOpen">
+    <template v-if="error" #body>
+      <p class="text-sm text-error" role="alert" data-confirm-error>{{ error }}</p>
+    </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
         <UButton color="neutral" variant="ghost" data-confirm-cancel @click="emit('cancel')">{{ t('cancel') }}</UButton>
-        <UButton :color="danger ? 'error' : 'primary'" data-confirm-ok @click="emit('confirm')">{{ action }}</UButton>
+        <UButton :color="danger ? 'error' : 'primary'" :loading="busy === true" data-confirm-ok @click="emit('confirm')">{{ action }}</UButton>
       </div>
     </template>
   </UModal>

@@ -14,7 +14,7 @@ import { decodeDisplays, decodeMachines, decodeWatchNext, decodeWatchOpen, type 
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
 import {
   BadAnswer, decodeChat, decodeChats, decodeCommands, decodeDeviceInvite, decodeDevices, decodeHello, decodeLayout, decodeOk,
-  decodePage, decodeProjects, decodeReceipt, decodeWithdrawn, type Withdrawn, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
+  decodePage, decodeProjects, decodeProjectMade, type ProjectMade, decodeReceipt, decodeWithdrawn, type Withdrawn, decodeSettings, decodeSince, decodeStopped, decodeTicket, decodeUpload, decodeMachineCode, type MachineCode,
   decodeVersion, decodeDeletion, type Deletion, decodeSidebarNodes, type SidebarNodes, type ChatItem, type Command, type Device, type DeviceInvite, type FileTicket, type HistoryPage, type Hello,
   type Layout, type Project, type Receipt, type Setting, type Upload, decodeChatContext, decodeChatContexts, decodeChatEffort, decodeChatInfo, decodeChatSettings, decodeSuggestion, decodeSuggestModels, type ChatSettings, decodeRunSteps, decodeStepDetail, type RunSteps, type StepDetail, type ChatContexts, decodeChatMembers, decodeChatModel, decodeChatModels, decodeProjectFiles,
   decodeProjectInfo, type ChatInfo, type ChatMember, type ChatModels, type ProjectFiles, type ProjectInfo,
@@ -570,6 +570,16 @@ export class AppClient {
    */
   async projectEdit(project: number, action: string, args: Record<string, string | number>): Promise<{ ok: boolean; text: string }> {
     return this.typed('project.edit', { project, action, ...args }, v => (isObj(v) && typeof v.ok === 'boolean' && typeof v.text === 'string' ? { ok: v.ok, text: v.text.slice(0, 2000) } : null));
+  }
+
+  /** spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении (main repository) */
+  async projectCreate(name: string): Promise<ProjectMade> {
+    return this.typed('projects.create', { name }, decodeProjectMade);
+  }
+
+  /** `name` — what the person saw in the question: a project renamed meanwhile is not deleted. */
+  async projectDelete(project: number, name: string): Promise<ProjectMade> {
+    return this.typed('projects.delete', { project, name }, decodeProjectMade);
   }
 
   /** A file to send with a message: its id for `submit` and the path to PUT its bytes to. */

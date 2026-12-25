@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { ChatItem } from '../../src/protocol/index.js';
-import { isOpen, markOf, sidebarOf, unreadTotal } from '../../src/app/sidebar.js';
-import { agentAdded, chatsLoaded, emptyConversation, emptyState, eventReceived, helloReceived, newAgent, projectsLoaded } from '../../src/state/index.js';
+import { activityOf, elsewhere, isOpen, markOf, mayCreateProject, mayDeleteProject, sidebarOf, unreadTotal } from '../../src/app/sidebar.js';
+import { agentAdded, chatsLoaded, emptyConversation, emptyState, eventReceived, helloReceived, newAgent, projectNews, projectSeen, projectsLoaded, type ClientState } from '../../src/state/index.js';
 
 const chat = (id: string, over: Partial<ChatItem> = {}): ChatItem => ({
   id, kind: 'private', project: null, title: id, mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true, messenger: null,
@@ -77,6 +77,31 @@ describe('the sidebar of the chat view', () => {
   it('sums up a folded project: its chats, unread and a running turn', () => {
     const site = sidebarOf(agent).groups.find(g => g.project === 2)!;
     expect(site.summary).toEqual({ chats: 2, unread: 5, working: true, asks: false });
+  });
+
+  // spec: brief/client-app.md#отметки-проектов (main repository)
+  it('tells of each project what goes on in it, and of the others together', () => {
+    let s: ClientState = { agents: { a: agentWith([
+      chat('ws:c4', { project: 2 }), chat('ws:c5', { project: 3, unread: 2 }), chat('ws:c6', { project: 3, unread: 7, archived: true }),
+    ]) }, current: 'a' };
+    s = eventReceived(s, 'a', { chat: 'ws:p5', seq: 1, type: 'status', status: 'waiting' });
+    s = projectNews(s, 'a', 2);
+    const a = activityOf(s.agents.a!);
+    expect(a.get(2)).toEqual({ unread: 0, working: true, asks: false, news: true });
+    expect(a.get(3)).toEqual({ unread: 2, working: false, asks: false, news: false });
+    expect(a.get(null), 'the private chat with the agent').toEqual({ unread: 0, working: false, asks: true, news: false });
+    expect(elsewhere(a, 2)).toEqual({ asks: true, working: false, news: true });
+    expect(elsewhere(a, null)).toEqual({ asks: false, working: true, news: true });
+    expect(activityOf(projectSeen(s, 'a', 2).agents.a!).get(2)?.news).toBe(false);
+  });
+
+  it('offers deleting to the owner of a project and to the owners of the agent, creating — to the latter', () => {
+    const a = agentWith([]);
+    expect([mayDeleteProject(a, 2), mayCreateProject(a)]).toEqual([false, false]);
+    const served = { ...a, features: ['projects.edit'], projects: { ...a.projects, 4: { id: 4, name: 'Own', goal: '', status: 'active', access: 'own' } } };
+    expect([mayDeleteProject(served, 2), mayDeleteProject(served, 4), mayCreateProject(served)]).toEqual([false, true, false]);
+    const owner = { ...served, rights: { agentOwner: true } };
+    expect([mayDeleteProject(owner, 2), mayDeleteProject(owner, 99), mayCreateProject(owner)]).toEqual([true, false, true]);
   });
 
   it('marks places by messenger and counts unread of chats not on screen', () => {

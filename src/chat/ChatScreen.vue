@@ -213,6 +213,16 @@ watch(() => agent.value.chats, (chats) => {
   }
 });
 
+// a project deleted here or elsewhere gives way to the private chat; a list not read yet takes nothing away
+watch(() => agent.value.projects, (now, before) => {
+  const s = picked.value;
+  if (s?.kind === 'project' && Object.hasOwn(before, String(s.id)) && !Object.hasOwn(now, String(s.id))) {
+    pick(null);
+  }
+});
+// spec: brief/client-app.md#отметки-проектов (main repository) — nothing new is marked in the project on screen
+watch(() => activeProject.value ?? (activeChat.value === null ? null : own(agent.value.chats, activeChat.value)?.project ?? null), project => props.session.showProject(project), { immediate: true });
+
 watch(() => agent.value.connection === 'online', (online) => {
   if (online) {
     void props.session.refreshProjects();

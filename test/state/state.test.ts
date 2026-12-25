@@ -273,6 +273,17 @@ describe('the state of the client app', () => {
     expect(status(), 'an agent that does not say changes nothing').toBe('waiting');
     s = chatsLoaded(s, 'a1', [{ ...chat, card: false }]);
     expect(status()).toBe('idle');
+    // and of a turn that began or ended while the link was down
+    s = chatsLoaded(s, 'a1', [{ ...chat, working: '2026-12-25T10:00:00Z' }]);
+    expect(s.agents.a1!.conversations[chat.id]).toMatchObject({ status: 'working', since: Date.parse('2026-12-25T10:00:00Z') });
+    s = chatsLoaded(s, 'a1', Object.values(s.agents.a1!.chats));
+    expect(status(), 'the items kept here carry no old state of a turn').toBe('working');
+    s = chatsLoaded(s, 'a1', [{ ...chat, working: null, card: true }]);
+    expect(status()).toBe('waiting');
+    s = chatsLoaded(s, 'a1', [{ ...chat, working: '2026-12-25T10:00:00Z', card: false }]);
+    expect(status()).toBe('working');
+    s = chatsLoaded(s, 'a1', [{ ...chat, working: null }]);
+    expect(status()).toBe('idle');
     s = chatsLoaded(s, 'a1', []);
     expect(Object.keys(s.agents.a1!.conversations)).toEqual(['ws:p3']);
     expect(s.agents.a1!.pending).toEqual({});

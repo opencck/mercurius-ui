@@ -7,7 +7,7 @@ import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-mo
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
   AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
-  type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type Withdrawn, type SidebarNodes, type State, type RunSteps, type StepDetail,
+  type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectMade, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type Withdrawn, type SidebarNodes, type State, type RunSteps, type StepDetail,
   type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen, type BrowserTabAction, type BrowserTabRow,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
@@ -15,7 +15,7 @@ import { fill } from '../chat/words.js';
 import { offlineWriter, QUEUE_FRESH, readOffline, type OfflineStore } from './offline.js';
 import {
   agentAdded, chatMarked, chatsLoaded, layoutLoaded, sidebarLoaded, windowKept, windowRemoved, windowsLoaded, connectionChanged, emptyState, messagesWithdrawn, eventReceived, helloReceived, newAgent, noticeReceived,
-  aroundReceived, newerReceived, offlineRestored, own, pageReceived, personalChat, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
+  aroundReceived, newerReceived, offlineRestored, own, pageReceived, personalChat, projectNews, projectSeen, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
   unreadBumped, type AgentState, type ClientState,
 } from '../state/index.js';
 
@@ -190,6 +190,12 @@ export interface Session {
   projectPage(project: number): Promise<ProjectPage | { error: string }>;
   /** One change of a project; `error` — it did not reach the server. */
   projectEdit(project: number, action: string, args: Record<string, string | number>): Promise<{ ok: boolean; text: string } | { error: string }>;
+  /** A new project by its name; the list has it before the answer comes. */
+  createProject(name: string): Promise<ProjectMade | { error: string }>;
+  /** Deletes a project; `name` — what the person saw in the question. */
+  deleteProject(project: number, name: string): Promise<ProjectMade | { error: string }>;
+  /** The project on screen now (null — without one): nothing new is marked in it while the person looks. */
+  showProject(project: number | null): void;
   /** spec: brief/client-app.md#задания-и-службы-в-приложении (main repository) */
   jobContexts(): Promise<JobContext[] | { error: string }>;
   jobs(context: string): Promise<{ context: string; items: JobRow[] } | { error: string }>;
@@ -279,6 +285,14 @@ export function createSession(options: SessionOptions): Session {
   const shown = new Set<string>();
   /** the chats in sight now: several panes of a console are read at once */
   const sight = new Set<string>();
+  /** the project on screen; undefined — none was told yet */
+  let onScreen: number | null | undefined;
+  /** Something ended in a project: marked unless the person looks at it. */
+  const ended = (project: number | null): void => {
+    if (project !== onScreen || !looks()) {
+      apply(s => projectNews(s, AGENT, project));
+    }
+  };
   /** when each chat was last marked read, so a stream of messages marks it once in a while */
   const readAt = new Map<string, number>();
   /** a mark held back by the pace, sent when the pace allows: the chat read on screen is read on the server too */
@@ -347,7 +361,11 @@ export function createSession(options: SessionOptions): Session {
         }
       },
       event: (event, replayed) => {
+        const before = own(agent.value.conversations, event.chat)?.status;
         apply(s => eventReceived(s, AGENT, event, AGENT_NAME));
+        if (!replayed && event.type === 'status' && event.status === 'idle' && (before === 'working' || before === 'waiting') && !(sight.has(event.chat) && looks())) {
+          ended(own(agent.value.chats, event.chat)?.project ?? null);
+        }
         // an answer comes as a message, as a file, or as the end of its stream that became a message
         const came = (event.type === 'message' && event.message.member !== agent.value.member?.id) || event.type === 'file' || (event.type === 'stream.stop' && event.message !== null);
         if (!came || replayed) {
@@ -363,6 +381,13 @@ export function createSession(options: SessionOptions): Session {
         apply(s => noticeReceived(s, AGENT, notice));
         if (notice.type === 'chats.changed') {
           void refreshChats();
+        }
+        if (notice.type === 'projects.changed') {
+          void refreshProjects();
+          void refreshChats();
+        }
+        if (notice.type === 'jobs.changed' && notice.ended) {
+          ended(notice.project);
         }
       },
       snapshot: (chat) => {
@@ -458,6 +483,15 @@ export function createSession(options: SessionOptions): Session {
       const chats = await client.chats();
       apply(s => chatsLoaded(s, AGENT, chats));
       readSight(false);
+    } catch (e) {
+      fail(e);
+    }
+  }
+
+  async function refreshProjects(): Promise<void> {
+    try {
+      const projects = await client.projects();
+      apply(s => projectsLoaded(s, AGENT, projects));
     } catch (e) {
       fail(e);
     }
@@ -677,6 +711,10 @@ export function createSession(options: SessionOptions): Session {
     },
     seen() {
       readSight(true);
+      if (onScreen !== undefined && looks()) {
+        const project = onScreen;
+        apply(s => projectSeen(s, AGENT, project));
+      }
     },
     look(chat, visible) {
       if (visible) {
@@ -814,14 +852,7 @@ export function createSession(options: SessionOptions): Session {
       await (has('press') && (m === null || chat !== personalChat(m.id)) ? client.chatPress(chat, messageId, data) : client.press(messageId, data)).catch(fail);
     },
     refreshChats,
-    async refreshProjects() {
-      try {
-        const projects = await client.projects();
-        apply(s => projectsLoaded(s, AGENT, projects));
-      } catch (e) {
-        fail(e);
-      }
-    },
+    refreshProjects,
     async fileUrl(chat, file) {
       return (await client.fileUrl(chat, file)).url;
     },
@@ -906,6 +937,34 @@ export function createSession(options: SessionOptions): Session {
     turnSkill: (project, name, on) => client.turnSkill(project, name, on).then(() => null, (e: unknown) => messageOf(e)),
     manageModels: () => client.manageModels().catch((e: unknown) => ({ error: messageOf(e) })),
     projectPage: project => client.projectPage(project).catch((e: unknown) => ({ error: messageOf(e) })),
+    async createProject(name) {
+      try {
+        const made = await client.projectCreate(name);
+        if (made.ok) {
+          await refreshProjects();
+        }
+        return made;
+      } catch (e) {
+        return { error: messageOf(e) };
+      }
+    },
+    async deleteProject(project, name) {
+      try {
+        const done = await client.projectDelete(project, name);
+        if (done.ok) {
+          await Promise.all([refreshProjects(), refreshChats()]);
+        }
+        return done;
+      } catch (e) {
+        return { error: messageOf(e) };
+      }
+    },
+    showProject(project) {
+      onScreen = project;
+      if (looks()) {
+        apply(s => projectSeen(s, AGENT, project));
+      }
+    },
     projectEdit: (project, action, args) => client.projectEdit(project, action, args).catch((e: unknown) => ({ error: messageOf(e) })),
     jobContexts: () => client.jobContexts().catch((e: unknown) => ({ error: messageOf(e) })),
     jobs: context => client.jobs(context).catch((e: unknown) => ({ error: messageOf(e) })),

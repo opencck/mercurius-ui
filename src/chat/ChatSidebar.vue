@@ -5,16 +5,17 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { useSidebarNodes } from '../app/nodes.js';
 import { DEED_ICONS, deedsOf, mayManage, type Deed } from '../app/chat-deeds.js';
-import type { MenuSections } from '../app/context-menu.js';
+import { provideMenu, type MenuSections } from '../app/context-menu.js';
 import { NO_SELECTION, select, type Selection } from '../app/selection.js';
 import type { Session } from '../app/session.js';
-import { ASKS_ICON, archiveNodeOf, sidebarOf, type NodeKey, type SidebarChat, type SidebarGroup } from '../app/sidebar.js';
+import { ASKS_ICON, archiveNodeOf, mayCreateProject, mayDeleteProject, sidebarOf, type NodeKey, type SidebarChat, type SidebarGroup } from '../app/sidebar.js';
 import { t } from '../i18n.js';
-import { own, personalChat } from '../state/index.js';
+import { hasNews, own, personalChat } from '../state/index.js';
 import { bringsFiles, filesOf } from '../app/drop.js';
 import ChatAsk from './ChatAsk.vue';
 import ChatCreate from './ChatCreate.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
+import ProjectDeeds from './ProjectDeeds.vue';
 import SidebarRow from './SidebarRow.vue';
 import { fill } from './words.js';
 import { windowItems } from '../app/windows-menu.js';
@@ -193,6 +194,25 @@ async function create(kind: 'private' | 'shared', title: string, project: number
   }
 }
 
+// spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении (main repository)
+const newProject = ref(false);
+const deletingProject = ref<number | null>(null);
+/** The menu of the head of a project: the function of its element is asked anew at each click. */
+const heads = new Map<number, () => void>();
+function headMenu(project: number | null, el: unknown): void {
+  if (project === null) {
+    return;
+  }
+  heads.get(project)?.();
+  heads.delete(project);
+  if (el instanceof HTMLElement) {
+    heads.set(project, provideMenu(el, () => [
+      [{ label: t('menu.open'), icon: 'i-lucide-folder-open', run: () => emit('project', project) }],
+      ...(online.value && mayDeleteProject(agent.value, project) ? [[{ label: t('project.delete'), icon: 'i-lucide-trash-2', danger: true, run: () => { deletingProject.value = project; } }]] : []),
+    ]));
+  }
+}
+
 /** What the list adds to the menu of a row: the chosen chats together, or this one alone. */
 function rowMenu(c: SidebarChat): MenuSections {
   // spec: brief/client-app.md#окна-приложения (main repository) — a chat of the list opens in a new window
@@ -228,7 +248,10 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
   <nav class="flex h-full min-h-0 flex-col" :aria-label="t('chats')" data-chat-sidebar @keydown="onKey" @dragover="dragOver" @dragleave="over = null" @drop="dropped">
     <div class="space-y-2 border-b border-default p-3">
       <UInput v-model="query" icon="i-lucide-search" :placeholder="t('search')" size="sm" class="w-full" data-chat-search />
-      <UButton block size="sm" icon="i-lucide-plus" data-new-chat @click="creating = true">{{ t('newChat') }}</UButton>
+      <div class="flex gap-2">
+        <UButton block size="sm" icon="i-lucide-plus" class="min-w-0 flex-1" data-new-chat @click="creating = true">{{ t('newChat') }}</UButton>
+        <UButton v-if="mayCreateProject(agent)" size="sm" color="neutral" variant="outline" icon="i-lucide-folder-plus" class="shrink-0" :disabled="!online" :title="t('project.new')" :aria-label="t('project.new')" data-new-project @click="newProject = true" />
+      </div>
     </div>
     <div v-if="selection.ids.length > 0" class="flex shrink-0 items-center gap-1 border-b border-default bg-primary/10 px-3 py-1.5 text-xs" role="toolbar" data-selection-bar>
       <span class="me-auto font-medium" data-selection-count>{{ fill('select.count', { n: selection.ids.length }) }}</span>
@@ -264,7 +287,7 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
       </section>
 
       <section v-for="g in view.groups" :key="String(g.project)" :data-group="g.project ?? 'none'">
-        <h3 class="mb-1 flex items-center gap-0.5 px-1 text-xs text-dimmed">
+        <h3 :ref="el => headMenu(g.project, el)" class="mb-1 flex items-center gap-0.5 px-1 text-xs text-dimmed">
           <button
             type="button"
             class="shrink-0 rounded p-0.5 hover:text-default"
@@ -287,6 +310,8 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
           >
             <UIcon name="i-lucide-folder" class="shrink-0" /><span class="truncate">{{ g.name }}</span>
           </button>
+          <!-- spec: brief/client-app.md#отметки-проектов (main repository) -->
+          <span v-if="hasNews(agent, g.project)" class="ms-1 size-1.5 shrink-0 rounded-full bg-primary" role="img" :title="t('project.news')" :aria-label="t('project.news')" data-node-news />
           <span v-if="!g.open" class="ms-auto flex shrink-0 items-center gap-1 ps-1" :data-node-summary="g.key">
             <span v-if="g.summary.asks" class="inline-flex text-warning" role="img" :title="t('status.waiting')" :aria-label="t('status.waiting')" data-node-asks><UIcon :name="ASKS_ICON" /></span>
             <UIcon v-else-if="g.summary.working" name="i-lucide-loader-circle" class="animate-spin text-primary" :aria-label="t('status.working')" />
@@ -318,6 +343,7 @@ const rowProps = (c: SidebarChat) => ({ session: props.session, item: c, active:
       </section>
     </div>
     <ChatCreate :open="creating" :projects="projects" :project="activeProject" :busy="busy" @create="create" @cancel="creating = false" />
+    <ProjectDeeds :session="session" :creating="newProject" :deleting="deletingProject" @close="newProject = false; deletingProject = null" @created="emit('project', $event)" />
     <ChatAsk :session="session" :chat="deedChat" :deed="deed?.what ?? null" @close="deed = null" />
     <ConfirmDialog
       :open="asking"

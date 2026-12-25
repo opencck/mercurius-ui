@@ -8,7 +8,7 @@
 // ref: references/hermes-agent/apps/desktop/src/store/layout.ts@e96221fa:L162-L186 ($sidebarWorkspaceNodeOpen) — явный выбор на узел, узел без записи берёт умолчание
 import { matchesParts } from '../chat/model-filter.js';
 import type { ChatItem } from '../protocol/index.js';
-import { own, personalChat, type AgentState } from '../state/index.js';
+import { hasNews, own, personalChat, type AgentState } from '../state/index.js';
 
 /** private — the member's own chat of the app, shared — a group chat of a project, telegram/slack — a place */
 export type ChatMark = 'personal' | 'private' | 'shared' | 'telegram' | 'slack' | 'place';
@@ -140,6 +140,60 @@ export function chatsOfProject(agent: AgentState, project: number | null): ChatI
   return Object.values(agent.chats).filter(c => c.project === project && !c.archived && c.id !== personal)
     .sort((a, b) => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '') || a.title.localeCompare(b.title));
 }
+
+/** What goes on in a project, for the lists of projects: `news` — something ended there while nobody looked. */
+export type Activity = { unread: number; working: boolean; asks: boolean; news: boolean };
+
+/**
+ * What goes on in each project (null — without one, the private chat with the agent too), counted once for a list.
+ * spec: brief/client-app.md#отметки-проектов (main repository)
+ */
+export function activityOf(agent: AgentState): Map<number | null, Activity> {
+  const out = new Map<number | null, Activity>();
+  const at = (project: number | null): Activity => {
+    const known = out.get(project);
+    if (known !== undefined) {
+      return known;
+    }
+    const made = { unread: 0, working: false, asks: false, news: hasNews(agent, project) };
+    out.set(project, made);
+    return made;
+  };
+  at(null);
+  for (const p of Object.values(agent.projects)) {
+    at(p.id);
+  }
+  const personal = agent.member === null ? null : personalChat(agent.member.id);
+  const count = (id: string, project: number | null, unread: number): void => {
+    const status = own(agent.conversations, id)?.status;
+    const a = at(project);
+    a.unread += unread;
+    a.working ||= status === 'working';
+    a.asks ||= status === 'waiting';
+  };
+  if (personal !== null && !Object.hasOwn(agent.chats, personal)) {
+    count(personal, null, 0);
+  }
+  for (const c of Object.values(agent.chats)) {
+    if (!c.archived) {
+      count(c.id, c.project, c.unread);
+    }
+  }
+  return out;
+}
+
+/** What goes on in the projects other than this one, for the closed menu of projects. */
+export function elsewhere(activity: Map<number | null, Activity>, project: number | null): Omit<Activity, 'unread'> {
+  const others = [...activity].filter(([p]) => p !== project).map(([, a]) => a);
+  return { asks: others.some(a => a.asks), working: others.some(a => a.working), news: others.some(a => a.news || a.unread > 0) };
+}
+
+/** Whether the member deletes a project: its owner and the owners of the agent, where the server offers it. */
+export const mayDeleteProject = (agent: AgentState, project: number): boolean =>
+  agent.features.includes('projects.edit') && (own(agent.projects, String(project))?.access === 'own' || (agent.rights.agentOwner && own(agent.projects, String(project)) !== undefined));
+
+/** Whether the member creates projects from the app: the owners of the agent; others ask the agent. */
+export const mayCreateProject = (agent: AgentState): boolean => agent.features.includes('projects.edit') && agent.rights.agentOwner;
 
 /** Unread messages of all chats but the one on screen, for the badge of a closed sidebar. */
 export const unreadTotal = (agent: AgentState, active: string | null): number =>

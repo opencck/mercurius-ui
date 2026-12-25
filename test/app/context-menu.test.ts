@@ -65,20 +65,44 @@ describe('the menu of a place', () => {
     html('<a id="l" href="https://a.example/x">x</a>');
     const e = env();
     const sections = menuFor(document.querySelector('#l'), window.getSelection(), e);
-    expect(labels(sections)).toEqual([['Open the link', 'Copy the address']]);
+    expect(labels(sections)).toEqual([['Copy the link', 'Open the link']]);
     sections[0]![0]!.run();
     sections[0]![1]!.run();
     expect(e.openLink).toHaveBeenCalledWith('https://a.example/x');
     expect(e.copyText).toHaveBeenCalledWith('https://a.example/x');
   });
 
-  it('puts the own menu of an element first, then copying the selection', () => {
+  // a link of a message has no href: it opens only through the app, its address is kept beside it
+  it('knows a link of a message and puts copying it above the menu of the message', () => {
+    const root = html('<div id="row"><a id="l" class="m-md-link" data-href="https://a.example/y">y</a></div>');
+    provideMenu(root.querySelector('#row')!, () => [[{ label: 'Reply', run: vi.fn() }]]);
+    const e = env();
+    const sections = menuFor(root.querySelector('#l'), window.getSelection(), e);
+    expect(labels(sections)).toEqual([['Copy the link', 'Open the link'], ['Reply']]);
+    sections[0]![0]!.run();
+    expect(e.copyText).toHaveBeenCalledWith('https://a.example/y');
+  });
+
+  it('on a link inside a selection offers the link, then the selected text', () => {
+    const root = html('<p id="p">see <a id="l" data-href="https://a.example/y">y</a></p>');
+    select(root.querySelector('#l')!.firstChild!);
+    expect(labels(menuFor(root.querySelector('#l'), window.getSelection(), env()))).toEqual([['Copy the link', 'Copy', 'Open the link']]);
+  });
+
+  it('keeps the own menu of an element first when the text is selected elsewhere', () => {
+    const root = html('<div id="row">Chat</div><p id="p">text</p>');
+    provideMenu(root.querySelector('#row')!, () => [[{ label: 'Rename', run: vi.fn() }]]);
+    select(root.querySelector('#p')!.firstChild!);
+    expect(labels(menuFor(root.querySelector('#row'), window.getSelection(), env()))).toEqual([['Rename'], ['Copy']]);
+  });
+
+  it('puts copying the selected text above the own menu of an element', () => {
     const root = html('<div id="row"><span id="s">Notes</span></div>');
     const run = vi.fn();
     provideMenu(root.querySelector('#row')!, () => [[{ label: 'Rename', run }]]);
     select(root.querySelector('#s')!.firstChild!);
     const sections = menuFor(root.querySelector('#s'), window.getSelection(), env());
-    expect(labels(sections)).toEqual([['Rename'], ['Copy']]);
+    expect(labels(sections)).toEqual([['Copy'], ['Rename']]);
   });
 
   it('has no menu where nothing is to be done', () => {

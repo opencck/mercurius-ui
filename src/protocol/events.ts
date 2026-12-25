@@ -94,6 +94,8 @@ export type ChatEvent = ChatPayload & { chat: string; seq: number | null };
 
 export type Notice =
   | { type: 'chats.changed' }
+  /** the projects the member sees changed: one created, deleted, renamed, given or taken away */
+  | { type: 'projects.changed' }
   /** the model or the effort chosen for a chat changed, here or anywhere: read its header again */
   | { type: 'chat.choice'; chat: string }
   /** `window` — the window of the app the layout belongs to (spec: brief/client-app.md#окна-приложения) */
@@ -103,7 +105,8 @@ export type Notice =
   /** the open nodes of the list changed on another device of the member */
   | { type: 'sidebar.changed'; version: number }
   /** a job the member sees changed: an open list of jobs reads itself again (spec: brief/client-app.md#задания-и-службы-в-приложении) */
-  | { type: 'jobs.changed'; job: number }
+  /** `ended` — a run of it ended with something to look at, in this project (null — in none) */
+  | { type: 'jobs.changed'; job: number; project: number | null; ended: boolean }
   /** something a panel of a context shows changed: read its list again (spec: brief/client-app.md#события-панелей) */
   | { type: 'panel.changed'; kind: 'daemons' | 'subagents' | 'browser' | 'skills' | 'mcp' | 'machines'; context: string };
 
@@ -370,6 +373,9 @@ export function decodeNotice(method: string, params: unknown): Notice | null {
   if (method === 'chats.changed') {
     return { type: 'chats.changed' };
   }
+  if (method === 'projects.changed') {
+    return { type: 'projects.changed' };
+  }
   if (method === 'chat.choice' && isObj(params)) {
     const chat = typeof params.chat === 'string' && params.chat !== '' && params.chat.length <= 80 ? params.chat : null;
     return chat === null ? null : { type: 'chat.choice', chat };
@@ -389,7 +395,7 @@ export function decodeNotice(method: string, params: unknown): Notice | null {
   }
   if (method === 'jobs.changed' && isObj(params)) {
     const job = int(params.job, 1);
-    return job === null ? null : { type: 'jobs.changed', job };
+    return job === null ? null : { type: 'jobs.changed', job, project: int(params.project, 1), ended: params.ended === true };
   }
   const panel = Object.hasOwn(PANEL_EVENTS, method) ? PANEL_EVENTS[method] : undefined;
   if (panel !== undefined && isObj(params) && typeof params.context === 'string' && /^(member:\d{1,10}|project:\d{1,10}|global)$/.test(params.context)) {

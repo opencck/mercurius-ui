@@ -17,7 +17,7 @@ import ChatSidebar from '../../src/chat/ChatSidebar.vue';
 import ProjectPage from '../../src/chat/ProjectPage.vue';
 import { useLang } from '../../src/i18n.js';
 import { memoryStorage } from '../../src/settings/index.js';
-import { eventReceived } from '../../src/state/index.js';
+import { eventReceived, projectNews } from '../../src/state/index.js';
 import { chat, fakeSession, message, status } from './fake-session.js';
 
 const global = { plugins: [ui] };
@@ -157,6 +157,32 @@ describe('the sidebar', () => {
     expect(view.find('[data-chat="telegram:-1"]').exists()).toBe(true);
   });
 
+  // spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении (main repository)
+  it('marks a project with news, creates one and deletes one from its menu', async () => {
+    const { menuFor } = await import('../../src/app/context-menu.js');
+    const session = fakeSession({ projects: [{ id: 2, name: 'Site', goal: '', status: 'active', access: 'own' }], features: ['project', 'projects.edit'] });
+    session.set(s => projectNews(s, 'main', 2));
+    const view = mount(ChatSidebar, { props: { session, active: null, activeProject: null }, global, attachTo: document.body });
+    expect(view.find('[data-group="2"] [data-node-news]').exists()).toBe(true);
+    const menu = menuFor(view.get('[data-project="2"]').element, null, { edit: null, openLink: null, copyText: () => undefined });
+    expect(menu.map(s => s.map(i => i.label))).toEqual([['Open'], ['Delete the project']]);
+    menu[1]![0]!.run();
+    await flushPromises();
+    document.querySelector<HTMLElement>('[data-confirm-ok]')!.click();
+    await flushPromises();
+    expect(session.calls.deleteProject).toHaveBeenCalledWith(2, 'Site');
+    await view.get('[data-new-project]').trigger('click');
+    await flushPromises();
+    const input = document.querySelector<HTMLInputElement>('[data-prompt-input]')!;
+    input.value = 'Garden';
+    input.dispatchEvent(new Event('input'));
+    await flushPromises();
+    document.querySelector<HTMLElement>('[data-prompt-ok]')!.click();
+    await flushPromises();
+    expect(view.emitted('project')).toEqual([[9]]);
+    view.unmount();
+  });
+
   it('offers rename, archive and delete on the right button of a chat, and the chosen ones together', async () => {
     const { menuFor } = await import('../../src/app/context-menu.js');
     const session = fakeSession({ chats, projects });
@@ -246,8 +272,9 @@ describe('the feed', () => {
     window.getSelection()!.removeAllRanges();
     window.getSelection()!.addRange(range);
     const sections = menuFor(text, window.getSelection(), { edit: null, openLink: null, copyText: () => undefined });
-    expect(sections[0]!.map(i => i.label)).toEqual(['Reply with the quote', 'Reply', 'Copy the message']);
-    sections[0]![0]!.run();
+    expect(sections[0]!.map(i => i.label), 'the selected text is copied first').toEqual(['Copy']);
+    expect(sections[1]!.map(i => i.label)).toEqual(['Reply with the quote', 'Reply', 'Copy the message']);
+    sections[1]![0]!.run();
     expect(view.emitted('reply')?.[0]).toEqual([expect.objectContaining({ id: 'm1' }), 'First step, second step']);
     window.getSelection()!.removeAllRanges();
     view.unmount();

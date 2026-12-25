@@ -5,7 +5,7 @@ import PickList from '../../src/components/PickList.vue';
 import ChatMenu from '../../src/console/ChatMenu.vue';
 import ProjectMenu from '../../src/console/ProjectMenu.vue';
 import { preset, withoutChats } from '../../src/console/layout.js';
-import { eventReceived } from '../../src/state/index.js';
+import { eventReceived, projectNews } from '../../src/state/index.js';
 import { chat, fakeSession } from '../chat/fake-session.js';
 
 const global = { plugins: [ui] };
@@ -82,6 +82,85 @@ describe('the menu of projects', () => {
     expect(view.emitted('pick')).toEqual([[3]]);
     await view.setProps({ project: 3 });
     expect(view.get('[data-console-project]').text()).toBe('Новости города');
+    view.unmount();
+  });
+});
+
+// spec: brief/client-app.md#отметки-проектов (main repository)
+describe('what goes on in the projects', () => {
+  it('is told on each row, and of the others on the closed menu', async () => {
+    const session = fakeSession({ projects, chats: [chat('ws:c1', { project: 3 }), chat('ws:c2', { project: 4 })] });
+    const view = mount(ProjectMenu, { ...body, props: { session, project: 3 } });
+    expect(view.find('[data-projects-elsewhere]').exists()).toBe(false);
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 1, type: 'status', status: 'working' }));
+    await flushPromises();
+    expect(view.find('[data-projects-elsewhere]').exists(), 'the work of the project shown is on the screen itself').toBe(false);
+    await view.setProps({ project: null });
+    expect(view.find('[data-elsewhere-working]').exists()).toBe(true);
+    session.set(s => projectNews(s, 'main', 4));
+    await flushPromises();
+    expect(view.get('[data-projects-elsewhere]').attributes('title')).toBe('Other projects: Working, something new');
+    await view.get('[data-console-project]').trigger('click');
+    await flushPromises();
+    expect($('[data-project-item="3"] [data-pick-working]')).not.toBeNull();
+    expect($('[data-project-item="3"] [data-pick-dot]')).toBeNull();
+    expect($('[data-project-item="4"] [data-pick-dot]')).not.toBeNull();
+    view.unmount();
+  });
+});
+
+// spec: brief/client-app.md#создание-и-удаление-проекта-в-приложении (main repository)
+describe('creating and deleting a project', () => {
+  const features = ['project', 'projects.edit'];
+
+  it('creates one from the menu, keeps the dialog on a refusal, and opens it', async () => {
+    const session = fakeSession({ projects, features });
+    session.calls.createProject.mockResolvedValueOnce({ ok: false, text: 'the name is taken' });
+    const view = mount(ProjectMenu, { ...body, props: { session, project: null } });
+    await view.get('[data-console-project]').trigger('click');
+    await flushPromises();
+    expect($('[data-project-delete]'), 'nothing to delete without a project').toBeNull();
+    $('[data-project-new]')!.click();
+    await flushPromises();
+    await type('[data-prompt-input]', 'Сад');
+    $('[data-prompt-ok]')!.click();
+    await flushPromises();
+    expect($('[data-prompt-error]')?.textContent).toBe('the name is taken');
+    expect(view.emitted('pick')).toBeUndefined();
+    $('[data-prompt-ok]')!.click();
+    await flushPromises();
+    expect(session.calls.createProject.mock.calls).toEqual([['Сад'], ['Сад']]);
+    expect(view.emitted('pick')).toEqual([[9]]);
+    view.unmount();
+  });
+
+  it('asks before deleting, tells why it was not done, and leaves the project after', async () => {
+    const session = fakeSession({ projects, features });
+    session.calls.deleteProject.mockResolvedValueOnce({ ok: false, text: 'the agent works there' });
+    const view = mount(ProjectMenu, { ...body, props: { session, project: 3 } });
+    await view.get('[data-console-project]').trigger('click');
+    await flushPromises();
+    $('[data-project-delete]')!.click();
+    await flushPromises();
+    expect(session.calls.deleteProject).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('«Новости города»');
+    $('[data-confirm-ok]')!.click();
+    await flushPromises();
+    expect($('[data-confirm-error]')?.textContent).toBe('the agent works there');
+    expect(view.emitted('pick')).toBeUndefined();
+    $('[data-confirm-ok]')!.click();
+    await flushPromises();
+    expect(session.calls.deleteProject).toHaveBeenLastCalledWith(3, 'Новости города');
+    expect(view.emitted('pick')).toEqual([[null]]);
+    view.unmount();
+  });
+
+  it('offers neither where the server has no such calls', async () => {
+    const view = mount(ProjectMenu, { ...body, props: { session: fakeSession({ projects }), project: 3 } });
+    await view.get('[data-console-project]').trigger('click');
+    await flushPromises();
+    expect($('[data-project-new]')).toBeNull();
+    expect($('[data-project-delete]')).toBeNull();
     view.unmount();
   });
 });

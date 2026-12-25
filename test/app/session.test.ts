@@ -403,6 +403,61 @@ describe('the session of a carrier', () => {
     session.stop();
   });
 
+  // spec: brief/client-app.md#отметки-проектов (main repository)
+  it('marks a project where something ended while nobody looked, and clears it when it is opened', async () => {
+    let looks = true;
+    const item = (id: string, project: number) => ({ id, kind: 'private', project, title: id, mentionOnly: false, archived: false, lastMessageAt: null, canWrite: true });
+    const project = (id: number) => ({ id, name: 'P' + String(id), goal: '', status: 'active', access: 'own' });
+    let projects = [project(2), project(3)];
+    const agent = fakeAgent({
+      'app.hello': () => ({ ...HELLO, features: ['project', 'projects.edit'] }),
+      'chats.list': () => ({ items: [item('ws:c2', 2), item('ws:c3', 3)] }),
+      'projects.list': () => ({ items: projects }),
+      'projects.create': () => {
+        projects = [...projects, project(4)];
+        return { ok: true, text: '', project: project(4) };
+      },
+      'projects.delete': p => (p.name === 'P3' ? { ok: false, text: 'works now' } : { ok: true, text: 'gone' }),
+      'chat.history': () => ({ items: [], next: null }),
+    });
+    const s = createSession({ server: 'https://a.example', dial: agent.dial, looks: () => looks });
+    s.start('wss://a.example/api/app');
+    await settle();
+    await s.refreshProjects();
+    s.showProject(2);
+    const news = () => Object.keys(s.agent.value.news);
+    let seq = 0;
+    const turn = (chat: string) => {
+      seq += 2;
+      agent.notify('chat.event', { chat, seq: seq - 1, type: 'status', payload: { status: 'working' } });
+      agent.notify('chat.event', { chat, seq, type: 'status', payload: { status: 'idle' } });
+    };
+    turn('ws:c2');
+    expect(news(), 'the project on screen').toEqual([]);
+    turn('ws:c3');
+    expect(news()).toEqual(['3']);
+    agent.notify('jobs.changed', { job: 1, project: 2, ended: false });
+    agent.notify('jobs.changed', { job: 1, project: 2, ended: true });
+    expect(news()).toEqual(['3']);
+    looks = false;
+    agent.notify('jobs.changed', { job: 1, project: 2, ended: true });
+    expect(news(), 'the window is not looked at').toEqual(['2', '3']);
+    looks = true;
+    s.seen();
+    expect(news()).toEqual(['3']);
+    s.showProject(3);
+    expect(news()).toEqual([]);
+
+    expect(await s.createProject('P4')).toMatchObject({ ok: true, project: { id: 4 } });
+    expect(Object.keys(s.agent.value.projects)).toEqual(['2', '3', '4']);
+    expect(await s.deleteProject(3, 'P3')).toEqual({ ok: false, text: 'works now' });
+    projects = [project(2)];
+    agent.notify('projects.changed', {});
+    await settle();
+    expect(Object.keys(s.agent.value.projects), 'deleted on another device').toEqual(['2']);
+    s.stop();
+  });
+
   it('reads every chat in sight, and not one behind another tab', async () => {
     // spec: brief/client-app.md#уведомления-и-отметки (main repository)
     const item = (id: string) => ({ id, kind: 'private', project: null, title: id, archived: false, lastMessageAt: null, canWrite: true, messenger: null, unread: 0 });

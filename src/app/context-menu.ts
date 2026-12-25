@@ -28,6 +28,8 @@ export type MenuTarget = {
   image: boolean;
   /** the selected text at the moment of the click */
   selection: string;
+  /** the click landed on the selected text, not beside it */
+  selectedHere: boolean;
   /** the message under the pointer; `selected` — the whole selection is inside it */
   message: { chat: string; id: string; text: string; selected: boolean } | null;
 };
@@ -64,8 +66,9 @@ function editableOf(el: Element | null): HTMLElement | null {
 
 /** What the right button landed on, read at the moment of the click. */
 export function targetOf(el: Element | null, selection: Selection | null): MenuTarget {
-  const anchor = el?.closest('a[href]');
-  const href = anchor?.getAttribute('href')?.trim() ?? '';
+  // a link of a message carries its address apart from href (src/render/vnodes.ts): only the app opens it
+  const anchor = el?.closest('a[href], a[data-href]');
+  const href = (anchor?.getAttribute('data-href') ?? anchor?.getAttribute('href') ?? '').trim();
   const holder = el?.closest<HTMLElement>('[data-message-id]') ?? null;
   const text = selection?.toString().trim() ?? '';
   const inside = holder !== null && selection !== null && selection.rangeCount > 0 && text !== ''
@@ -76,6 +79,7 @@ export function targetOf(el: Element | null, selection: Selection | null): MenuT
     link: editable !== null || href === '' || href === '#' ? null : href,
     image: el instanceof HTMLImageElement,
     selection: text,
+    selectedHere: el !== null && text !== '' && selection !== null && selection.rangeCount > 0 && selection.getRangeAt(0).intersectsNode(el),
     message: holder === null ? null : {
       chat: holder.closest<HTMLElement>('[data-chat]')?.dataset.chat ?? holder.dataset.chat ?? '',
       id: holder.dataset.messageId ?? '',
@@ -104,30 +108,25 @@ export function menuFor(el: Element | null, selection: Selection | null, env: Me
       ],
     ];
   }
-  const sections: MenuSections = [];
+  // what the click was most likely for comes first: the address of a link, then the selected text it landed on
+  const text = target.selection;
+  const copy: MenuItem[] = text === '' ? [] : [{ label: t('menu.copy'), icon: 'i-lucide-copy', run: () => (env.edit === null ? env.copyText(text) : env.edit.edit('copy')) }];
+  const lead: MenuItem[] = target.selectedHere ? copy : [];
+  if (target.link !== null) {
+    const url = target.link;
+    const open = env.openLink;
+    lead.unshift({ label: t('menu.copyLink'), icon: 'i-lucide-link', run: () => env.copyText(url) });
+    lead.push(...(open === null ? [] : [{ label: t('menu.openLink'), icon: 'i-lucide-external-link', run: () => open(url) }]));
+  }
   let holder: Element | null = el;
   while (holder !== null && !own.has(holder)) {
     holder = holder.parentElement;
   }
-  if (holder !== null) {
-    const mine = own.get(holder)!(target).filter(s => s.length > 0);
-    sections.push(...mine);
-  }
-  if (target.link !== null) {
-    const url = target.link;
-    const open = env.openLink;
-    sections.push([
-      ...(open === null ? [] : [{ label: t('menu.openLink'), icon: 'i-lucide-external-link', run: () => open(url) }]),
-      { label: t('menu.copyLink'), icon: 'i-lucide-link', run: () => env.copyText(url) },
-    ]);
-  }
-  if (target.image && env.edit !== null) {
-    const edit = env.edit;
-    sections.push([{ label: t('menu.copyImage'), icon: 'i-lucide-image', run: () => edit.copyImage() }]);
-  }
-  if (target.selection !== '') {
-    const text = target.selection;
-    sections.push([{ label: t('menu.copy'), icon: 'i-lucide-copy', run: () => (env.edit === null ? env.copyText(text) : env.edit.edit('copy')) }]);
-  }
-  return sections;
+  const edit = env.edit;
+  return [
+    lead,
+    ...(holder === null ? [] : own.get(holder)!(target)),
+    target.image && edit !== null ? [{ label: t('menu.copyImage'), icon: 'i-lucide-image', run: () => edit.copyImage() }] : [],
+    target.selectedHere ? [] : copy,
+  ].filter(s => s.length > 0);
 }

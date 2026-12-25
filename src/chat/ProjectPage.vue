@@ -3,10 +3,11 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, ref, watch } from 'vue';
 import type { Session } from '../app/session.js';
-import { sidebarOf } from '../app/sidebar.js';
+import { mayDeleteProject, sidebarOf } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import type { ProjectFiles, ProjectInfo } from '../protocol/index.js';
 import { own } from '../state/index.js';
+import ProjectDeeds from './ProjectDeeds.vue';
 import SidebarRow from './SidebarRow.vue';
 import './words.js';
 
@@ -22,6 +23,7 @@ const info = ref<ProjectInfo | null>(null);
 const files = ref<ProjectFiles | null>(null);
 const path = ref('');
 const loading = ref(false);
+const deleting = ref<number | null>(null);
 const chats = computed(() => sidebarOf(agent.value).groups.find(g => g.project === props.project) ?? null);
 const name = computed(() => info.value?.name ?? known.value?.name ?? '#' + String(props.project));
 const goal = computed(() => info.value?.goal ?? known.value?.goal ?? '');
@@ -69,7 +71,9 @@ const size = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${
       <UIcon name="i-lucide-folder" class="shrink-0" />
       <h2 class="truncate font-medium">{{ name }}</h2>
       <span v-if="known !== null" class="text-xs text-muted">{{ t('access.' + known.access) }}</span>
+      <UButton v-if="mayDeleteProject(agent, project)" class="ms-auto shrink-0" size="sm" color="error" variant="ghost" icon="i-lucide-trash-2" :disabled="agent.connection !== 'online'" :title="t('project.delete')" :aria-label="t('project.delete')" data-project-delete @click="deleting = project" />
     </header>
+    <ProjectDeeds :session="session" :creating="false" :deleting="deleting" @close="deleting = null" />
     <div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
       <div class="mx-auto max-w-3xl space-y-6">
         <section>

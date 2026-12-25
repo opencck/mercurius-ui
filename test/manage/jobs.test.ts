@@ -27,7 +27,8 @@ describe('the jobs of the app', () => {
     expect(got.items).toHaveLength(1);
     expect(got.items[0]!.actions).toEqual(['pause']);
     expect(decodeJobs({ context: 'evil', items: [] })).toBeNull();
-    expect(decodeNotice('jobs.changed', { job: 15 })).toEqual({ type: 'jobs.changed', job: 15 });
+    expect(decodeNotice('jobs.changed', { job: 15 })).toEqual({ type: 'jobs.changed', job: 15, project: null, ended: false });
+    expect(decodeNotice('jobs.changed', { job: 15, project: 3, ended: true })).toEqual({ type: 'jobs.changed', job: 15, project: 3, ended: true });
   });
 
   it('shows the jobs with their state and acts by the rights the server gave', async () => {
@@ -56,7 +57,7 @@ describe('the jobs of the app', () => {
     await flushPromises();
     const before = session.calls.jobs.mock.calls.length;
     const id = session.state.value.current!;
-    session.state.value = noticeReceived(session.state.value, id, { type: 'jobs.changed', job: 15 });
+    session.state.value = noticeReceived(session.state.value, id, { type: 'jobs.changed', job: 15, project: null, ended: false });
     await flushPromises();
     expect(session.calls.jobs.mock.calls.length).toBe(before + 1);
     expect(session.calls.jobContexts).toHaveBeenCalled();

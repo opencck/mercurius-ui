@@ -92,6 +92,14 @@ watch(() => (bound.value ? props.win?.self.value.project ?? null : undefined), (
     projectId.value = of;
   }
 }, { immediate: true, flush: 'sync' });
+// spec: brief/client-app.md#отметки-проектов (main repository) — nothing new is marked in the project on screen
+watch(projectId, project => props.session.showProject(project), { immediate: true });
+// a project deleted elsewhere gives way to the chats without one; a list not read yet takes nothing away
+watch(() => (projectId.value === null ? null : Object.hasOwn(agent.value.projects, String(projectId.value)) ? projectId.value : -1), (now, before) => {
+  if (now === -1 && before === projectId.value && !bound.value) {
+    projectId.value = null;
+  }
+});
 // the window learns the project shown at once: the unread on the icon of the app is of it
 place.set({ shown: place.get().shown, project: projectId.value });
 /** the chat of the active pane of the tiling */

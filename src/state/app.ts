@@ -55,6 +55,11 @@ export type AgentState = {
   sidebar: { version: number; stale: boolean };
   /** the windows of the app of the member; `stale` — another window or device changed them (spec: brief/client-app.md#окна-приложения) */
   windows: { items: AppWindowRecord[]; loaded: boolean; stale: number };
+  /**
+   * the projects (`none` — without one) where something ended while nobody looked: a turn, a run of a job. Kept while
+   * the app is open; opening the project clears it (spec: brief/client-app.md#отметки-проектов, main repository)
+   */
+  news: Record<string, true>;
   /** how many times a job the member sees changed since the link: an open list of jobs reads itself again */
   jobs: number;
   /** how many times what a panel of a context shows changed, by `<kind>:<context>`: an open panel reads itself again */
@@ -86,7 +91,7 @@ export const emptyState = (): ClientState => ({ agents: record(), current: null 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
   id, title, server, connection: 'idle', detail: null, greeted: false, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], runLinks: [], manage: [],
   projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false, choices: record(), sidebar: { version: 0, stale: false },
-  windows: { items: [], loaded: false, stale: 0 }, jobs: 0, panels: {},
+  windows: { items: [], loaded: false, stale: 0 }, news: {}, jobs: 0, panels: {},
 });
 
 /** The key of a layout: its project, and its window when it is not the first one. */
@@ -166,13 +171,27 @@ export const offlineRestored = (
     };
   });
 
+/** The key of a project in the marks of news. */
+const newsKey = (project: number | null): string => (project === null ? 'none' : String(project));
+export const hasNews = (a: AgentState, project: number | null): boolean => own(a.news, newsKey(project)) === true;
+
+/** Something ended in a project nobody looks at. */
+export const projectNews = (s: ClientState, id: string, project: number | null): ClientState =>
+  withAgent(s, id, a => (hasNews(a, project) ? a : { ...a, news: { ...a.news, [newsKey(project)]: true } }));
+
+/** The person opened the project: its mark goes. */
+export const projectSeen = (s: ClientState, id: string, project: number | null): ClientState =>
+  withAgent(s, id, a => (hasNews(a, project) ? { ...a, news: Object.fromEntries(Object.entries(a.news).filter(([k]) => k !== newsKey(project))) } : a));
+
 export const projectsLoaded = (s: ClientState, id: string, projects: Project[]): ClientState =>
   withAgent(s, id, a => ({ ...a, projects: record(projects.map(p => [p.id, p] as const)) }));
 
 /** The list of chats; a chat that left it takes its conversation and its sends along. */
 export const chatsLoaded = (s: ClientState, id: string, chats: ChatItem[]): ClientState =>
   withAgent(s, id, a => {
-    const byId = record(chats.map(c => [c.id, c] as const));
+    // the state of a turn lives in the conversation: kept in the item too, it would come back stale with the next list
+    // made from these items
+    const byId = record(chats.map(({ card: _card, working: _working, ...c }) => [c.id, c] as const));
     const keep = (chat: string) => Object.hasOwn(byId, chat) || (a.member !== null && chat === personalChat(a.member.id));
     let conversations = record(Object.entries(a.conversations).filter(([chat]) => keep(chat)));
     // spec: brief/client-app.md#ход-ждёт-решения (main repository) — a card asked for before the client came
@@ -182,6 +201,14 @@ export const chatsLoaded = (s: ClientState, id: string, chats: ChatItem[]): Clie
         conversations = put(conversations, c.id, { ...(known ?? emptyConversation(c.id)), status: 'waiting' });
       } else if (c.card === false && known?.status === 'waiting') {
         conversations = put(conversations, c.id, { ...known, status: 'idle', since: null });
+      }
+      // spec: brief/client-app.md#отметки-проектов (main repository) — a turn that began or ended while the link was down
+      const now = own(conversations, c.id);
+      if (typeof c.working === 'string' && now?.status !== 'working' && now?.status !== 'waiting') {
+        const at = Date.parse(c.working);
+        conversations = put(conversations, c.id, { ...(now ?? emptyConversation(c.id)), status: 'working', since: Number.isNaN(at) ? null : at });
+      } else if (c.working === null && now?.status === 'working') {
+        conversations = put(conversations, c.id, { ...now, status: 'idle', since: null });
       }
     }
     return {
@@ -248,6 +275,10 @@ export const noticeReceived = (s: ClientState, id: string, notice: Notice): Clie
     if (notice.type === 'panel.changed') {
       const key = notice.kind + ':' + notice.context;
       return { ...a, panels: { ...a.panels, [key]: (a.panels[key] ?? 0) + 1 } };
+    }
+    if (notice.type === 'projects.changed') {
+      // the session reads the list again: nothing here to keep
+      return a;
     }
     if (notice.type === 'jobs.changed') {
       return { ...a, jobs: a.jobs + 1 };

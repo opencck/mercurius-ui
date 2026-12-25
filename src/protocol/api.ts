@@ -54,6 +54,8 @@ export type ChatItem = {
   unread: number;
   /** its turn waits for a decision on a confirmation card; absent — the server does not tell */
   card?: boolean;
+  /** since when the agent works in it, null — it does not; absent — the server does not tell */
+  working?: string | null;
   /** renames, archives and deletes it; absent — the server does not tell */
   canManage?: boolean;
   /** may make it shared (a private chat of a project); absent — the server does not tell */
@@ -240,7 +242,7 @@ export function decodeChat(v: unknown): ChatItem | null {
   }
   return {
     id: chatId, kind, project, title, mentionOnly, archived, lastMessageAt, canWrite, messenger, pinned, unread: Math.min(unread, 99),
-    ...(typeof v.card === 'boolean' ? { card: v.card } : {}),
+    ...(typeof v.card === 'boolean' ? { card: v.card } : {}), ...(v.working === undefined ? {} : { working: optStr(v.working, 40) ?? null }),
     ...(typeof v.canManage === 'boolean' ? { canManage: v.canManage } : {}), ...(typeof v.canShare === 'boolean' ? { canShare: v.canShare } : {}),
     ...(typeof v.mirror === 'boolean' ? { mirror: v.mirror } : {}), ...(typeof v.canMode === 'boolean' ? { canMode: v.canMode } : {}),
   };
@@ -467,6 +469,17 @@ export function decodeProjects(v: unknown): Project[] | null {
     const access = str(p.access, 20);
     return projectId === null || name === null || goal === null || status === null || access === null ? null : { id: projectId, name, goal, status, access };
   });
+}
+
+/** What came of creating or deleting a project: `text` — the words of the server, `project` — the one created. */
+export type ProjectMade = { ok: boolean; text: string; project?: Project };
+
+export function decodeProjectMade(v: unknown): ProjectMade | null {
+  if (!isObj(v) || typeof v.ok !== 'boolean' || typeof v.text !== 'string') {
+    return null;
+  }
+  const [project] = v.project === undefined ? [] : decodeProjects({ items: [v.project] }) ?? [];
+  return { ok: v.ok, text: v.text.slice(0, 2000), ...(project === undefined ? {} : { project }) };
 }
 
 /** A one-time code to connect this computer as a machine of the member (`machines.code`). */
