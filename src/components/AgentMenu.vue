@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import UButton from '@nuxt/ui/components/Button.vue';
 import UDropdownMenu from '@nuxt/ui/components/DropdownMenu.vue';
+import ConfirmDialog from '../chat/ConfirmDialog.vue';
+import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
 import './agent-words.js';
 
@@ -16,6 +18,18 @@ const emit = defineEmits<{ select: [id: string]; add: []; forget: [id: string] }
 
 const shown = computed(() => props.agents.find(a => a.id === props.current) ?? null);
 const label = (a: AgentEntry): string => (a.title !== '' ? a.title : a.server.replace(/^https:\/\//, ''));
+// forgetting asks first; the question is about the agent on screen and goes away with it
+// spec: brief/client-app.md#выход-из-приложения (main repository)
+const asking = ref(false);
+watch(() => props.current, () => {
+  asking.value = false;
+});
+function forget(): void {
+  asking.value = false;
+  if (shown.value !== null) {
+    emit('forget', shown.value.id);
+  }
+}
 const items = computed(() => [
   props.agents.map(a => ({
     label: label(a),
@@ -28,7 +42,7 @@ const items = computed(() => [
   })),
   [
     { label: t('agents.add'), icon: 'i-lucide-plus', onSelect: () => emit('add') },
-    ...(shown.value === null ? [] : [{ label: t('agents.forget'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => emit('forget', shown.value!.id) }]),
+    ...(shown.value === null ? [] : [{ label: t('agents.forget'), icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { asking.value = true; } }]),
   ],
 ]);
 </script>
@@ -39,4 +53,13 @@ const items = computed(() => [
       <span class="truncate">{{ shown === null ? t('agents.none') : label(shown) }}</span>
     </UButton>
   </UDropdownMenu>
+  <ConfirmDialog
+    :open="asking && shown !== null"
+    :title="t('agents.forget')"
+    :text="fill('agents.leaveText', { name: shown === null ? '' : label(shown) })"
+    :action="t('agents.forgetAction')"
+    danger
+    @confirm="forget"
+    @cancel="asking = false"
+  />
 </template>

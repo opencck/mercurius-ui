@@ -4,7 +4,10 @@ import { hasFiles } from '../app/drop.js';
 import { onWindowKey, onWindowPaste } from '../app/type-focus.js';
 import UBadge from '@nuxt/ui/components/Badge.vue';
 import UButton from '@nuxt/ui/components/Button.vue';
+import ConfirmDialog from '../chat/ConfirmDialog.vue';
+import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
+import './agent-words.js';
 import { useSettings } from '../settings/index.js';
 import type { SettingsStore, ShellMode } from '../settings/index.js';
 import type { ConnectionState } from '../types.js';
@@ -72,6 +75,18 @@ onUnmounted(() => {
   window.removeEventListener('paste', onWindowPaste);
 });
 
+// Signing out asks first: the button stands beside the settings and is easy to hit by accident. An answer given after
+// the app was signed out or moved to another agent would be about something else, so the question goes away.
+// spec: brief/client-app.md#выход-из-приложения (main repository)
+const leaving = ref(false);
+watch(() => [props.signedIn, props.server], () => {
+  leaving.value = false;
+});
+function leave(): void {
+  leaving.value = false;
+  emit('signOut');
+}
+
 const color = computed(() => (props.state === 'online' ? 'success' : props.state === 'refused' ? 'error' : props.state === 'pending' ? 'warning' : 'neutral'));
 </script>
 
@@ -98,12 +113,21 @@ const color = computed(() => (props.state === 'online' ? 'success' : props.state
         <!-- settings of the carrier (the tray, autostart on the desktop) under the shared ones -->
         <slot name="settings" />
       </SettingsMenu>
-      <UButton v-if="signedIn" size="sm" variant="ghost" color="neutral" icon="i-lucide-log-out" :aria-label="t('signOut')" :title="t('signOut')" data-sign-out @click="emit('signOut')" />
+      <UButton v-if="signedIn" size="sm" variant="ghost" color="neutral" icon="i-lucide-log-out" :aria-label="t('signOut')" :title="t('signOut')" data-sign-out @click="leaving = true" />
     </header>
     <!-- clip, not hidden: a hidden overflow is still scrolled by scripts and focus, and the view slid under the header -->
     <main class="flex min-h-0 min-w-0 flex-1 flex-col" :class="signedIn ? 'overflow-clip' : 'overflow-y-auto'">
       <slot :mode="current" />
     </main>
+    <ConfirmDialog
+      :open="leaving"
+      :title="t('signOut')"
+      :text="fill('agents.leaveText', { name: server.replace(/^https?:\/\//, '') })"
+      :action="t('signOut')"
+      danger
+      @confirm="leave"
+      @cancel="leaving = false"
+    />
     <ContextMenu v-if="signedIn" :open-link="openLink" />
   </div>
 </template>

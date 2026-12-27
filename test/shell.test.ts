@@ -110,6 +110,73 @@ describe('who suggests the next message', () => {
   });
 });
 
+// spec: brief/client-app.md#выход-из-приложения (main repository)
+describe('signing out asks first', () => {
+  const $ = (selector: string): HTMLElement | null => document.body.querySelector<HTMLElement>(selector);
+
+  it('leaves only after the person agrees', async () => {
+    const view = mount(AppShell, { props: { server: 'https://a.example', state: 'online', store: createSettings(memoryStorage()) }, global, attachTo: document.body });
+    await view.get('[data-sign-out]').trigger('click');
+    await flushPromises();
+    expect(view.emitted('signOut')).toBeUndefined();
+    expect($('[role="dialog"]')?.textContent).toContain('a.example');
+
+    $('[data-confirm-cancel]')!.click();
+    await flushPromises();
+    expect(view.emitted('signOut')).toBeUndefined();
+    expect($('[data-confirm-ok]')).toBeNull();
+
+    await view.get('[data-sign-out]').trigger('click');
+    await flushPromises();
+    $('[data-confirm-ok]')!.click();
+    await flushPromises();
+    expect(view.emitted('signOut')).toHaveLength(1);
+    expect($('[data-confirm-ok]')).toBeNull();
+    view.unmount();
+  });
+
+  it('drops the question when the app was signed out meanwhile', async () => {
+    const view = mount(AppShell, { props: { server: 'https://a.example', state: 'online', store: createSettings(memoryStorage()) }, global, attachTo: document.body });
+    await view.get('[data-sign-out]').trigger('click');
+    await flushPromises();
+    await view.setProps({ signedIn: false });
+    await view.setProps({ signedIn: true });
+    await flushPromises();
+    expect($('[data-confirm-ok]')).toBeNull();
+    view.unmount();
+  });
+
+  it('forgets the agent it asked about, only after the person agrees', async () => {
+    const { default: AgentMenu } = await import('../src/components/AgentMenu.vue');
+    const agents = [{ id: '1', title: '', server: 'https://a.example' }, { id: '2', title: 'Work', server: 'https://b.example' }];
+    const view = mount(AgentMenu, { props: { agents, current: '2' }, global, attachTo: document.body });
+    const ask = async (): Promise<void> => {
+      await view.get('[data-agent-menu]').trigger('click');
+      await flushPromises();
+      [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(i => i.textContent?.includes('Forget this agent'))!.click();
+      await flushPromises();
+    };
+    await ask();
+    expect(view.emitted('forget')).toBeUndefined();
+    expect($('[role="dialog"]')?.textContent).toContain('Work');
+    $('[data-confirm-cancel]')!.click();
+    await flushPromises();
+    expect(view.emitted('forget')).toBeUndefined();
+
+    await ask();
+    $('[data-confirm-ok]')!.click();
+    await flushPromises();
+    expect(view.emitted('forget')).toEqual([['2']]);
+
+    // another agent came on screen while the question was open: it is not the one to forget
+    await ask();
+    await view.setProps({ current: '1' });
+    await flushPromises();
+    expect($('[data-confirm-ok]')).toBeNull();
+    view.unmount();
+  });
+});
+
 describe('what the carrier puts into the shell', () => {
   it('names the agent its own way and adds its settings under the shared ones', async () => {
     const { default: AgentMenu } = await import('../src/components/AgentMenu.vue');
