@@ -6,10 +6,10 @@ import { useBack } from '../app/guards.js';
 import type { Images } from '../app/images.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
-import { filePaneOf } from '../panes/panes.js';
+import { filePaneOf, movedPane } from '../panes/panes.js';
 import type { FileRef } from '../protocol/index.js';
 import CloseAsk from './CloseAsk.vue';
-import { unsavedOf } from './edits.js';
+import { editsOf, unsavedOf } from './edits.js';
 import ExplorerSide from './ExplorerSide.vue';
 import FileIcon from './FileIcon.vue';
 import FilePaneView from './FilePaneView.vue';
@@ -69,6 +69,16 @@ watch(() => props.wanted, (w) => {
     open(w.pane, w.stay);
   }
 }, { immediate: true });
+
+// at once: the tree then opens the file under its new name, and it is there already
+watch(() => editsOf(props.session).renamed.value, (r) => {
+  for (const pane of r === null ? [] : tabs.value.panes.value) {
+    const to = movedPane(pane, r!.source, r!.from, r!.to);
+    if (to !== null) {
+      tabs.value.swap(pane, to);
+    }
+  }
+}, { flush: 'sync' });
 
 let stop: (() => void) | undefined;
 onMounted(() => {

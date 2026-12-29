@@ -11,7 +11,7 @@ export function asidesOf(blame: GitBlame): Map<number, Aside> {
   const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'short' });
   const words = blame.commits.map((c): Aside => {
     const [author, on] = [plainText(c.author), day.format(new Date(c.at * 1000))];
-    return { text: `${on} ${author}`, title: `${c.hash.slice(0, 8)} · ${author} · ${on}\n${plainText(c.subject)}`, press: true };
+    return { text: `${author} ${on}`, title: `${c.hash.slice(0, 8)} · ${author} · ${on}\n${plainText(c.subject)}`, press: true };
   });
   return new Map(blame.lines.map(([from, , which]) => [from - 1, words[which] ?? { text: t('git.authors.new') }]));
 }

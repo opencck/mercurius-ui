@@ -10,6 +10,7 @@ import ConsoleScreen from '../../src/console/ConsoleScreen.vue';
 import ConsoleTab from '../../src/console/ConsoleTab.vue';
 import { chatsLoaded, noticeReceived } from '../../src/state/index.js';
 import { preset } from '../../src/console/layout.js';
+import { editsOf } from '../../src/files/edits.js';
 import { useLang } from '../../src/i18n.js';
 import { memoryStorage } from '../../src/settings/index.js';
 import { chat, fakeSession } from '../chat/fake-session.js';
@@ -76,6 +77,13 @@ describe('the files of a project in the consoles', () => {
     await view.get('[data-tree-row="a.md"]').trigger('click');
     await flushPromises();
     expect(tabs()).toEqual(expect.arrayContaining(['.env', 'a.md']));
+    // another name of the file: the same tab, and still the one of preview
+    const source = /file:text:(.+):\/a\.md/.exec(JSON.stringify(view.findAllComponents({ name: 'PanelView' }).map((p): unknown => p.props('chat'))))![1]!;
+    editsOf(session).moved(source, 'a.md', 'b.md');
+    await flushPromises();
+    expect(tabs()).toEqual(expect.arrayContaining(['.env', 'b.md']));
+    expect(tabs()).not.toContain('a.md');
+    expect(view.get('[data-file-view]').attributes('data-file-view')).toBe('b.md');
     view.unmount();
   });
 

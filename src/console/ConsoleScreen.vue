@@ -24,7 +24,7 @@ import { layoutKey, own, personalChat } from '../state/index.js';
 import { useBack } from '../app/guards.js';
 import { copyText } from '../app/copy.js';
 import CloseAsk from '../files/CloseAsk.vue';
-import { unsavedOf } from '../files/edits.js';
+import { editsOf, unsavedOf } from '../files/edits.js';
 import { titleOfFile } from '../files/names.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import ChatMenu from './ChatMenu.vue';
@@ -41,7 +41,7 @@ import '../machines/words.js';
 import '../daemons/words.js';
 import PanelMenu from '../panes/PanelMenu.vue';
 import PanelView from '../panes/PanelView.vue';
-import { PANEL_TITLE, filePaneOf, isOwnPane, paneKindOf, paneOf, type PaneKind } from '../panes/panes.js';
+import { PANEL_TITLE, filePaneOf, isOwnPane, movedPane, paneKindOf, paneOf, type PaneKind } from '../panes/panes.js';
 import ConsoleTab from './ConsoleTab.vue';
 import ProjectMenu from './ProjectMenu.vue';
 import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, withZooms, withoutChats, zoomStep, type Envelope, type Preset } from './layout.js';
@@ -725,6 +725,17 @@ function openFile(pane: string, how: 'preview' | 'stay' | 'beside'): void {
 }
 /** the file looked at last: marked in the tree while the person is in the tree itself */
 const activeFile = ref<string | null>(null);
+// a file with another name stays in its tab
+watch(() => editsOf(props.session).renamed.value, (r) => {
+  for (const pane of r === null ? [] : [...opened.value]) {
+    const to = movedPane(pane, r!.source, r!.from, r!.to);
+    if (to !== null && swapPane(pane, to)) {
+      for (const held of [previewFile, activeFile, focusFile]) {
+        held.value = held.value === pane ? to : held.value;
+      }
+    }
+  }
+}, { flush: 'sync' });
 watch(activeChat, (chat) => {
   if (filePaneOf(chat) !== null) {
     activeFile.value = chat;

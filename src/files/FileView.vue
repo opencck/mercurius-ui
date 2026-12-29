@@ -204,13 +204,14 @@ async function save(over = false): Promise<void> {
     return;
   }
   const { source, path } = props.file;
-  const lies = await edits.value.save(source, path, over);
-  if (props.file.source !== source || props.file.path !== path) {
+  const here = (): boolean => props.file.source === source && props.file.path === path;
+  await edits.value.save(source, path, over, (lies) => {
+    if (here()) {
+      [editing.value, began.value] = [true, lies];
+    }
+  });
+  if (!here()) {
     return;
-  }
-  if (lies !== null) {
-    editing.value = true;
-    began.value = lies;
   }
   // written or refused: what lies there now is another text than the one that was read
   void read(known.value !== null, true);

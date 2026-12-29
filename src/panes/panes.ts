@@ -57,6 +57,14 @@ export function filePaneOf(chat: unknown): FilePane | null {
   return isSourcePath(path) ? { view: view as 'text' | 'history', source, path } : null;
 }
 export const paneOfFile = (f: FilePane): string => `file:${f.view === 'commit' ? 'commit.' + f.hash : f.view === 'compare' ? `compare.${f.from}.${f.to}` : f.view}:${f.source}:/${f.path}`;
+/** The pane of a file after it, or a folder it is in, got another name; null — the pane is of something else. A commit keeps the name of its time. */
+export function movedPane(pane: string, source: string, from: string, to: string): string | null {
+  const f = filePaneOf(pane);
+  if (f === null || (f.view !== 'text' && f.view !== 'history') || f.source !== source || (f.path !== from && !f.path.startsWith(from + '/'))) {
+    return null;
+  }
+  return paneOfFile({ ...f, path: to + f.path.slice(from.length) });
+}
 export const nameOfPath = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 /** Whether a pane is no chat: a panel, a file, or a file shown in a way this client does not know yet. */

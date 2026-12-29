@@ -132,7 +132,8 @@ function rowOf(v: unknown): GitCommitRow | null {
   return !isObj(v) || !isHash(v.hash) ? null : {
     hash: v.hash, parents: (Array.isArray(v.parents) ? v.parents.slice(0, 100) : []).filter(isHash), author: text(v.author), mail: text(v.mail), at: Math.min(count(v.at), MAX_TIME), subject: text(v.subject, 300),
     path: isSourcePath(v.path) ? v.path : null,
-    refs: (Array.isArray(v.refs) ? v.refs.slice(0, 20) : []).flatMap((r: unknown) => (isObj(r) && typeof r.kind === 'string' && REFS.includes(r.kind) && text(r.name) !== '' ? [{ kind: r.kind as GitRef['kind'], name: text(r.name) }] : [])),
+    // origin/HEAD only says which branch of origin is the main one: it is told beside that branch
+    refs: (Array.isArray(v.refs) ? v.refs.slice(0, 20) : []).flatMap((r: unknown) => (isObj(r) && typeof r.kind === 'string' && REFS.includes(r.kind) && text(r.name) !== '' && !(r.kind === 'remote' && text(r.name).endsWith('/HEAD')) ? [{ kind: r.kind as GitRef['kind'], name: text(r.name) }] : [])),
   };
 }
 

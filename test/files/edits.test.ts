@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { nextTick, watch } from 'vue';
 import { menuFor } from '../../src/app/context-menu.js';
 import { hasUnsaved } from '../../src/app/guards.js';
 import { createImages } from '../../src/app/images.js';
@@ -87,12 +87,18 @@ describe('a file being edited', () => {
       disk = text;
       return Promise.resolve({ state: 'done', sha256: sha(text) });
     });
+    // the old text is not there even for a moment: the caret would be cut to it
+    const seen: (readonly string[])[] = [];
+    watch(() => v.findComponent(CodeView).props('lines'), (lines) => {
+      seen.push(lines as readonly string[]);
+    }, { flush: 'sync' });
     await v.get('[data-file-view]').trigger('keydown', { code: 'KeyS', key: 'ы', ctrlKey: true });
     await settle();
     expect(s.calls.explorerWrite).toHaveBeenCalledWith(SOURCE, PATH, 'one\r\ntwo!\r\n', sha('one\r\ntwo\r\n'), false);
     expect(v.find('[data-file-unsaved]').exists()).toBe(false);
     expect(hasUnsaved.value).toBe(false);
     expect(v.findComponent(CodeView).props('lines')).toEqual(['one', 'two!', '']);
+    expect(seen.filter(l => JSON.stringify(l) !== JSON.stringify(['one', 'two!', '']))).toEqual([]);
     v.unmount();
   });
 
@@ -182,6 +188,24 @@ describe('a file being edited', () => {
 });
 
 describe('a tab with an unsaved text', () => {
+  it('stays with its file when the file or its folder gets another name', async () => {
+    const s = session();
+    const [text, history, other] = [`file:text:${SOURCE}:/docs/a.md`, `file:history:${SOURCE}:/docs/a.md`, `file:text:${SOURCE}:/docs2/a.md`];
+    const col = mount(ExplorerColumn, { props: { session: s, context: 'project:3', images: imagesOf(), wanted: { pane: text, stay: true } }, global, attachTo: document.body });
+    for (const pane of [history, other, text]) {
+      await col.setProps({ wanted: { pane, stay: true } });
+    }
+    await settle();
+    editsOf(s).change(SOURCE, 'docs/a.md', ['x'], (await beganOf(bytes(disk), false))!);
+    editsOf(s).moved(SOURCE, 'docs', 'notes');
+    await settle();
+    expect(col.findAll('[data-explorer-tab]').map(e => e.attributes('data-explorer-tab'))).toEqual([text.replace('docs', 'notes'), history.replace('docs', 'notes'), other]);
+    expect(col.get('[data-file-view]').attributes('data-file-view')).toBe('notes/a.md');
+    expect(col.find('[data-tab-unsaved]').exists()).toBe(true);
+    editsOf(s).drop(SOURCE, 'notes/a.md');
+    col.unmount();
+  });
+
   it('asks before it closes: stay, drop or save', async () => {
     const s = session();
     const col = mount(ExplorerColumn, { props: { session: s, context: 'project:3', images: imagesOf(), wanted: { pane: PANE, stay: true } }, global, attachTo: document.body });

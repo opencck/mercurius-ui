@@ -133,8 +133,9 @@ watch(target, (v, before) => {
 useBack(() => target.value !== null, () => props.viewer.close());
 
 /** Something opened over the panel, or a line being edited, takes Esc first. */
-const busy = (e: KeyboardEvent): boolean => e.target instanceof HTMLInputElement
-  || document.querySelector('[role="dialog"][data-state="open"], [role="menu"][data-state="open"], [data-composer] [role="listbox"], [data-console] [role="listbox"]') !== null;
+const busy = (e: KeyboardEvent): boolean => e.defaultPrevented || e.target instanceof HTMLInputElement
+  || (e.target instanceof HTMLTextAreaElement && !e.target.readOnly && root.value?.contains(e.target) === true)
+  || document.querySelector('[data-context-menu], [role="dialog"][data-state="open"], [role="menu"][data-state="open"], [data-composer] [role="listbox"], [data-console] [role="listbox"]') !== null;
 function onEsc(e: KeyboardEvent): void {
   if (e.key === 'Escape' && target.value !== null && !busy(e)) {
     // the same key stops a turn: not while there is a panel to close

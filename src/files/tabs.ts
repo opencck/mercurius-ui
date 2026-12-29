@@ -12,6 +12,8 @@ export interface FileTabs {
   keep(pane: string): void;
   close(pane: string): void;
   show(pane: string | null): void;
+  /** the tab of a file is of another one from now on: the same file under another name */
+  swap(from: string, to: string): void;
 }
 const MAX_TABS = 30;
 
@@ -52,6 +54,11 @@ export function createFileTabs(): FileTabs {
     },
     show(pane) {
       active.value = pane;
+    },
+    swap(from, to) {
+      panes.value = [...new Set(panes.value.map(p => (p === from ? to : p)))];
+      active.value = active.value === from ? to : active.value;
+      preview.value = preview.value === from ? to : preview.value;
     },
   };
 }

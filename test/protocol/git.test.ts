@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeGitDeed, decodeGitDiff, decodeRepos, decodeStatus } from '../../src/protocol/index.js';
+import { decodeGitDeed, decodeGitDiff, decodeRepos, decodeStatus, decodeLog } from '../../src/protocol/index.js';
 
 describe('git of a source from the server', () => {
   it('keeps the repositories that are what they should be', () => {
@@ -24,6 +24,12 @@ describe('git of a source from the server', () => {
     expect(decodeGitDiff({ path: '.env', base: 'head', consent: true })).toEqual({ consent: true, state: 'same', patch: '', binary: false, cut: false });
     expect(decodeGitDiff({ consent: false, state: 'modified', patch: '@@ -1 +1 @@', binary: false, cut: false })?.patch).toBe('@@ -1 +1 @@');
     expect(decodeGitDiff({ consent: false, state: 'odd', patch: '' })).toBeNull();
+  });
+
+  it('leaves out the mark that only names the main branch of a remote repository', () => {
+    const hash = 'a'.repeat(40);
+    const refs = [{ kind: 'remote', name: 'origin/HEAD' }, { kind: 'remote', name: 'origin/main' }, { kind: 'branch', name: 'x/HEAD' }, { kind: 'stash', name: 'x' }];
+    expect(decodeLog({ from: '', items: [{ hash, refs }], more: false })?.items[0]?.refs).toEqual([refs[1], refs[2]]);
   });
 
   it('reads how a repository was made or taken away', () => {

@@ -163,7 +163,7 @@ describe('the files beside a chat', () => {
     expect(mountIt().findAll('[data-explorer-tab]')).toHaveLength(1);
   });
 
-  it('closes a tab to its neighbour', () => {
+  it('closes a tab to its next one', () => {
     const tabs = createFileTabs();
     tabs.open('a', true);
     tabs.open('b', true);

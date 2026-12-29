@@ -208,6 +208,25 @@ describe('what the panel shows', () => {
     view.unmount();
   });
 
+  it('leaves Esc to an open menu and to a text being written in it', async () => {
+    const { viewer, view } = panel();
+    viewer.open(ofSteps());
+    await flushPromises();
+    const menu = document.body.appendChild(document.createElement('div'));
+    menu.dataset.contextMenu = '';
+    document.body.dispatchEvent(key('Escape'));
+    menu.remove();
+    const field = view.get('[data-viewer]').element.appendChild(document.createElement('textarea'));
+    field.dispatchEvent(key('Escape'));
+    await nextTick();
+    expect(view.find('[data-viewer]').exists()).toBe(true);
+    field.readOnly = true;
+    field.dispatchEvent(key('Escape'));
+    await nextTick();
+    expect(view.find('[data-viewer]').exists()).toBe(false);
+    view.unmount();
+  });
+
   it('is put away by a press past it over the consoles, and by what opened it pressed again', async () => {
     const { viewer, view } = panel({ mode: 'over' });
     const past = document.body.appendChild(document.createElement('div'));

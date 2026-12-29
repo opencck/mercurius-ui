@@ -32,9 +32,12 @@ export interface Edits {
   change(source: string, path: string, now: readonly string[], began: Began): void;
   /** what was read from the disk: null — the file is not there */
   seen(source: string, path: string, sum: string | null): void;
-  /** `over` — the person saw that the file is another one, and writes over it. What lies there now; null — it was not written. */
-  save(source: string, path: string, over?: boolean): Promise<Began | null>;
+  /** `over` — the person saw that the file is another one, and writes over it. What lies there now; null — it was not
+   *  written. `written` hears of it before the edit is gone: else the old text would be on the screen for a moment. */
+  save(source: string, path: string, over?: boolean, written?: (lies: Began) => void): Promise<Began | null>;
   drop(source: string, path: string): void;
+  /** what got another name last: the tabs of its files go along */
+  readonly renamed: Readonly<ShallowRef<{ source: string; from: string; to: string } | null>>;
   /** a file or a folder has another name */
   moved(source: string, from: string, to: string): void;
 }
@@ -66,6 +69,7 @@ export async function beganOf(bytes: Uint8Array, consent: boolean): Promise<Bega
 
 function createEdits(session: Session): Edits {
   const all = shallowRef<ReadonlyMap<string, Edit>>(new Map());
+  const renamed = shallowRef<{ source: string; from: string; to: string } | null>(null);
   const set = (key: string, edit: Edit | null): void => {
     const next = new Map(all.value);
     if (edit === null) {
@@ -76,7 +80,7 @@ function createEdits(session: Session): Edits {
     all.value = next;
   };
   return {
-    all,
+    all, renamed,
     of: (source, path) => all.value.get(keyOf(source, path)),
     change(source, path, now, began) {
       const key = keyOf(source, path);
@@ -101,7 +105,7 @@ function createEdits(session: Session): Edits {
         set(key, { ...was, other, gone: sum === null });
       }
     },
-    async save(source, path, over = false) {
+    async save(source, path, over = false, told = undefined) {
       const key = keyOf(source, path);
       const was = all.value.get(key);
       if (was === undefined || was.saving || (!over && (was.other !== null || was.gone))) {
@@ -117,6 +121,9 @@ function createEdits(session: Session): Edits {
       const got = await session.explorerWrite(source, path, text, !over ? was.sum : was.gone ? '' : was.other ?? was.sum, was.consent);
       const now = all.value.get(key);
       const lies: Began | null = 'error' in got || got.state !== 'done' || got.sha256 === '' ? null : { lines: written, format: was.format, sum: got.sha256, consent: was.consent };
+      if (lies !== null) {
+        told?.(lies);
+      }
       if (now === undefined) {
         return lies;
       }
@@ -140,6 +147,7 @@ function createEdits(session: Session): Edits {
       if ([...all.value.keys()].some(k => k === a || k.startsWith(a + '/'))) {
         all.value = new Map([...all.value].map(([k, e]) => [k === a ? b : k.startsWith(a + '/') ? b + k.slice(a.length) : k, e]));
       }
+      renamed.value = { source, from, to };
     },
   };
 }
