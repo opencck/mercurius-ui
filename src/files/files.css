@@ -1,0 +1,37 @@
+/* The file explorer: icons and the tree. The colours are those of the pane it stands in: the variables of the console
+   where there are any, else of the theme.
+   spec: brief/client-app.md#панель-файлов (main repository) */
+.m-fi { display: inline-flex; flex: none; width: 16px; height: 16px; align-items: center; justify-content: center; font-style: normal; line-height: 1; -webkit-font-smoothing: antialiased; }
+/* the offsets of the table are made for Atom's row, where a sign stands on the line of the text; here it is centred */
+.m-fi::before { position: relative; line-height: 1; top: 0 !important; }
+.m-fi-own { flex: none; width: 16px; height: 16px; }
+.m-file { color: var(--c-quiet, var(--ui-text-muted)); }
+.m-folder { color: var(--c-quiet, var(--ui-text-muted)); }
+.m-folder-source { color: var(--f-medium-blue); }
+.m-folder-test { color: var(--f-medium-green); }
+.m-folder-docs { color: var(--f-medium-cyan); }
+.m-folder-public { color: var(--f-medium-purple); }
+.m-folder-config { color: var(--f-medium-orange); }
+.m-folder-built { color: var(--c-dim, var(--ui-text-dimmed)); }
+
+.m-tree { height: 100%; overflow: auto; overscroll-behavior: contain; outline: none; font-size: 13px; color: var(--c-text, var(--ui-text)); }
+.m-tree-sheet { position: relative; min-width: 100%; }
+.m-tree-row { position: absolute; inset-inline: 0; display: flex; align-items: center; gap: 6px; padding-inline-end: 8px; white-space: nowrap; cursor: default; user-select: none; }
+.m-tree-row:hover { background: var(--c-muted-bg, var(--ui-bg-muted)); }
+.m-tree-row[aria-selected='true'] { background: var(--c-raised-bg, var(--ui-bg-elevated)); }
+.m-tree:focus-visible .m-tree-row[aria-selected='true'] { box-shadow: inset 0 0 0 1px var(--ui-primary); }
+.m-tree-chevron { flex: none; width: 14px; height: 14px; color: var(--c-dim, var(--ui-text-dimmed)); transition: transform 0.1s; }
+.m-tree-chevron-open { transform: rotate(90deg); }
+.m-tree-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.m-tree-ignored { opacity: 0.55; }
+.m-tree-note { color: var(--c-quiet, var(--ui-text-muted)); font-style: italic; }
+.m-tree-special { border: 1px solid currentcolor; border-radius: 3px; color: var(--c-error, var(--ui-error)); padding-inline: 1px; }
+@media (prefers-reduced-motion: reduce) { .m-tree-chevron { transition: none; } }
+@media (pointer: coarse) { .m-tree { font-size: 15px; } }
+
+/* the text of a file in the colours of the pane */
+.m-code-view.me {
+  --me-font: var(--font-mono); --me-text: var(--c-text, var(--ui-text-highlighted)); --me-bg: var(--c-bg, var(--ui-bg)); --me-ground: var(--c-bg, var(--ui-bg));
+  --me-dim: var(--c-dim, var(--ui-text-dimmed)); --me-line: var(--c-line, var(--ui-border)); --me-accent: var(--ui-primary); --me-added: var(--c-ok, var(--ui-success));
+  --me-modified: var(--ui-primary); --me-deleted: var(--c-error, var(--ui-error));
+}

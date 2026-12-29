@@ -71,16 +71,19 @@ class TooSlow extends Error {}
 /** blocks that took too long */
 const refused = new Set<string>();
 
-async function tokenize(code: string, language: Language): Promise<Token[][]> {
+/** ms of work a whole file may take: what is left after it stays plain */
+const FILE_TIME = 20_000;
+
+/** Colours line after line between frames; the state of the grammar goes on from a line to the next. */
+async function* paint(lines: readonly string[], language: Language, limit: number): AsyncGenerator<{ tokens: Token[]; pause: boolean }> {
   const hl = await highlighter();
   await grammar(hl, language);
-  const lines = code.split('\n');
-  const out: Token[][] = [];
   let state: GrammarState | undefined;
   let spent = 0;
   let slice = Infinity;
   for (const line of lines) {
-    if (slice > SLICE) {
+    const rested = slice > SLICE;
+    if (rested) {
       await pause();
       slice = 0;
     }
@@ -90,18 +93,58 @@ async function tokenize(code: string, language: Language): Promise<Token[][]> {
       tokenizeMaxLineLength: MAX_LINE, tokenizeTimeLimit: LINE_TIME, ...(state === undefined ? {} : { grammarState: state }),
     });
     state = hl.getLastGrammarState(part);
-    out.push((part[0] ?? []).map((t) => {
-      const role = t.color === undefined ? undefined : ROLE_OF.get(t.color.toLowerCase());
-      return role === undefined ? { text: t.content } : { text: t.content, role };
-    }));
     const took = performance.now() - from;
     slice += took;
     spent += took;
-    if (spent > BLOCK_TIME) {
+    yield { pause: rested, tokens: (part[0] ?? []).map((t) => {
+      const role = t.color === undefined ? undefined : ROLE_OF.get(t.color.toLowerCase());
+      return role === undefined ? { text: t.content } : { text: t.content, role };
+    }) };
+    if (spent > limit) {
       throw new TooSlow();
     }
   }
+}
+
+async function tokenize(code: string, language: Language): Promise<Token[][]> {
+  const out: Token[][] = [];
+  for await (const { tokens } of paint(code.split('\n'), language, BLOCK_TIME)) {
+    out.push(tokens);
+  }
   return out;
+}
+
+/**
+ * The colours of a whole file as they are done: `part` is told the lines coloured so far, from the first one on. A
+ * file is longer than a block of a message, so it is neither kept nor put in the turn of the blocks. Returns a stop.
+ */
+export function colourFile(lines: readonly string[], language: Language | '', part: (done: readonly Token[][]) => void): () => void {
+  let going = language !== '';
+  const done: Token[][] = [];
+  let told = 0;
+  const run = async (): Promise<void> => {
+    for await (const { tokens, pause } of paint(lines, language as Language, FILE_TIME)) {
+      if (!going) {
+        return;
+      }
+      // the first screen at once, then about ten times a second
+      if (pause && done.length > 0 && (told === 0 || performance.now() - told > 100)) {
+        told = performance.now();
+        part(done);
+      }
+      done.push(tokens);
+    }
+  };
+  if (going) {
+    void run().catch(() => undefined).then(() => {
+      if (going && done.length > 0) {
+        part(done);
+      }
+    });
+  }
+  return () => {
+    going = false;
+  };
 }
 
 function keep(key: string, tokens: Token[][]): void {

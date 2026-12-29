@@ -1,0 +1,966 @@
+/* Made by scripts/icons.mjs from file-icons/atom (MIT, see NOTICE.md). Do not edit. */
+
+@font-face { font-family: 'm-octicons'; src: url('./fonts/octicons.woff2') format('woff2'); font-display: block; }
+@font-face { font-family: 'm-fontawesome'; src: url('./fonts/fontawesome.woff2') format('woff2'); font-display: block; }
+@font-face { font-family: 'm-mfixx'; src: url('./fonts/mfixx.woff2') format('woff2'); font-display: block; }
+@font-face { font-family: 'm-devopicons'; src: url('./fonts/devopicons.woff2') format('woff2'); font-display: block; }
+@font-face { font-family: 'm-file-icons'; src: url('./fonts/file-icons.woff2') format('woff2'); font-display: block; }
+.m-fi-binary::before { content: "\f094"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-book::before { content: "\f007"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-checklist::before { content: "\f076"; font-family: 'm-octicons'; top: 1px; left: 1px; font-size: 17px }
+.m-fi-code::before { content: "\f05f"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-database::before { content: "\f096"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-gear::before { content: "\f02f"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-git-commit::before { content: "\f01f"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-git-merge::before { content: "\f023"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-github::before { content: "\f00a"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-graph::before { content: "\f043"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-image::before { content: "\f012"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-key::before { content: "\f049"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-link::before { content: "\f0b0"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-markdown::before { content: "\f0c9"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-package::before { content: "\f0c4"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-ruby::before { content: "\f047"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-secret::before { content: "\f08c"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-squirrel::before { content: "\f0b2"; font-family: 'm-octicons'; top: 1px; font-size: 15px }
+.m-fi-zip::before { content: "\f013"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-anchor::before { content: "\f13d"; font-family: 'm-fontawesome'; top: 1px; font-size: 16px }
+.m-fi-android::before { content: "\f17b"; font-family: 'm-fontawesome'; top: 1px; font-size: 16px }
+.m-fi-at::before { content: "\f1fa"; font-family: 'm-fontawesome'; top: 1px; font-size: 15px }
+.m-fi-audio::before { content: "\f028"; font-family: 'm-fontawesome'; top: 1px; font-size: 15px }
+.m-fi-backup::before { content: "\f1da"; font-family: 'm-fontawesome'; top: 1px; font-size: 13px }
+.m-fi-bitcoin::before { content: "\f15a"; font-family: 'm-fontawesome'; top: 1px; font-size: 16px }
+.m-fi-book-alt::before { content: "\f02d"; font-family: 'm-fontawesome'; top: 2px; font-size: 16px }
+.m-fi-bullhorn::before { content: "\f0a1"; font-family: 'm-fontawesome'; top: 2px; font-size: 16px }
+.m-fi-calc::before { content: "\f1ec"; font-family: 'm-fontawesome'; font-size: 14px }
+.m-fi-calendar::before { content: "\f073"; font-family: 'm-fontawesome'; top: 1px; font-size: 15px }
+.m-fi-coffee::before { content: "\f0f4"; font-family: 'm-fontawesome'; top: 1px; font-size: 14px }
+.m-fi-css3::before { content: "\f13c"; font-family: 'm-fontawesome'; font-size: 13px }
+.m-fi-download::before { content: "\f019"; font-family: 'm-fontawesome'; top: 2px; font-size: 16px }
+.m-fi-earth::before { content: "\f0ac"; font-family: 'm-fontawesome'; font-size: 15px }
+.m-fi-filter::before { content: "\f0b0"; font-family: 'm-fontawesome'; font-size: 16px }
+.m-fi-gears::before { content: "\f085"; font-family: 'm-fontawesome'; font-size: 15px }
+.m-fi-html5::before { content: "\f13b"; font-family: 'm-fontawesome'; top: 1px; font-size: 15px }
+.m-fi-lock::before { content: "\f023"; font-family: 'm-fontawesome'; top: 2px; font-size: 17px }
+.m-fi-mobile::before { content: "\f10b"; font-family: 'm-fontawesome'; top: 2px; font-size: 20px }
+.m-fi-moon::before { content: "\f186"; font-family: 'm-fontawesome'; top: 1px; font-size: 16px }
+.m-fi-music::before { content: "\f001"; font-family: 'm-fontawesome'; font-size: 15px }
+.m-fi-print::before { content: "\f02f"; font-family: 'm-fontawesome'; top: 2px; font-size: 15px }
+.m-fi-question::before { content: "\f059"; font-family: 'm-fontawesome'; top: 1px; font-size: 16px }
+.m-fi-recycle::before { content: "\f1b8"; font-family: 'm-fontawesome'; top: 2px; font-size: 15px }
+.m-fi-rss::before { content: "\f143"; font-family: 'm-fontawesome'; top: 2px; font-size: 16px }
+.m-fi-scales::before { content: "\f24e"; font-family: 'm-fontawesome'; top: 1px; font-size: 15px }
+.m-fi-smarty::before { content: "\f0eb"; font-family: 'm-fontawesome'; font-size: 15px }
+.m-fi-sourcemap::before { content: "\f279"; font-family: 'm-fontawesome'; font-size: 14px }
+.m-fi-sun::before { content: "\f185"; font-family: 'm-fontawesome'; font-size: 14px }
+.m-fi-toc::before { content: "\f03a"; font-family: 'm-fontawesome'; top: 2px; font-size: 15px }
+.m-fi-wechat::before { content: "\f1d7"; font-family: 'm-fontawesome'; top: 2px; font-size: 16px }
+.m-fi-youtube::before { content: "\f167"; font-family: 'm-fontawesome'; top: 1px; font-size: 16px }
+.m-fi-apache::before { content: "\f102"; font-family: 'm-mfixx'; top: 3px; font-size: 15px }
+.m-fi-archlinux::before { content: "A"; font-family: 'm-mfixx'; top: 1px; font-size: 15px }
+.m-fi-c::before { content: "\f106"; font-family: 'm-mfixx'; top: 1px; font-size: 13px }
+.m-fi-cpp::before { content: "\f10b"; font-family: 'm-mfixx'; top: 1px; font-size: 14px }
+.m-fi-csharp::before { content: "\f10c"; font-family: 'm-mfixx'; top: 1px; font-size: 14px }
+.m-fi-debian::before { content: "\f111"; font-family: 'm-mfixx'; top: 1px; font-size: 14px }
+.m-fi-elixir::before { content: "\f113"; font-family: 'm-mfixx'; top: 1px; font-size: 14px }
+.m-fi-gnome::before { content: "\f119"; font-family: 'm-mfixx'; top: 1px; font-size: 14px }
+.m-fi-haskell::before { content: "\f121"; font-family: 'm-mfixx'; top: 2px; font-size: 16px }
+.m-fi-java::before { content: "\f126"; font-family: 'm-mfixx'; top: 2px; font-size: 16px }
+.m-fi-js::before { content: "\f129"; font-family: 'm-mfixx'; top: 1px; font-size: 14px }
+.m-fi-msql::before { content: "\f136"; font-family: 'm-mfixx'; top: 2px; font-size: 15px }
+.m-fi-objc::before { content: "\f13e"; font-family: 'm-mfixx'; top: 2px; font-size: 16px }
+.m-fi-osx::before { content: "\f141"; font-family: 'm-mfixx'; top: 1px; font-size: 14px }
+.m-fi-pgsql::before { content: "\f14a"; font-family: 'm-mfixx'; top: 2px; font-size: 16px }
+.m-fi-python::before { content: "\f14c"; font-family: 'm-mfixx'; top: 1px; font-size: 14px }
+.m-fi-red-hat::before { content: "\f14e"; font-family: 'm-mfixx'; top: 2px; font-size: 14px }
+.m-fi-scala::before { content: "\f154"; font-family: 'm-mfixx'; top: 1px; font-size: 14px }
+.m-fi-sql::before { content: "\f10e"; font-family: 'm-mfixx'; top: 1px; font-size: 14px }
+.m-fi-svg::before { content: "\f15c"; font-family: 'm-mfixx'; top: 1px; font-size: 14px }
+.m-fi-x11::before { content: "\f16e"; font-family: 'm-mfixx'; top: 1px; font-size: 13px }
+.m-fi-angular::before { content: "\e653"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-appcelerator::before { content: "\e6ab"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-appstore::before { content: "\e613"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-asp::before { content: "\e67f"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-atom::before { content: "\e664"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-backbone::before { content: "\e652"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-bitbucket::before { content: "\e603"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-bootstrap::before { content: "\e647"; font-family: 'm-devopicons'; top: 2px; font-size: 15px }
+.m-fi-bower::before { content: "\e64d"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-chrome::before { content: "\e643"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-clojure::before { content: "\e668"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-compass::before { content: "\e661"; font-family: 'm-devopicons'; top: 2px; font-size: 14px }
+.m-fi-dart::before { content: "\e698"; font-family: 'm-devopicons'; top: 2px; font-size: 15px }
+.m-fi-dlang::before { content: "\e6af"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-dojo::before { content: "\e61c"; font-family: 'm-devopicons'; top: 4px; font-size: 16px; transform: scale(1.2) }
+.m-fi-dropbox::before { content: "\e607"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-eclipse::before { content: "\e69e"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-erlang::before { content: "\e6b1"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-extjs::before { content: "\e68e"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-firefox::before { content: "\e645"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-fsharp::before { content: "\e6a7"; font-family: 'm-devopicons'; top: 2px; left: 1px; font-size: 16px }
+.m-fi-git::before { content: "\e602"; font-family: 'm-devopicons'; top: 2px; font-size: 15px }
+.m-fi-heroku::before { content: "\e67b"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-jekyll::before { content: "\e60d"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-jira::before { content: "\e65c"; font-family: 'm-devopicons'; top: 1px; font-size: 16px }
+.m-fi-jquery::before { content: "\e650"; font-family: 'm-devopicons'; top: 2px; font-size: 15px }
+.m-fi-jqueryui::before { content: "\e654"; font-family: 'm-devopicons'; top: 2px; font-size: 15px }
+.m-fi-materialize::before { content: "\e6b6"; font-family: 'm-devopicons'; top: 3px; font-size: 16px; transform: scale(1.2) }
+.m-fi-modernizr::before { content: "\e620"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-mootools::before { content: "\e68f"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-node::before { content: "\e618"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-perl::before { content: "\e669"; font-family: 'm-devopicons'; top: 2px; font-size: 15px }
+.m-fi-prolog::before { content: "\e6a1"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-raphael::before { content: "\e65f"; font-family: 'm-devopicons'; top: 3px; font-size: 15px }
+.m-fi-requirejs::before { content: "\e670"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-rust::before { content: "\e6a8"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-safari::before { content: "\e648"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-sass::before { content: "\e64b"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-sencha::before { content: "\e68c"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-snapsvg::before { content: "\e65e"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-swift::before { content: "\e655"; font-family: 'm-devopicons'; top: 3px; left: -1px; font-size: 16px }
+.m-fi-travis::before { content: "\e67e"; font-family: 'm-devopicons'; top: 2px; font-size: 15px }
+.m-fi-typo3::before { content: "\e672"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-uikit::before { content: "\e673"; font-family: 'm-devopicons'; top: 2px; font-size: 15px }
+.m-fi-unity3d::before { content: "\e621"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-vim::before { content: "\e6c5"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-vs::before { content: "\e60c"; font-family: 'm-devopicons'; top: 2px; font-size: 14px }
+.m-fi-windows::before { content: "\e60f"; font-family: 'm-devopicons'; top: 2px; font-size: 14px }
+.m-fi-yeoman::before { content: "\e67a"; font-family: 'm-devopicons'; top: 3px; font-size: 16px }
+.m-fi-_1c::before { content: "\a5ea"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-_1c-alt::before { content: "\ea28"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-_4d::before { content: "\eb73"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-a-plus::before { content: "\eb79"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-abap::before { content: "\e92b"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-abif::before { content: "\ea4e"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-access::before { content: "\e9ea"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-acre::before { content: "\237a"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-ada::before { content: "\e90b"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-adobe-cc::before { content: "\eb5e"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-ae::before { content: "\e9f3"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-affectscript::before { content: "\eb2c"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-affinity::before { content: "\eabb"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-agda::before { content: "\1315a"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-ahk::before { content: "\e932"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ai::before { content: "\e6b4"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-alacritty::before { content: "\eb27"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-alacritty-alt::before { content: "\eb28"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-alex::before { content: "\29cb"; font-family: 'm-file-icons'; top: 4px; font-size: 16px }
+.m-fi-alloy::before { content: "\e935"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-alpine::before { content: "\e9ff"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-ampl::before { content: "\e94e"; font-family: 'm-file-icons'; top: 3px; left: 1px; font-size: 16px }
+.m-fi-amusewiki::before { content: "\eb32"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-amx::before { content: "\e99b"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-analytica::before { content: "\eb7d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-angelscript::before { content: "\ea5b"; font-family: 'm-file-icons'; top: 4px; left: -2px; font-size: 18px; transform: scale(1.3) }
+.m-fi-animate::before { content: "\eb41"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-animestudio::before { content: "\eaed"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ansible::before { content: "\24b6"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ant::before { content: "\e93e"; font-family: 'm-file-icons'; top: 4px; font-size: 18px; transform: scale(1.1) }
+.m-fi-antlr::before { content: "\e92c"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-antwar::before { content: "\2591"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-anyscript::before { content: "\eacf"; font-family: 'm-file-icons'; top: 4px; font-size: 17px }
+.m-fi-api::before { content: "\e92d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-apiextractor::before { content: "\eb99"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-apl::before { content: "\234b"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-apollo::before { content: "\1f110"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-apple::before { content: "\e925"; font-family: 'm-file-icons'; top: 1px; font-size: 15px }
+.m-fi-appveyor::before { content: "\e923"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-arc::before { content: "\e92f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-arduino::before { content: "\e930"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-arttext::before { content: "\24d0"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-as::before { content: "\e92e"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-asciidoctor::before { content: "\eac7"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-asm::before { content: "\eb4f"; font-family: 'm-file-icons'; top: 2px; left: -1px; font-size: 17px; transform: scale(1.1) }
+.m-fi-asm-agc::before { content: "\eb53"; font-family: 'm-file-icons'; top: 2px; left: -1px; font-size: 17px; transform: scale(1.1) }
+.m-fi-asm-arm::before { content: "\eb51"; font-family: 'm-file-icons'; top: 2px; left: -1px; font-size: 17px; transform: scale(1.1) }
+.m-fi-asm-avr::before { content: "\eb6c"; font-family: 'm-file-icons'; top: 2px; left: -1px; font-size: 17px; transform: scale(1.1) }
+.m-fi-asm-hitachi::before { content: "\eb60"; font-family: 'm-file-icons'; top: 2px; left: -1px; font-size: 17px; transform: scale(1.1) }
+.m-fi-asm-intel::before { content: "\eb4e"; font-family: 'm-file-icons'; top: 2px; left: -1px; font-size: 17px; transform: scale(1.1) }
+.m-fi-asm-m68k::before { content: "\eb4d"; font-family: 'm-file-icons'; top: 2px; left: -1px; font-size: 17px; transform: scale(1.1) }
+.m-fi-asm-vax::before { content: "\eb48"; font-family: 'm-file-icons'; top: 2px; left: -1px; font-size: 17px; transform: scale(1.1) }
+.m-fi-asm-zilog::before { content: "\eb47"; font-family: 'm-file-icons'; top: 2px; left: -1px; font-size: 17px; transform: scale(1.1) }
+.m-fi-asymptote::before { content: "\eae5"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-atoum::before { content: "\2649"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-ats::before { content: "\e934"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-audacity::before { content: "\e9f9"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-augeas::before { content: "\e931"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-aurelia::before { content: "\ea48"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-autoit::before { content: "\e933"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-automator::before { content: "\ebb4"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-awk::before { content: "\1f427"; font-family: 'm-file-icons'; top: 3px; left: 1px; font-size: 17px }
+.m-fi-azurepipelines::before { content: "\1f680"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-avro::before { content: "\eaa3"; font-family: 'm-file-icons'; top: 4px; left: 1px; font-size: 16px; transform: scale(1.2) }
+.m-fi-babel::before { content: "\e91f"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-ballerina::before { content: "\eac8"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-bazaar::before { content: "\eacd"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-bazel::before { content: "\ead2"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-behat::before { content: "\ea89"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-bem::before { content: "\ea59"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-bibtex::before { content: "\e601"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-biml::before { content: "\eb29"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-binder::before { content: "\eba4"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-bintray::before { content: "\ea6e"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-bison::before { content: "\1f402"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-bithound::before { content: "\ea2a"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-blender::before { content: "\e9fa"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-blitzbasic::before { content: "\eba5"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-bloc::before { content: "\eba3"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-bluespec::before { content: "\e93c"; font-family: 'm-file-icons'; top: 1px; left: 1px; font-size: 13px }
+.m-fi-bnf::before { content: "\2a74"; font-family: 'm-file-icons'; top: 4px; font-size: 16px }
+.m-fi-boo::before { content: "\e939"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-boot::before { content: "\f103"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-bors::before { content: "\1f441"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-bosque::before { content: "\eb96"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-brain::before { content: "\e93a"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-brakeman::before { content: "\e9d6"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-brew::before { content: "\1f37a"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-bro::before { content: "\e93b"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-broccoli::before { content: "\e922"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-brotli::before { content: "\eaa2"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-browserslist::before { content: "\ea80"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-browsersync::before { content: "b"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-brunch::before { content: "\ea47"; font-family: 'm-file-icons'; top: 3px; left: -1px; font-size: 17px }
+.m-fi-buck::before { content: "\ea46"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-buildkite::before { content: "\ebad"; font-family: 'm-file-icons'; top: 4px; left: -1px; font-size: 17px; transform: scale(1.1) }
+.m-fi-bundler::before { content: "\ea45"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-byond::before { content: "\e962"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cabal::before { content: "\e9c2"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-caddy::before { content: "\1f512"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-caffe::before { content: "\ea9a"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-caffe2::before { content: "\eab6"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cake::before { content: "\e9e3"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cakefile::before { content: "\e924"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cakephp::before { content: "\ea43"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-calva::before { content: "\eba1"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-carthage::before { content: "\ea98"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-casc::before { content: "\ebb6"; font-family: 'm-file-icons'; top: 2px; font-size: 17px }
+.m-fi-cc::before { content: "\e9d5"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-cdf::before { content: "\eb46"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-ceylon::before { content: "\e94f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cf::before { content: "\e929"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-chai::before { content: "c"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-chapel::before { content: "\e950"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-chartjs::before { content: "\ea0b"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cheetah3d::before { content: "\1f406"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-chef::before { content: "\ea42"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-chocolatey::before { content: "\1f36b"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-chuck::before { content: "\e943"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-circleci::before { content: "\ea12"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-cirru::before { content: "\e951"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cl::before { content: "\e972"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-clarion::before { content: "\e952"; font-family: 'm-file-icons'; top: 1px; left: 1px; font-size: 14px }
+.m-fi-clean::before { content: "\e95b"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-click::before { content: "\e95c"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-clips::before { content: "\e940"; font-family: 'm-file-icons'; top: 3px; font-size: 18px }
+.m-fi-cljs::before { content: "\f104"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-closure-tpl::before { content: "\ea82"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cloudfoundry::before { content: "\ead0"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cmake::before { content: "\e93f"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-cnab::before { content: "\ebb5"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-cobol::before { content: "\ea44"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-cocoapods::before { content: "\ea97"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-codacy::before { content: "\ea8b"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-codecov::before { content: "\2602"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-codekit::before { content: "\ea41"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-codemeta::before { content: "\eb8f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-codeship::before { content: "\ea6a"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-commitlint::before { content: "\1f191"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-composer::before { content: "\e683"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-conan::before { content: "\ead1"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-conda::before { content: "\eb3c"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-config::before { content: "\f07c"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-config-coffee::before { content: "\eb18"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-config-go::before { content: "\eb12"; font-family: 'm-file-icons'; top: 3px; font-size: 18px }
+.m-fi-config-hs::before { content: "\eb14"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-config-js::before { content: "\eb1a"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-config-perl::before { content: "\eb19"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-config-python::before { content: "\eb15"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-config-react::before { content: "\eb16"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-config-ruby::before { content: "\eb17"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-config-rust::before { content: "\eb13"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-config-ts::before { content: "\eb1b"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-conll::before { content: "\eaa6"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-coq::before { content: "\e95f"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 16px }
+.m-fi-cordova::before { content: "\ea11"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-corel::before { content: "\ea91"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-coreldraw::before { content: "\ea90"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-coveralls::before { content: "\272a"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cp::before { content: "\e942"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-cpan::before { content: "\ea87"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cpcdosc::before { content: "\eb8d"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-crafttweaker::before { content: "\eb89"; font-family: 'm-file-icons'; top: 2px; font-size: 17px }
+.m-fi-creole::before { content: "\e95e"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-crowdin::before { content: "\ead3"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-crystal::before { content: "\e902"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-csound::before { content: "\e9f0"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-csscript::before { content: "\e9e2"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cubit::before { content: "\eb92"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-cuneiform::before { content: "\eb76"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-cucumber::before { content: "\f02b"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-curl::before { content: "/"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-curry::before { content: "\eb78"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-cvs::before { content: "\1f41f"; font-family: 'm-file-icons'; top: 1px; font-size: 16px }
+.m-fi-cwl::before { content: "\29d9"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-cython::before { content: "\e963"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-d3::before { content: "\ea10"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-dafny::before { content: "\eb8c"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-darcs::before { content: "\e964"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-dashboard::before { content: "\f07d"; font-family: 'm-file-icons'; top: 2px; font-size: 13px }
+.m-fi-dataweave::before { content: "\ea99"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-dbase::before { content: "\e9f1"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-dna::before { content: "\2624"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-delphi::before { content: "\ea40"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-deno::before { content: "\eaef"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-dependabot::before { content: "\eb3e"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-devcontainer::before { content: "\eb83"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-devicetree::before { content: "\ea57"; font-family: 'm-file-icons'; top: 2px; font-size: 17px }
+.m-fi-dhall::before { content: "\1f58b"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-dia::before { content: "\eab5"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-digdag::before { content: "\eb03"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-diff::before { content: "\e960"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-docbook::before { content: "\13167"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-docker::before { content: "\f106"; font-family: 'm-file-icons'; top: 3px; font-size: 18px }
+.m-fi-doclets::before { content: "\ea3f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-docpad::before { content: "\21b9"; font-family: 'm-file-icons'; top: 4px; font-size: 17px }
+.m-fi-docz::before { content: "\eb21"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-doge::before { content: "\e946"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-dosbox::before { content: "\eaf2"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-dotenv::before { content: "\f07c"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-dotjs::before { content: "\eb0b"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-doxygen::before { content: "\e928"; font-family: 'm-file-icons'; top: 1px; font-size: 13px }
+.m-fi-dragula::before { content: "\1f44c"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-drawio::before { content: "\eb93"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-drone::before { content: "\ea3d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-dub::before { content: "\eba2"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-dvc::before { content: "\eb98"; font-family: 'm-file-icons'; top: 4px; font-size: 17px; transform: scale(1.1) }
+.m-fi-dyalog::before { content: "\e90c"; font-family: 'm-file-icons'; top: 1px; left: 1px; font-size: 14px }
+.m-fi-dylib::before { content: "\ea15"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-e::before { content: "E"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-eagle::before { content: "\e965"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-easybuild::before { content: "\ea85"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ec::before { content: "\e9c9"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ecere::before { content: "\e966"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-eclipse-lang::before { content: "\eb80"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-editorconfig::before { content: "\ea1b"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-edge::before { content: "\ea78"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-eiffel::before { content: "\e967"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-ejs::before { content: "\ea4b"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-electron::before { content: "\ea27"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-elm::before { content: "\f102"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-em::before { content: "\e968"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-emacs::before { content: "\e926"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ember::before { content: "\e61b"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-ensime::before { content: "\ead4"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-eq::before { content: "\ea0a"; font-family: 'm-file-icons'; top: 5px; font-size: 15px }
+.m-fi-esdoc::before { content: "\ea5c"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-eslint::before { content: "\ea0f"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-excel::before { content: "\e9ee"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-expo::before { content: "\eb71"; font-family: 'm-file-icons'; top: 2px; font-size: 17px }
+.m-fi-fabric::before { content: "\1f4dc"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-fabfile::before { content: "\e94b"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-factor::before { content: "\e96a"; font-family: 'm-file-icons'; top: 3px; left: -2px; font-size: 18px; transform: scale(1.2) }
+.m-fi-falcon::before { content: "\eae4"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-fancy::before { content: "\e96b"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-fantom::before { content: "\e96f"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-fauna::before { content: "\13168"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-faust::before { content: "\22c0"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-fbx::before { content: "\e9fc"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-fexl::before { content: "\eb20"; font-family: 'm-file-icons'; top: 4px; font-size: 17px }
+.m-fi-ff::before { content: "\fb00"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-finaldraft::before { content: "\1d4bb"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-finder::before { content: "\e9e9"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-firebase::before { content: "\ea7f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-firebase-bolt::before { content: "\26A1"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-flask::before { content: "\1f704"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-floobits::before { content: "\ead5"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-flow::before { content: "\e921"; font-family: 'm-file-icons'; top: 1px; font-size: 15px }
+.m-fi-flutter::before { content: "\eaeb"; font-family: 'm-file-icons'; top: 2px; left: -1px; font-size: 15px }
+.m-fi-flux::before { content: "\e969"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-font::before { content: "\eaaa"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-font-bitmap::before { content: "\eaab"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-fork::before { content: "\2442"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-fortran::before { content: "\e90a"; font-family: 'm-file-icons'; top: 1px; left: 1px; font-size: 14px }
+.m-fi-fossa::before { content: "\eac3"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-fossil::before { content: "\ead6"; font-family: 'm-file-icons'; top: 2px; font-size: 17px }
+.m-fi-fountain::before { content: "\1f135"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-franca::before { content: "\ea56"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-freemarker::before { content: "\e970"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 16px }
+.m-fi-frege::before { content: "\e96e"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 16px }
+.m-fi-fthtml::before { content: "\eb97"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ftr::before { content: "\2933"; font-family: 'm-file-icons'; top: 4px; font-size: 18px; transform: scale(1.25) }
+.m-fi-fuelux::before { content: "\ea09"; font-family: 'm-file-icons'; top: 3px; left: 2px; font-size: 16px; transform: scale(1.15) }
+.m-fi-fusebox::before { content: "\ead7"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-futhark::before { content: "\eb77"; font-family: 'm-file-icons'; top: 3px; left: -1px; font-size: 18px }
+.m-fi-gams::before { content: "\e973"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-galaxy::before { content: "\eb74"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-galen::before { content: "\ead8"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-gap::before { content: "\e971"; font-family: 'm-file-icons'; top: 3px; left: 1px; font-size: 16px }
+.m-fi-gatsby::before { content: "\24bc"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-gauss::before { content: "\eb7e"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-gdb::before { content: "\ea08"; font-family: 'm-file-icons'; top: 3px; font-size: 16px; transform: scale(1.15) }
+.m-fi-genshi::before { content: "\e976"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-genstat::before { content: "\223f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-gentoo::before { content: "\e96d"; font-family: 'm-file-icons'; top: 1px; left: 1px; font-size: 14px }
+.m-fi-gf::before { content: "\e978"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-gimp::before { content: "\ea88"; font-family: 'm-file-icons'; top: 2px; font-size: 17px; transform: scale(1.15) }
+.m-fi-gitlab::before { content: "\ea3c"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-gitpod::before { content: "\1d5a6"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-glade::before { content: "\e938"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-glide::before { content: "\eacb"; font-family: 'm-file-icons'; top: 3px; font-size: 17px; transform: scale(1.15) }
+.m-fi-gltf::before { content: "\eaa7"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-glyphs::before { content: "G"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-gml::before { content: "\e975"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-gn::before { content: "\ea25"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-gnu::before { content: "\e679"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-gnuplot::before { content: "\1f4c8"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-go::before { content: "\eaae"; font-family: 'm-file-icons'; top: 4px; left: -1px; font-size: 18px }
+.m-fi-godot::before { content: "\e974"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-golo::before { content: "\e979"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-goreleaser::before { content: "\eb90"; font-family: 'm-file-icons'; top: 4px; left: 1px; font-size: 18px }
+.m-fi-gosu::before { content: "\e97a"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-gql-codegen::before { content: "\ebae"; font-family: 'm-file-icons'; top: 3px; font-size: 18px; transform: scale(1.1) }
+.m-fi-gradle::before { content: "\e903"; font-family: 'm-file-icons'; top: 3px; left: 1px; font-size: 16px }
+.m-fi-grapher::before { content: "\1f4c9"; font-family: 'm-file-icons'; top: 4px; font-size: 17px }
+.m-fi-graphql::before { content: "\e97c"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-graphviz::before { content: "\e97d"; font-family: 'm-file-icons'; top: 4px; left: 1px; font-size: 17px }
+.m-fi-greenkeeper::before { content: "\eb0c"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-gvdesign::before { content: "\eb02"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-gridsome::before { content: "\eae7"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-groovy::before { content: "\e904"; font-family: 'm-file-icons'; top: 4px; left: -1px; font-size: 17px }
+.m-fi-grunt::before { content: "\e611"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-gulp::before { content: "\e610"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-hack::before { content: "\e9ce"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-haml::before { content: "\f15b"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-hoplon::before { content: "\ea4d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-harbour::before { content: "\e97b"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-hashicorp::before { content: "\e97e"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-haxe::before { content: "\e907"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-haxedevelop::before { content: "\ea3b"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-helix::before { content: "\2695"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-hg::before { content: "\263f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-hie::before { content: "\ebab"; font-family: 'm-file-icons'; top: 4px; font-size: 18px; transform: scale(1.1) }
+.m-fi-hjson::before { content: "\eac2"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-houdini::before { content: "\1f300"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-houndci::before { content: "\eaaf"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-hp::before { content: "\33cb"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-hy::before { content: "\e97f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-hygen::before { content: "\1f4c3"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-hyper::before { content: "\eb37"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-kibo::before { content: "\eba9"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-kx::before { content: "\ea9b"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-husky::before { content: "\1f436"; font-family: 'm-file-icons'; top: 2px; font-size: 17px }
+.m-fi-icomoon::before { content: "\eaea"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-idl::before { content: "\e947"; font-family: 'm-file-icons'; top: 3px; font-size: 18px }
+.m-fi-idris::before { content: "\e983"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-igorpro::before { content: "\e980"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-indesign::before { content: "\e9f4"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-infopath::before { content: "\ea35"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-inform7::before { content: "\e984"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-inkscape::before { content: "\ea8e"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-inno::before { content: "\e985"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-imba::before { content: "\26ff"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-ink::before { content: "\eace"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-io::before { content: "\e981"; font-family: 'm-file-icons'; top: 1px; font-size: 13px }
+.m-fi-ioke::before { content: "\e982"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ionic::before { content: "\f14b"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-isabelle::before { content: "\e945"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-istanbul::before { content: "\1f54c"; font-family: 'm-file-icons'; top: 2px; font-size: 17px }
+.m-fi-j::before { content: "\e937"; font-family: 'm-file-icons'; top: 1px; font-size: 13px }
+.m-fi-jade::before { content: "\e90d"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-jake::before { content: "\e948"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-jasmine::before { content: "\ea3a"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-jenkins::before { content: "\e667"; font-family: 'm-file-icons'; top: 3px; font-size: 18px }
+.m-fi-jest::before { content: "\ea39"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-jolie::before { content: "\ea75"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-jinja::before { content: "\e944"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-jison::before { content: "\ea55"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-jscpd::before { content: "\eb95"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-json::before { content: "\eabe"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-json5::before { content: "\2478"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-jsonld::before { content: "\e958"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-jsonnet::before { content: "\eb1e"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-jsx::before { content: "\e9e6"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-julia::before { content: "\26ec"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-junos::before { content: "\ea81"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-jupyter::before { content: "\e987"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-kaitai::before { content: "\30ab"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-karma::before { content: "\e9cd"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-keybase::before { content: "\eaf8"; font-family: 'm-file-icons'; top: 2px; font-size: 17px }
+.m-fi-keynote::before { content: "\e9e5"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-khronos::before { content: "\e9f8"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-kicad::before { content: "\ea4c"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-kitchenci::before { content: "\ea38"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-kivy::before { content: "\e901"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-knockout::before { content: "\4B"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-kos::before { content: "k"; font-family: 'm-file-icons'; top: 4px; font-size: 17px }
+.m-fi-kotlin::before { content: "\e989"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-krl::before { content: "\e988"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-kubernetes::before { content: "\2388"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-kusto::before { content: "\eb9a"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-labview::before { content: "\e98a"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-laravel::before { content: "\e63f"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-lark::before { content: "\1316b"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-lasso::before { content: "\e98c"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-latino::before { content: "\1f426"; font-family: 'm-file-icons'; top: 4px; font-size: 17px; transform: scale(1.25) }
+.m-fi-leaflet::before { content: "\ea07"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-lean::before { content: "L"; font-family: 'm-file-icons'; top: 1px; font-size: 13px }
+.m-fi-lefthook::before { content: "\eb8b"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-lein::before { content: "\f105"; font-family: 'm-file-icons'; top: 3px; font-size: 16px; transform: scale(1.15) }
+.m-fi-lektor::before { content: "\eab9"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-lerna::before { content: "\ea37"; font-family: 'm-file-icons'; top: 2px; font-size: 16px; transform: scale(1.15) }
+.m-fi-lex::before { content: "\101ef"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-lfe::before { content: "\e94c"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-lgtm::before { content: "\1f435"; font-family: 'm-file-icons'; top: 4px; font-size: 17px; transform: scale(1.15) }
+.m-fi-lighthouse::before { content: "\26ef"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-lightwave::before { content: "\e9fb"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-lilypond::before { content: "\1f4ae"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-lime::before { content: "\ea36"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-linqpad::before { content: "\1d6cc"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-lisp::before { content: "\e908"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-llvm::before { content: "\e91d"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-logtalk::before { content: "\e98d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-lolcode::before { content: "\1f63a"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-lookml::before { content: "\e98e"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-ls::before { content: "\e914"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-lsl::before { content: "\e98b"; font-family: 'm-file-icons'; top: 1px; font-size: 15px }
+.m-fi-lua::before { content: "\e91b"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-lync::before { content: "\ead9"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-macaulay2::before { content: "\2644"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-mako::before { content: "\e98f"; font-family: 'm-file-icons'; top: 4px; font-size: 16px }
+.m-fi-manpage::before { content: "\e936"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-mapbox::before { content: "\e941"; font-family: 'm-file-icons'; top: 1px; font-size: 13px }
+.m-fi-marko::before { content: "\e920"; font-family: 'm-file-icons'; top: 4px; left: -1px; font-size: 18px; transform: scale(1.05) }
+.m-fi-markdownlint::before { content: "\f0c9"; font-family: 'm-file-icons'; top: 3px; font-size: 17px; transform: scale(1.25) }
+.m-fi-mathematica::before { content: "\e990"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-mathjax::before { content: "\ea06"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-matlab::before { content: "\e991"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-max::before { content: "\e993"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-maxscript::before { content: "\e900"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-maya::before { content: "\e9f6"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-mdx::before { content: "\eab7"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-mediawiki::before { content: "\e954"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-mercury::before { content: "\e994"; font-family: 'm-file-icons'; top: 3px; font-size: 16px; transform: scale(1.2) }
+.m-fi-mermaid::before { content: "\eb84"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-meson::before { content: "\ea54"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-metal::before { content: "M"; font-family: 'm-file-icons'; top: 1px; left: 1px; font-size: 15px }
+.m-fi-metapost::before { content: "\1d5ac"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-meteor::before { content: "\e6a5"; font-family: 'm-file-icons'; top: 1px; font-size: 15px }
+.m-fi-minecraft::before { content: "\e9dc"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-minizinc::before { content: "\ea53"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-mirah::before { content: "\e995"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-miranda::before { content: "\ea52"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-mirc::before { content: "\eb3a"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-mjml::before { content: "\ea6f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-mocha::before { content: "\26fe"; font-family: 'm-file-icons'; top: 2px; font-size: 17px }
+.m-fi-model::before { content: "\e9e8"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-modernweb::before { content: "\eb9f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-modula2::before { content: "\e996"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-modula3::before { content: "\2778"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-modelica::before { content: "\eaff"; font-family: 'm-file-icons'; top: 4px; font-size: 17px; transform: scale(1.2) }
+.m-fi-modo::before { content: "\f01f"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-moho::before { content: "\eaee"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-moleculer::before { content: "\eb0e"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-moment::before { content: "\1f558"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-moment-tz::before { content: "\1f30d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-monotone::before { content: "\1f400"; font-family: 'm-file-icons'; top: 2px; font-size: 18px }
+.m-fi-monkey::before { content: "\e997"; font-family: 'm-file-icons'; top: 3px; left: -1px; font-size: 18px }
+.m-fi-mruby::before { content: "\ea18"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-msproject::before { content: "\eae8"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-mupad::before { content: "\e9ca"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-mustache::before { content: "\e60f"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-n64::before { content: "n"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-nailpolish::before { content: "\1f485"; font-family: 'm-file-icons'; top: 3px; left: 1px; font-size: 16px }
+.m-fi-nano::before { content: "\ea76"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nanoc::before { content: "\ea51"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nant::before { content: "\e9e1"; font-family: 'm-file-icons'; top: 3px; font-size: 15px; transform: scale(1.2) }
+.m-fi-nasm::before { content: "\ea72"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ndepend::before { content: "\eab4"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-neko::before { content: "\ea05"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-neo4j::before { content: "\eab3"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-neon::before { content: "\eb8e"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nessus::before { content: "\23e3"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-netlify::before { content: "\eabf"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-commitizen::before { content: "\ebb3"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-netlogo::before { content: "\e99c"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-newrelic::before { content: "\e9d7"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nextflow::before { content: "\eaa5"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-nextjs::before { content: "\24c3"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nestjs::before { content: "\eac9"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nginx::before { content: "\f146b"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nib::before { content: "\2712"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nickle::before { content: "\a2"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-nightwatch::before { content: "\eb08"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-nimble::before { content: "\eb85"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-nimrod::before { content: "\e998"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nit::before { content: "\e999"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nix::before { content: "\e99a"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-nmap::before { content: "\e94d"; font-family: 'm-file-icons'; top: 3px; font-size: 16px; transform: scale(1.1) }
+.m-fi-nodemon::before { content: "\ea26"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nokogiri::before { content: "\92f8"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nomad::before { content: "\ea96"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-noon::before { content: "\eb33"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-normalize::before { content: "\ea04"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-npm::before { content: "\e91c"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-nsis::before { content: "\ea1e"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-nsri::before { content: "\eb2f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-nsri-alt::before { content: "\eb2b"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-nuget::before { content: "\e9d9"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-numpy::before { content: "\eba8"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-nunjucks::before { content: "\e953"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-nuxt::before { content: "\eaca"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-nwscript::before { content: "\23ff"; font-family: 'm-file-icons'; top: 4px; font-size: 17px; transform: scale(1.1) }
+.m-fi-nx::before { content: "\eb9c"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-nxc::before { content: "\ea6b"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-nvidia::before { content: "\e95d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-oberon::before { content: "\eb3f"; font-family: 'm-file-icons'; top: 3px; font-size: 17px; transform: scale(1.1) }
+.m-fi-objj::before { content: "\e99e"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ocaml::before { content: "\e91a"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-octave::before { content: "\ea33"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-odin::before { content: "\eb36"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-omnigraffle::before { content: "\ebaf"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-ogone::before { content: "\ebaa"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-onenote::before { content: "\e9eb"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ooc::before { content: "\e9cb"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-opa::before { content: "\2601"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-openbsd::before { content: "\1f421"; font-family: 'm-file-icons'; top: 3px; font-size: 17px; transform: scale(1.1) }
+.m-fi-opencl::before { content: "\e99f"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-openexr::before { content: "\1f127"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-opengl::before { content: "\ea7a"; font-family: 'm-file-icons'; top: 3px; font-size: 18px; transform: scale(1.1) }
+.m-fi-openoffice::before { content: "\e9e4"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-openpolicy::before { content: "\eb39"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-openvms::before { content: "\eac6"; font-family: 'm-file-icons'; top: 1px; font-size: 16px; transform: scale(1.1) }
+.m-fi-openvpn::before { content: "\eaf3"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-openzfs::before { content: "\1d419"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-org::before { content: "\e917"; font-family: 'm-file-icons'; top: 1px; left: 1px; font-size: 14px }
+.m-fi-outlook::before { content: "\eada"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-owl::before { content: "\e957"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ox::before { content: "\e9a1"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-oxygene::before { content: "\e9bf"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-oz::before { content: "\e9be"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-p4::before { content: "\ea50"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-pan::before { content: "\e9bd"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-papyrus::before { content: "\e9bc"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-parrot::before { content: "\e9bb"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-pascal::before { content: "\e92a"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-patch::before { content: "\e961"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-patreon::before { content: "\eb42"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-pawn::before { content: "\265f"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-pcd::before { content: "\26c5"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-peg::before { content: "\ea74"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-perl6::before { content: "\e96c"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-phalcon::before { content: "\e94a"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-phoenix::before { content: "\ea5f"; font-family: 'm-file-icons'; top: 3px; font-size: 17px; transform: scale(1.1) }
+.m-fi-php::before { content: "\f147"; font-family: 'm-file-icons'; top: 1px; left: 1px; font-size: 14px }
+.m-fi-phpunit::before { content: "\ea32"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-phraseapp::before { content: "\eadb"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-pickle::before { content: "\e9c4"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-pico8::before { content: "\eabc"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-picolisp::before { content: "\eb25"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-pike::before { content: "\e9b9"; font-family: 'm-file-icons'; top: 4px; font-size: 16px; transform: scale(1.15) }
+.m-fi-pinescript::before { content: "\eb30"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-pipenv::before { content: "\1f381"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-platformio::before { content: "\ea2c"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-pm2::before { content: "\2630"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-pnpm::before { content: "\eb86"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-pod::before { content: "\ea84"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-pogo::before { content: "\e9b8"; font-family: 'm-file-icons'; top: 3px; font-size: 14px }
+.m-fi-pointwise::before { content: "\e977"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-polymer::before { content: "\ea2b"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-pony::before { content: "\e9b7"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-postcss::before { content: "\e910"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-postscript::before { content: "\e955"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-povray::before { content: "P"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-powerbuilder::before { content: "\ea14"; font-family: 'm-file-icons'; font-size: 15px }
+.m-fi-powerpoint::before { content: "\e9ec"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-powershell::before { content: "\e9da"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-precommit::before { content: "\eac1"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-premiere::before { content: "\e9f5"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-prettier::before { content: "\eaa1"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-prisma::before { content: "\eac5"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-processing::before { content: "\e9a0"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-progress::before { content: "\eadc"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-proselint::before { content: "\ea6d"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-pros::before { content: "\eaad"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-propeller::before { content: "\e9b5"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-protractor::before { content: "\e9de"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-psd::before { content: "\e6b8"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-publisher::before { content: "\eadd"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-pug::before { content: "\ea13"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-puppet::before { content: "\f0c3"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-pure::before { content: "\1f4a7"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-purebasic::before { content: "\01b5"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-purescript::before { content: "\e9b2"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-pullapprove::before { content: "\293e"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-pypi::before { content: "\ea94"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-pyret::before { content: "\2620"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-pytest::before { content: "\eba6"; font-family: 'm-file-icons'; top: 4px; font-size: 16px }
+.m-fi-pyup::before { content: "\eb26"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-qiskit::before { content: "\eb81"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-qlik::before { content: "\1f50d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-qsharp::before { content: "\eb91"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-qt::before { content: "\eb00"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-quasar::before { content: "\eacc"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-r::before { content: "\e905"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-racket::before { content: "\e9b1"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-raml::before { content: "\e913"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-rascal::before { content: "\ea24"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-razzle::before { content: "R"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-rdata::before { content: "\eb49"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-rdoc::before { content: "\e9b0"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-react::before { content: "\f100"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-readthedocs::before { content: "\2398"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-reason::before { content: "\ea1d"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-reasonstudios::before { content: "\eb44"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-rebol::before { content: "\e9ae"; font-family: 'm-file-icons'; top: 1px; font-size: 13px }
+.m-fi-red::before { content: "\eaec"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-reek::before { content: "\eaa0"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-regex::before { content: "*"; font-family: 'm-file-icons'; top: 1px; left: 1px; font-size: 12px }
+.m-fi-remark::before { content: "\eb1d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-renovate::before { content: "\eb2d"; font-family: 'm-file-icons'; top: 2px; font-size: 17px }
+.m-fi-rescript::before { content: "\eba7"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-restql::before { content: "\ebb0"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-rexx::before { content: "\ea16"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 14px }
+.m-fi-rhino::before { content: "\ea4a"; font-family: 'm-file-icons'; top: 4px; left: 1px; font-size: 16px; transform: scale(1.1) }
+.m-fi-ring::before { content: "\1f48d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-riot::before { content: "\eb2e"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-rmarkdown::before { content: "\211b"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-robot::before { content: "\eb0d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-robots::before { content: "\1f916"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-rollup::before { content: "\ea20"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-rspec::before { content: "\ea31"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-rst::before { content: "\e9cc"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-rstudio::before { content: "\24c7"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-rsync::before { content: "\eb9e"; font-family: 'm-file-icons'; top: 3px; font-size: 17px; transform: scale(1.1) }
+.m-fi-rubocop::before { content: "\eade"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-rubygems::before { content: "\1f48e"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-sac::before { content: "\203c"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-sage::before { content: "\e9ab"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-sails::before { content: "\eb87"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-saltstack::before { content: "\e915"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-sas::before { content: "\e95a"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-san::before { content: "\eae6"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-sandbox::before { content: "\ebb1"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-sbt::before { content: "\e9d2"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-scad::before { content: "\e911"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-scd::before { content: "\e9a2"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-scheme::before { content: "\03bb"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-scilab::before { content: "\e9a9"; font-family: 'm-file-icons'; top: 3px; left: -1px; font-size: 18px }
+.m-fi-scilla::before { content: "\eae2"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-scratch::before { content: "\a7"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-scrutinizer::before { content: "\e9d4"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-self::before { content: "\e9a8"; font-family: 'm-file-icons'; top: 3px; font-size: 16px; transform: scale(1.2) }
+.m-fi-semrelease::before { content: "\1f7cd"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-sentry::before { content: "\eb1c"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-serverless::before { content: "\eab8"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-sequelize::before { content: "\ea2f"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-sf::before { content: "\e9db"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-sgi::before { content: "\2318"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-shadowcljs::before { content: "\eb88"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-shen::before { content: "\e9a7"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-shipit::before { content: "\26f5"; font-family: 'm-file-icons'; top: 2px; font-size: 16px; transform: scale(1.1) }
+.m-fi-shippable::before { content: "\ea2d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-shopify::before { content: "\e9cf"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-shuriken::before { content: "\272b"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-sigils::before { content: "\1f764"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-silverstripe::before { content: "\e800"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-sketch::before { content: "\e927"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-sketchup-lo::before { content: "\ea7c"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-sketchup-mk::before { content: "\ea7e"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-sketchup-sb::before { content: "\ea7d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-slash::before { content: "\e9a6"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-snapcraft::before { content: "\eb09"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-snort::before { content: "\1f43d"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-snowpack::before { content: "\1f3d4"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-snyk::before { content: "\ea1c"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-solidarity::before { content: "\1d5e6"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-solidity::before { content: "\ea86"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-sophia::before { content: "\eb72"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-sorbet::before { content: "\1f366"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-source::before { content: "\eb82"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-spacengine::before { content: "\29cf"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-spacemacs::before { content: "\eaa4"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-sparql::before { content: "\e959"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-sqf::before { content: "\e9a5"; font-family: 'm-file-icons'; top: 1px; font-size: 15px }
+.m-fi-sqlite::before { content: "\e9dd"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-squarespace::before { content: "\ea5e"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-stan::before { content: "\e9a4"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-stata::before { content: "\e9a3"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-stdlibjs::before { content: "\eb70"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-stencil::before { content: "\ea95"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-stitches::before { content: "\eba0"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-storyist::before { content: "\e9ef"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-strings::before { content: "\e9e0"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-stylable::before { content: "\eae0"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-storybook::before { content: "\eadf"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-stylelint::before { content: "\e93d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-stylishhaskell::before { content: "\eb3d"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-stylus::before { content: "s"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 15px }
+.m-fi-sublime::before { content: "\e986"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-svelte::before { content: "\33dc"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-svn::before { content: "\ea17"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-swagger::before { content: "\ea29"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-sysverilog::before { content: "\e9c3"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-tag::before { content: "\f015"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-tailwind::before { content: "\301c"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-tcl::before { content: "\e956"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-telegram::before { content: "\2708"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-templeos::before { content: "\2696"; font-family: 'm-file-icons'; top: 4px; font-size: 18px }
+.m-fi-terminal::before { content: "\f0c8"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-tern::before { content: "\1f54a"; font-family: 'm-file-icons'; top: 4px; font-size: 16px }
+.m-fi-terraform::before { content: "\e916"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-terser::before { content: "\272c"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-testcafe::before { content: "\2714"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-test-coffee::before { content: "\ea62"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-test-generic::before { content: "\ea63"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-test-go::before { content: "\eb0f"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-test-hs::before { content: "\eb10"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-test-js::before { content: "\ea64"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-test-perl::before { content: "\ea65"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-test-python::before { content: "\ea66"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-test-react::before { content: "\ea67"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-test-ruby::before { content: "\ea68"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-test-rust::before { content: "\eb11"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-test-ts::before { content: "\ea69"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-tex::before { content: "\e600"; font-family: 'm-file-icons'; top: 4px; font-size: 16px }
+.m-fi-textile::before { content: "t"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-textmate::before { content: "\2122"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-tfs::before { content: "\eae1"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-thor::before { content: "\e9d8"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-tilt::before { content: "\eb8a"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-tipe::before { content: "\eaa9"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-tla::before { content: "\eab2"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-tmux::before { content: "\ea8c"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-toml::before { content: "\1f143"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-tortoise::before { content: "\ea93"; font-family: 'm-file-icons'; top: 3px; font-size: 17px; transform: scale(1.15) }
+.m-fi-totvs::before { content: "\eb34"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-truffle::before { content: "\eb3b"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ts::before { content: "\2a6"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-tsx::before { content: "\e9e7"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-tt::before { content: "T"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ttcn3::before { content: "\2476"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-turing::before { content: "\e9b6"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-twine::before { content: "\ea5d"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-twig::before { content: "\2e19"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-txl::before { content: "\e9c1"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-typedoc::before { content: "\e9fe"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-typings::before { content: "\e9df"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-ufo::before { content: "\1f144"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-unibeautify::before { content: "\eac4"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-unicode::before { content: "\eb6e"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-uno::before { content: "\e9b3"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-unreal::before { content: "u"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-urweb::before { content: "\e9ba"; font-family: 'm-file-icons'; top: 4px; left: -1px; font-size: 18px }
+.m-fi-v::before { content: "v"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-v8::before { content: "\ea1f"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-vagrant::before { content: "V"; font-family: 'm-file-icons'; top: 2px; font-size: 14px }
+.m-fi-vala::before { content: "\1d4b1"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-varnish::before { content: "\e9b4"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-velocity::before { content: "\2b94"; font-family: 'm-file-icons'; top: 3px; font-size: 17px; transform: scale(1.1) }
+.m-fi-verilog::before { content: "\e949"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-vertex::before { content: "\ea79"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-vhdl::before { content: "\e9aa"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-video::before { content: "\f057"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-virtualbox::before { content: "\ea3e"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-vite::before { content: "\2607"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-visio::before { content: "\ea83"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-vmware::before { content: "\ea49"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-vray::before { content: "\24cb"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-vue::before { content: "\e906"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-vyper::before { content: "\eb31"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-vsts::before { content: "\eac0"; font-family: 'm-file-icons'; top: 3px; left: -1px; font-size: 16px }
+.m-fi-w3c::before { content: "\ebac"; font-family: 'm-file-icons'; top: 4px; font-size: 18px }
+.m-fi-wallaby::before { content: "\231f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-walt::before { content: "\eaba"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-warcraft3::before { content: "\2162"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-wasm::before { content: "\ea70"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-watchman::before { content: "\ea4f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-wenyan::before { content: "\8a00"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-wdl::before { content: "\eab1"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-webgl::before { content: "\ea7b"; font-family: 'm-file-icons'; top: 3px; font-size: 18px; transform: scale(1.1) }
+.m-fi-webhint::before { content: "\eb35"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-webpack::before { content: "\ea61"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-webvtt::before { content: "\eb24"; font-family: 'm-file-icons'; top: 4px; font-size: 16px; transform: scale(1.1) }
+.m-fi-wercker::before { content: "\ea19"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-wget::before { content: "\eb38"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-wine::before { content: "\1f377"; font-family: 'm-file-icons'; top: 3px; font-size: 16px; transform: scale(1.1) }
+.m-fi-winui::before { content: "\ebb7"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-wix::before { content: "\eab0"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-wolfram::before { content: "\1f43a"; font-family: 'm-file-icons'; top: 3px; font-size: 17px }
+.m-fi-word::before { content: "\e9ed"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-workbox::before { content: "\eaa8"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-wurst::before { content: "\1f32d"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-xamarin::before { content: "\ea77"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-x10::before { content: "\2169"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-xmake::before { content: "\eb94"; font-family: 'm-file-icons'; top: 3px; font-size: 15px }
+.m-fi-xmos::before { content: "X"; font-family: 'm-file-icons'; top: 1px; font-size: 14px }
+.m-fi-xojo::before { content: "\e9af"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-xpages::before { content: "\e9c5"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-xtend::before { content: "\e9c6"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-yaml::before { content: "y"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-yamllint::before { content: "\eb9d"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-yandex::before { content: "\42f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-yang::before { content: "\262f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-yara::before { content: "\ea9f"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-yarn::before { content: "\ea1a"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-yorick::before { content: "\1f480"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-yui::before { content: "\ea00"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-zbrush::before { content: "\e9f2"; font-family: 'm-file-icons'; top: 2px; font-size: 16px }
+.m-fi-zeit::before { content: "\25B2"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-zephir::before { content: "\e9c7"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-zig::before { content: "z"; font-family: 'm-file-icons'; top: 3px; font-size: 16px }
+.m-fi-zimpl::before { content: "\e9c8"; font-family: 'm-file-icons'; top: 2px; left: 1px; font-size: 16px }
+.m-fi-zork::before { content: "\1b6"; font-family: 'm-file-icons'; top: 2px; font-size: 15px }
+.m-fi-icon-circuit-board::before { content: "\f0d6"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-icon-star::before { content: "\f02a"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-icon-mail::before { content: "\f03b"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-icon-file-pdf::before { content: "\f014"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-icon-file-text::before { content: "\f011"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+.m-fi-icon-paintcan::before { content: "\f0d1"; font-family: 'm-octicons'; top: 1px; font-size: 16px }
+:root, .m-console, .m-code, .m-dockview { --f-medium-blue: #6a9fb5; --f-dark-blue: #46788d; --f-dark-cyan: #4d9085; --f-medium-purple: #aa759f; --f-dark-purple: #825078; --f-dark-green: #66783e; --f-medium-cyan: #75b5aa; --f-medium-yellow_dark-yellow: #d88511; --f-medium-orange: #d28445; --f-medium-yellow_medium-orange: #d28445; --f-light-green_medium-green: #90a959; --f-medium-red: #ac4142; --f-light-blue: #6098b0; --f-medium-grey: #7f7f7f; --f-dark-orange: #a35f27; --f-medium-green: #90a959; --f-dark-red: #742c2d; --f-dark-pink: #b3008f; --f-light-blue_medium-blue: #6a9fb5; --f-dark-maroon: #573421; --f-dark-yellow: #d88511; --f-light-yellow: #f1ad4f; --f-medium-maroon: #8f5536; --f-medium-green_dark-green: #66783e; --f-medium-blue_dark-blue: #46788d; --f-light-pink: #ff4ddb; --f-medium-red_dark-red: #742c2d; --f-medium-grey_dark-grey: #595959; --f-medium-yellow: #ee9e2e; --f-medium-orange_dark-orange: #a35f27; --f-light-red: #c97071; --f-light-purple: #c7a4c0; --f-light-green: #a6ba7b; --f-light-orange: #d99762; --f-medium-pink: #ff00cc; --f-medium-purple_dark-purple: #825078; --f-light-cyan: #6bb0a4; --f-light-maroon: #be7953; --f-dark-grey: #595959; --f-medium-cyan_dark-cyan: #4d9085; --f-medium-maroon_dark-maroon: #573421; --f-dark-orange_medium-red: #ac4142; --f-medium-pink_dark-pink: #b3008f; --f-medium-red_dark-blue: #46788d; --f-light-cyan_dark-cyan: #4d9085; --f-medium-red_light-red: #c97071; }
+.dark, [data-palette='black'] :is(.m-console, .m-code, .m-dockview), [data-palette='dark'] :is(.m-console, .m-code, .m-dockview) { --f-medium-blue: #6a9fb5; --f-dark-blue: #46788d; --f-dark-cyan: #4d9085; --f-medium-purple: #aa759f; --f-dark-purple: #825078; --f-dark-green: #66783e; --f-medium-cyan: #75b5aa; --f-medium-yellow_dark-yellow: #f4bf75; --f-medium-orange: #d28445; --f-medium-yellow_medium-orange: #f4bf75; --f-light-green_medium-green: #b2c38b; --f-medium-red: #ac4142; --f-light-blue: #9dc0ce; --f-medium-grey: #7f7f7f; --f-dark-orange: #a35f27; --f-medium-green: #90a959; --f-dark-red: #be2f31; --f-dark-pink: #cc00a3; --f-light-blue_medium-blue: #9dc0ce; --f-dark-maroon: #7c4426; --f-dark-yellow: #ee9e2e; --f-light-yellow: #fae0bc; --f-medium-maroon: #8f5536; --f-medium-green_dark-green: #90a959; --f-medium-blue_dark-blue: #6a9fb5; --f-light-pink: #ff4ddb; --f-medium-red_dark-red: #ac4142; --f-medium-grey_dark-grey: #7f7f7f; --f-medium-yellow: #f4bf75; --f-medium-orange_dark-orange: #d28445; --f-light-red: #c97071; --f-light-purple: #c7a4c0; --f-light-green: #b2c38b; --f-light-orange: #e1ad83; --f-medium-pink: #ff00cc; --f-medium-purple_dark-purple: #aa759f; --f-light-cyan: #a7d0c9; --f-light-maroon: #be7953; --f-dark-grey: #7f7f7f; --f-medium-cyan_dark-cyan: #75b5aa; --f-medium-maroon_dark-maroon: #8f5536; --f-dark-orange_medium-red: #a35f27; --f-medium-pink_dark-pink: #ff00cc; --f-medium-red_dark-blue: #ac4142; --f-light-cyan_dark-cyan: #a7d0c9; --f-medium-red_light-red: #ac4142; }
+.m-fc-medium-blue { color: var(--f-medium-blue); }
+.m-fc-dark-blue { color: var(--f-dark-blue); }
+.m-fc-dark-cyan { color: var(--f-dark-cyan); }
+.m-fc-medium-purple { color: var(--f-medium-purple); }
+.m-fc-dark-purple { color: var(--f-dark-purple); }
+.m-fc-dark-green { color: var(--f-dark-green); }
+.m-fc-medium-cyan { color: var(--f-medium-cyan); }
+.m-fc-medium-yellow_dark-yellow { color: var(--f-medium-yellow_dark-yellow); }
+.m-fc-medium-orange { color: var(--f-medium-orange); }
+.m-fc-medium-yellow_medium-orange { color: var(--f-medium-yellow_medium-orange); }
+.m-fc-light-green_medium-green { color: var(--f-light-green_medium-green); }
+.m-fc-medium-red { color: var(--f-medium-red); }
+.m-fc-light-blue { color: var(--f-light-blue); }
+.m-fc-medium-grey { color: var(--f-medium-grey); }
+.m-fc-dark-orange { color: var(--f-dark-orange); }
+.m-fc-medium-green { color: var(--f-medium-green); }
+.m-fc-dark-red { color: var(--f-dark-red); }
+.m-fc-dark-pink { color: var(--f-dark-pink); }
+.m-fc-light-blue_medium-blue { color: var(--f-light-blue_medium-blue); }
+.m-fc-dark-maroon { color: var(--f-dark-maroon); }
+.m-fc-dark-yellow { color: var(--f-dark-yellow); }
+.m-fc-light-yellow { color: var(--f-light-yellow); }
+.m-fc-medium-maroon { color: var(--f-medium-maroon); }
+.m-fc-medium-green_dark-green { color: var(--f-medium-green_dark-green); }
+.m-fc-medium-blue_dark-blue { color: var(--f-medium-blue_dark-blue); }
+.m-fc-light-pink { color: var(--f-light-pink); }
+.m-fc-medium-red_dark-red { color: var(--f-medium-red_dark-red); }
+.m-fc-medium-grey_dark-grey { color: var(--f-medium-grey_dark-grey); }
+.m-fc-medium-yellow { color: var(--f-medium-yellow); }
+.m-fc-medium-orange_dark-orange { color: var(--f-medium-orange_dark-orange); }
+.m-fc-light-red { color: var(--f-light-red); }
+.m-fc-light-purple { color: var(--f-light-purple); }
+.m-fc-light-green { color: var(--f-light-green); }
+.m-fc-light-orange { color: var(--f-light-orange); }
+.m-fc-medium-pink { color: var(--f-medium-pink); }
+.m-fc-medium-purple_dark-purple { color: var(--f-medium-purple_dark-purple); }
+.m-fc-light-cyan { color: var(--f-light-cyan); }
+.m-fc-light-maroon { color: var(--f-light-maroon); }
+.m-fc-dark-grey { color: var(--f-dark-grey); }
+.m-fc-medium-cyan_dark-cyan { color: var(--f-medium-cyan_dark-cyan); }
+.m-fc-medium-maroon_dark-maroon { color: var(--f-medium-maroon_dark-maroon); }
+.m-fc-dark-orange_medium-red { color: var(--f-dark-orange_medium-red); }
+.m-fc-medium-pink_dark-pink { color: var(--f-medium-pink_dark-pink); }
+.m-fc-medium-red_dark-blue { color: var(--f-medium-red_dark-blue); }
+.m-fc-light-cyan_dark-cyan { color: var(--f-light-cyan_dark-cyan); }
+.m-fc-medium-red_light-red { color: var(--f-medium-red_light-red); }

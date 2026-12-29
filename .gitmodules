@@ -1,3 +1,6 @@
 [submodule "references/file-icons-atom"]
 	path = references/file-icons-atom
 	url = https://github.com/file-icons/atom.git
+[submodule "packages/editor"]
+	path = packages/editor
+	url = https://github.com/opencck/mercurius-editor.git

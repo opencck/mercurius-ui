@@ -5,7 +5,7 @@ import type { RenderContext } from './vnodes.js';
 
 export { MAX_MARKDOWN, parseBlock, parseBlocks, parseMarkdown, safeHref, safeImageUrl } from './markdown.js';
 export type { MdBlockPart, MdNode, MdTag } from './markdown.js';
-export { MAX_HIGHLIGHT, MAX_HIGHLIGHT_LINES, tokensOf } from './shiki.js';
+export { colourFile, MAX_HIGHLIGHT, MAX_HIGHLIGHT_LINES, tokensOf } from './shiki.js';
 export type { Token } from './shiki.js';
 export { languageOf, languageOfFile } from './languages.js';
 export type { Language } from './languages.js';

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseDiff } from '../src/render/diff.js';
 import { GRAMMARS, languageOf, languageOfFile, type Language } from '../src/render/languages.js';
 import { isPath } from '../src/render/path.js';
-import { cachedTokens, MAX_HIGHLIGHT, MAX_HIGHLIGHT_LINES, tokensOf, type Token } from '../src/render/shiki.js';
+import { cachedTokens, colourFile, MAX_HIGHLIGHT, MAX_HIGHLIGHT_LINES, tokensOf, type Token } from '../src/render/shiki.js';
 
 const roleOf = (lines: Token[][] | null, word: string): string | undefined => lines?.flat().find(t => t.text.trim() === word)?.role;
 
@@ -103,5 +103,30 @@ describe('a path in a line', () => {
     for (const word of ['import', 'and/or', 'application/json', 'console.log', '1.5', 'a b/c.ts', 'f()', 'https://a.b/c.md', '10/12/2026', '/', 'x'.repeat(300) + '/a.ts']) {
       expect(isPath(word), word).toBe(false);
     }
+  });
+});
+
+describe('a coloured file', () => {
+  it('is told in parts from the first line on, longer than a block may be', async () => {
+    const lines = Array.from({ length: 3000 }, (_, i) => `const a${i} = ${i};`);
+    const seen: number[] = [];
+    const last = await new Promise<readonly Token[][]>((done) => {
+      colourFile(lines, 'typescript', (part) => {
+        seen.push(part.length);
+        if (part.length === lines.length) {
+          done(part);
+        }
+      });
+    });
+    expect(seen.length).toBeGreaterThan(1);
+    expect(roleOf(last.slice(2999), 'const')).toBe('type');
+  }, 20_000);
+
+  it('says nothing after it was stopped or without a language', async () => {
+    const part = vi.fn();
+    colourFile(['const a = 1;'], 'typescript', part)();
+    colourFile(['const a = 1;'], '', part);
+    await new Promise(r => setTimeout(r, 300));
+    expect(part).not.toHaveBeenCalled();
   });
 });
