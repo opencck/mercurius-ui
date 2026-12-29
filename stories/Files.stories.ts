@@ -58,7 +58,7 @@ const from = at('const INDENT = 14;');
 const old = source.split('\n');
 const PATCH = `@@ -${from - 2},7 +${from - 2},7 @@\n${old.slice(from - 3, from).map(l => ' ' + l).join('\n')}\n-const INDENT = 14;\n-const OVERSCAN = 10;\n+const INDENT = 16;\n+const STEP = 2;\n${old.slice(from + 2, from + 4).map(l => ' ' + l).join('\n')}\n`;
 const item = (path: string, index: GitItem['index'], work: GitItem['work'] = null): GitItem => ({ path, index, work, from: null });
-const clean: GitStatus = { branch: 'master', head: 'abcdef1234567890'.padEnd(40, '0'), upstream: 'origin/master', ahead: 2, behind: 1, items: [], ignored: [], snapshots: [], more: false };
+const clean: GitStatus = { branch: 'master', head: 'abcdef1234567890'.padEnd(40, '0'), upstream: 'origin/master', ahead: 2, behind: 1, items: [], ignored: [], snapshots: [], more: false, staged: '' };
 const states: Record<string, GitStatus> = {
   '': { ...clean, items: [item('src/files/FileTree.vue', null, 'modified'), item('src/new.ts', null, 'untracked'), item('docs/a.md', 'added', 'modified'), item('old.txt', null, 'deleted'), item('conflict.php', 'conflict', 'conflict'), item('packages/editor', null, 'modified'), { path: 'README.md', index: 'renamed', work: null, from: 'READ.md' }],
     ignored: ['node_modules/'], snapshots: [{ id: 3, at: 1_798_000_000, reason: 'before a turn' }] },
@@ -73,7 +73,10 @@ const answers: Partial<Record<keyof Session, unknown>> = {
     'src': [['files', 'folder'], ['new.ts', 'file'], ['main.ts', 'file']], 'src/files': [['FileTree.vue', 'file'], ['tree.ts', 'file']], 'docs': [['a.md', 'file']], 'packages': [['editor', 'folder']], 'packages/editor': [['package.json', 'file']],
   } as Record<string, [string, string][]>)[path]?.map(([name, kind]) => ({ name, kind, size: 100, modified: 1, repo: false, secret: false })) ?? [] }))),
   explorerRead: (_s: string, path: string) => Promise.resolve(path === 'old.txt' ? { error: 'gone' } : { path, size: 100, modified: 1, kind: 'text', secret: false, consent: false, url: '/x' }),
-  gitRepos: () => Promise.resolve({ items: [{ path: '', kind: 'created', branch: 'master', head: 'abc' }, { path: 'packages/editor', kind: 'submodule', branch: 'master', head: 'abc' }, { path: 'site', kind: 'repository', branch: 'dev', head: 'abc' }], off: false, make: true }),
+  gitRepos: () => Promise.resolve({ items: [{ path: '', kind: 'created', branch: 'master', head: 'abc' }, { path: 'packages/editor', kind: 'submodule', branch: 'master', head: 'abc' }, { path: 'site', kind: 'repository', branch: 'dev', head: 'abc' }], off: false, make: true, act: true }),
+  gitAct: () => new Promise(r => setTimeout(() => r({ state: 'done', text: '', skipped: [] }), 400)), gitAuthor: (set?: unknown) => Promise.resolve(set ?? { name: 'Ann Lee', mail: 'ann@example.org' }), gitAccess: () => Promise.resolve({ state: 'done', text: '', skipped: [] }),
+  gitAccesses: () => Promise.resolve({ secrets: ['github', 'gitlab'], keys: ['deploy'] }),
+  gitRemotes: () => Promise.resolve({ own: false, items: [{ name: 'origin', url: 'https://example.org/team/site.git', usable: true, access: { kind: 'secret', name: 'github', user: '' } }, { name: 'backup', url: 'ssh://git@example.org/site.git', usable: true, access: null }, { name: 'old', url: 'git://example.org/site.git', usable: false, access: null }] }),
   gitStatus: (_s: string, repo: string) => Promise.resolve(states[repo]),
   gitDiff: (_s: string, _r: string, path: string) => Promise.resolve({ consent: false, binary: false, cut: false, ...(path === 'old.txt' ? { state: 'deleted', patch: '@@ -1,2 +0,0 @@\n-first line\n-second line\n' } : { state: 'modified', patch: PATCH }) }),
 };

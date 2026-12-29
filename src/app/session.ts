@@ -6,7 +6,7 @@
 import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-models.js';
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type GitDeed, type GitCommit, GitDiff, GitLog, GitLogWish, GitOldFile, type GitRepos, type GitStatus, type SourceFile, type SourceFolder, type SourceFound, type SourceRow, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
+  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type GitAccesses, type GitActed, type GitAuthor, type GitOp, type GitRemotes, type GitDeed, type GitCommit, GitDiff, GitLog, GitLogWish, GitOldFile, type GitRepos, type GitStatus, type SourceFile, type SourceFolder, type SourceFound, type SourceRow, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectMade, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type Withdrawn, type SidebarNodes, type State, type RunSteps, type StepDetail,
   type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen, type BrowserTabAction, type BrowserTabRow,
 } from '../protocol/index.js';
@@ -224,6 +224,12 @@ export interface Session {
   gitFile(source: string, repo: string, path: string, revision: string, consent?: boolean): Promise<GitOldFile | { error: string }>;
   gitCreate(source: string): Promise<GitDeed | { error: string }>;
   gitDrop(source: string, agreed?: boolean): Promise<GitDeed | { error: string }>;
+  /** what a person does to a repository (`explorer.act` in the features) */
+  gitAct(source: string, repo: string, op: GitOp, fields?: Record<string, unknown>): Promise<GitActed | { error: string }>;
+  gitRemotes(source: string, repo: string): Promise<GitRemotes | { error: string }>;
+  gitAccesses(source: string): Promise<GitAccesses | { error: string }>;
+  gitAccess(source: string, url: string, kind: 'secret' | 'key', name: string, user: string): Promise<GitActed | { error: string }>;
+  gitAuthor(set?: GitAuthor): Promise<GitAuthor | { error: string }>;
   machines(context: string): Promise<{ context: string; items: MachineRow[] } | { error: string }>;
   machineDisplays(context: string, id: number): Promise<{ displays: MachineDisplay[] } | { error: string }>;
   machineWatchOpen(context: string, id: number, kind: 'screen' | 'audio', target: string): Promise<WatchOpen | { error: string }>;
@@ -284,7 +290,7 @@ export interface Session {
 const TOO_OFTEN = -32005;
 const messageOf = (e: unknown): string => (e instanceof RpcError && e.code === TOO_OFTEN ? t('error.tooOften')
   : (e instanceof RpcError || e instanceof Error ? e.message : String(e))).slice(0, 300);
-const REFUSALS: readonly string[] = ['not_found', 'forbidden', 'path', 'folder', 'file', 'machine'];
+const REFUSALS: readonly string[] = ['not_found', 'forbidden', 'path', 'folder', 'file', 'machine', 'title'];
 /** The same of the explorer and of git: the server names a reason, the person is told it in words. */
 const sourceError = (e: unknown): { error: string } => ({ error: e instanceof RpcError && REFUSALS.includes(e.message) ? t('files.error.' + e.message) : messageOf(e) });
 /**
@@ -1022,6 +1028,11 @@ export function createSession(options: SessionOptions): Session {
     gitFile: (source, repo, path, revision, consent) => client.gitFile(source, repo, path, revision, consent).catch(sourceError),
     gitCreate: source => client.gitCreate(source).catch(sourceError),
     gitDrop: (source, agreed) => client.gitDrop(source, agreed).catch(sourceError),
+    gitAct: (source, repo, op, fields) => client.gitAct(source, repo, op, fields).catch(sourceError),
+    gitRemotes: (source, repo) => client.gitRemotes(source, repo).catch(sourceError),
+    gitAccesses: source => client.gitAccesses(source).catch(sourceError),
+    gitAccess: (source, url, kind, name, user) => client.gitAccess(source, url, kind, name, user).catch(sourceError),
+    gitAuthor: set => client.gitAuthor(set).catch(sourceError),
     machines: context => client.machines(context).catch((e: unknown) => ({ error: messageOf(e) })),
     browserTabs: context => client.browserTabs(context).catch((e: unknown) => ({ error: messageOf(e) })),
     browserTabAct: (context, id, action) => client.browserTabAct(context, id, action).catch((e: unknown) => ({ error: messageOf(e) })),

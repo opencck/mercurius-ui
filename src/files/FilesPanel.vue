@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useMenu, type MenuItem, type MenuSections } from '../app/context-menu.js';
 import { copyText } from '../app/copy.js';
 import type { Session } from '../app/session.js';
@@ -9,14 +9,15 @@ import { activeInput } from '../app/type-focus.js';
 import { t } from '../i18n.js';
 import ConfirmDialog from '../chat/ConfirmDialog.vue';
 import { fill } from '../chat/words.js';
-import RowMenu from '../kit/RowMenu.vue';
+import RowMenu, { type RowAction } from '../kit/RowMenu.vue';
 import SearchField from '../kit/SearchField.vue';
 import { chatOfSource, filePaneOf, nameOfPath, paneOfFile } from '../panes/panes.js';
 import type { FileRef, SourceEntry, SourceFound, SourceRow } from '../protocol/index.js';
 import FileIcon from './FileIcon.vue';
 import FileTree from './FileTree.vue';
 import { createExplorer, type Explorer } from './explorer.js';
-import { shareGit, type GitPlace, type RepoOnScreen, type RowLook } from './git.js';
+import GitActs from './GitActs.vue';
+import { pathInRepo, shareGit, type GitPlace, type RepoOnScreen, type RowLook } from './git.js';
 import { setLook, useLook } from './look.js';
 import { chooseSource, useSources } from './source.js';
 import { pathForText, plainName, plainText } from './names.js';
@@ -157,6 +158,55 @@ async function drop(): Promise<void> {
     refresh();
   }
 }
+// --- what the person does to the repository of the bar
+// spec: brief/client-app.md#действия-git-и-удалённые-репозитории (main repository)
+const mayAct = computed(() => props.session.has('explorer.act') && git.value?.act.value === true && online.value);
+const acts = ref<InstanceType<typeof GitActs> | null>(null);
+const barActions = computed((): RowAction[] => [
+  ...(!mayAct.value ? [] : [
+    { id: 'fetch', label: t('git.fetch'), icon: 'i-lucide-cloud-download' }, { id: 'pull', label: t('git.pull'), icon: 'i-lucide-arrow-down-to-line' },
+    ...(repo.value?.branch !== '' && repo.value?.head !== '' ? [{ id: 'push', label: t('git.push'), icon: 'i-lucide-arrow-up-from-line' }] : []),
+    { id: 'remotes', label: t('git.remotes'), icon: 'i-lucide-server' }, { id: 'author', label: t('git.author'), icon: 'i-lucide-user-pen' },
+  ]),
+  ...(mayDrop.value ? [{ id: 'drop', label: t('git.drop'), icon: 'i-lucide-trash-2', danger: true }] : []),
+]);
+/** The row is chosen first: the deeds are of the repository it lies in. */
+async function onRow(path: string, what: 'stage' | 'unstage' | 'restore'): Promise<void> {
+  selected.value = path;
+  await nextTick();
+  const at = repo.value;
+  if (at === undefined || acts.value === null) {
+    return;
+  }
+  const inRepo = pathInRepo(at.path, path);
+  if (what !== 'restore') {
+    // the state of a submodule stands in the repository around it
+    const around = inRepo === null ? git.value?.repoOf(parentOf(path)) : undefined;
+    const there = around === undefined ? null : pathInRepo(around.path, path);
+    if (inRepo !== null || there !== null) {
+      void acts.value.put([inRepo ?? there!], what === 'stage', inRepo === null ? around?.path : undefined);
+    }
+  } else if (inRepo !== null) {
+    acts.value.askRestore(inRepo);
+  }
+}
+/** what may be done to a changed row: a folder has some of its files changed */
+function deedsOf(path: string): MenuItem[] {
+  const at = git.value;
+  if (!mayAct.value || at === null || at.ignored(path)) {
+    return [];
+  }
+  const file = at.stateOf(path);
+  const own = repos.value.some(r => r.path === path);
+  const folder = file === undefined && !own && at.folderTone(path) !== undefined;
+  const stage = { label: t('git.stage'), icon: 'i-lucide-plus', run: () => void onRow(path, 'stage') };
+  const unstage = { label: t('git.unstage'), icon: 'i-lucide-minus', run: () => void onRow(path, 'unstage') };
+  return folder ? [stage, unstage] : file === undefined ? [] : [
+    ...(file.item.work !== null ? [stage] : []), ...(file.staged !== null ? [unstage] : []),
+    ...(file.item.work !== null && file.state !== 'untracked' && file.state !== 'conflict' && !own ? [{ label: t('git.restore'), icon: 'i-lucide-undo-2', danger: true, run: () => void onRow(path, 'restore') }] : []),
+  ];
+}
+
 const creating = ref(false);
 async function create(): Promise<void> {
   if (source.value !== null && !creating.value) {
@@ -167,7 +217,14 @@ async function create(): Promise<void> {
     refresh();
   }
 }
-defineExpose({ askDrop });
+function act(id: string): void {
+  if (id === 'drop') {
+    askDrop();
+  } else {
+    acts.value?.start(id);
+  }
+}
+defineExpose({ askDrop, act });
 
 function refresh(): void {
   if (source.value === null) {
@@ -275,7 +332,7 @@ function menu(path: string): MenuSections {
     // a place of secrets is saved from its tab, after the question there
     ...(save != null && !entry.secret ? [{ label: t('download'), icon: 'i-lucide-download', run: () => save(chatOfSource(at), { name: plainName(path), size: entry.size ?? 0, mime: null, file: path }) }] : []),
   ];
-  return [files, [
+  return [files, deedsOf(path), [
     { label: t('files.copyPath'), icon: 'i-lucide-copy', run: () => void copyText(path) },
     { label: t('files.copyName'), icon: 'i-lucide-copy', run: () => void copyText(nameOfPath(path)) },
     ...(input === null ? [] : [{ label: t('files.toInput'), icon: 'i-lucide-text-cursor-input', run: () => {
@@ -333,6 +390,12 @@ useMenu(root, (target) => {
       @toggle="toggle" @select="selected = $event" @retry="tree.retry" @open="(path, stay) => open(path, stay ? 'stay' : 'preview')"
     >
       <template #end="{ row }">
+        <button
+          v-if="onlyChanged && mayAct && 'entry' in row && git?.stateOf(row.path) !== undefined" type="button" tabindex="-1" class="flex shrink-0 rounded p-0.5 text-dimmed hover:bg-elevated hover:text-default" :title="t(git.stateOf(row.path)?.staged === 'all' ? 'git.unstage' : 'git.stage')"
+          :aria-label="t(git.stateOf(row.path)?.staged === 'all' ? 'git.unstage' : 'git.stage')" data-git-put @click.stop="onRow(row.path, git?.stateOf(row.path)?.staged === 'all' ? 'unstage' : 'stage')"
+        >
+          <UIcon :name="git.stateOf(row.path)?.staged === 'all' ? 'i-lucide-minus' : 'i-lucide-plus'" class="size-3.5" />
+        </button>
         <span v-if="'entry' in row && row.entry.repo && repos.find(r => r.path === row.path) !== undefined" class="flex max-w-24 shrink-0 items-center gap-0.5 truncate text-xs text-dimmed" :title="t('git.repo')">
           <UIcon name="i-lucide-git-branch" class="size-3 shrink-0" /><span class="truncate">{{ plainText(repos.find(r => r.path === row.path)?.branch ?? '') }}</span>
         </span>
@@ -341,6 +404,7 @@ useMenu(root, (target) => {
     <p v-else-if="failed === ''" class="flex-1 px-3 py-1 text-sm text-muted">{{ t('loading') }}</p>
     <p v-if="more" class="shrink-0 px-3 py-0.5 text-xs text-warning" role="status">{{ t('git.more') }}</p>
     <p v-if="failedDeed !== '' || (git !== null && git.error.value !== '')" class="shrink-0 px-3 py-0.5 text-xs text-error" role="alert" data-git-error>{{ failedDeed || git?.error.value }}</p>
+    <GitActs v-if="mayAct && repo !== undefined && source !== null" ref="acts" :key="source + '\n' + repo.path" :session="session" :source="source" :repo="repo" :open="onlyChanged" @done="git?.refresh()" />
     <div v-if="git !== null && git.known.value && (repo !== undefined || git.make.value)" class="flex min-h-7 shrink-0 items-center gap-2 border-t border-default px-2 text-xs text-muted" data-git-bar>
       <template v-if="repo !== undefined">
         <span class="flex min-w-0 items-center gap-1" :title="t('git.repo') + ': ' + (repo.path === '' ? '/' : plainText(repo.path))">
@@ -348,7 +412,8 @@ useMenu(root, (target) => {
         </span>
         <span v-if="repo.status !== null && repo.status.ahead + repo.status.behind > 0" class="shrink-0 tabular-nums" :title="fill('git.ahead', { ahead: repo.status.ahead, behind: repo.status.behind })">↑{{ repo.status.ahead }} ↓{{ repo.status.behind }}</span>
         <span v-if="repo.status !== null" class="ms-auto shrink-0 tabular-nums" :title="readAt === '' ? undefined : fill('git.readAt', { time: readAt })">{{ fill('git.count', { n: repo.status.items.length + (repo.status.more ? '+' : '') }) }}</span>
-        <RowMenu v-if="mayDrop" :label="t('git.actions')" :actions="[{ id: 'drop', label: t('git.drop'), icon: 'i-lucide-trash-2', danger: true }]" @act="askDrop" />
+        <UIcon v-if="acts?.busy != null" name="i-lucide-loader-circle" class="size-3.5 shrink-0 animate-spin" />
+        <RowMenu v-if="barActions.length > 0" :label="t('git.actions')" :actions="barActions" @act="act" />
       </template>
       <template v-else>
         <span class="truncate">{{ t('git.noRepo') }}</span>

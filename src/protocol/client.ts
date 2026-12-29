@@ -10,7 +10,7 @@
 import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
 import { decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
-import { decodeCommit, decodeGitDeed, decodeGitDiff, decodeLog, decodeOldFile, decodeRepos, decodeStatus, type GitCommit, type GitDeed, type GitDiff, type GitLog, type GitLogWish, type GitOldFile, type GitRepos, type GitStatus } from './git.js';
+import { decodeAccesses, decodeActed, decodeAuthor, decodeCommit, decodeGitDeed, decodeGitDiff, decodeLog, decodeOldFile, decodeRemotes, decodeRepos, decodeStatus, type GitAccesses, type GitActed, type GitAuthor, type GitOp, type GitRemotes, type GitCommit, type GitDeed, type GitDiff, type GitLog, type GitLogWish, type GitOldFile, type GitRepos, type GitStatus } from './git.js';
 import { decodeFolders, decodeFound, decodeSourceFile, decodeSources, type SourceFile, type SourceFolder, type SourceFound, type SourceRow } from './explorer.js';
 import { decodeDisplays, decodeMachines, decodeWatchNext, decodeWatchOpen, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen } from './machines.js';
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
@@ -605,6 +605,30 @@ export class AppClient {
     return this.typed('git.drop', { source, ...(agreed ? { agreed: true } : {}) }, decodeGitDeed);
   }
 
+  /** What a person does to a repository (`explorer.act` in the features); one that goes to the network takes minutes. */
+  async gitAct(source: string, repo: string, op: GitOp, fields: Record<string, unknown> = {}): Promise<GitActed> {
+    return this.typed('git.act', { ...fields, source, repo, op }, decodeActed, op === 'fetch' || op === 'pull' || op === 'push' ? 180_000 : 120_000);
+  }
+
+  async gitRemotes(source: string, repo: string): Promise<GitRemotes> {
+    return this.typed('git.act', { source, repo, op: 'remotes' }, decodeRemotes);
+  }
+
+  /** The names of what the member may get into remote repositories by. */
+  async gitAccesses(source: string): Promise<GitAccesses> {
+    return this.typed('git.act', { source, op: 'accesses' }, decodeAccesses);
+  }
+
+  /** By what the member gets into the address; an empty name — by nothing. */
+  async gitAccess(source: string, url: string, kind: 'secret' | 'key', name: string, user: string): Promise<GitActed> {
+    return this.typed('git.act', { source, op: 'access', url, kind, name, user }, decodeActed);
+  }
+
+  /** Whose name stands in the commits of the member; with `set` — writes it. */
+  async gitAuthor(set?: GitAuthor): Promise<GitAuthor> {
+    return this.typed('git.author', { ...set }, decodeAuthor);
+  }
+
   /** The machines of a context: on the line or not, what they share, their skills given and waiting. */
   async machines(context: string): Promise<{ context: string; items: MachineRow[] }> {
     return this.typed('machines.list', { context }, decodeMachines);
@@ -1110,8 +1134,8 @@ export class AppClient {
     await this.typed(method, params, v => (decodeOk(v) ? true : null));
   }
 
-  private async typed<T>(method: string, params: Record<string, unknown> | undefined, decode: (v: unknown) => T | null): Promise<T> {
-    const value = decode(await this.rpc.call(method, params));
+  private async typed<T>(method: string, params: Record<string, unknown> | undefined, decode: (v: unknown) => T | null, timeout?: number): Promise<T> {
+    const value = decode(await this.rpc.call(method, params, timeout));
     if (value === null) {
       throw new BadAnswer(method);
     }

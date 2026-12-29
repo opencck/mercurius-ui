@@ -3,7 +3,7 @@ import { createGit } from '../../src/files/git.js';
 import type { GitRepo, GitStatus } from '../../src/protocol/index.js';
 
 const repo = (path: string, kind: GitRepo['kind'] = 'repository'): GitRepo => ({ path, kind, branch: 'master', head: 'abc' });
-const status = (o: Partial<GitStatus> = {}): GitStatus => ({ branch: 'master', head: 'abc', upstream: '', ahead: 0, behind: 0, items: [], ignored: [], snapshots: [], more: false, ...o });
+const status = (o: Partial<GitStatus> = {}): GitStatus => ({ branch: 'master', head: 'abc', upstream: '', ahead: 0, behind: 0, items: [], ignored: [], snapshots: [], more: false, staged: '', ...o });
 const item = (path: string, index: GitStatus['items'][number]['index'], work: GitStatus['items'][number]['work'] = null) => ({ path, index, work, from: null });
 
 beforeEach(() => void vi.useFakeTimers());

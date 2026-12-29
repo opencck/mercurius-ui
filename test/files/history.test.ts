@@ -99,7 +99,7 @@ function session(items: GitCommitRow[], o: { repos?: string[]; head?: string; la
   const main = s.state.value.agents.main!;
   s.state.value = { ...s.state.value, agents: { ...s.state.value.agents, main: { ...main, features: [...main.features, 'explorer', 'explorer.git', 'explorer.history'] } } };
   s.calls.gitRepos.mockImplementation(() => Promise.resolve({ items: (o.repos ?? ['', 'web']).map(path => ({ path, kind: 'repository' as const, branch: 'master', head: 'abc' })), off: false, make: false }));
-  s.calls.gitStatus.mockImplementation(() => Promise.resolve({ branch: 'master', head: o.head ?? hash('a'), upstream: '', ahead: 0, behind: 0, items: [], ignored: [], snapshots: [], more: false }));
+  s.calls.gitStatus.mockImplementation(() => Promise.resolve({ branch: 'master', head: o.head ?? hash('a'), upstream: '', ahead: 0, behind: 0, items: [], ignored: [], snapshots: [], more: false, staged: '' }));
   s.calls.gitLog.mockImplementation(() => Promise.resolve({ from: items[0]?.hash ?? '', more: false, late: o.late === true, items }));
   return s;
 }

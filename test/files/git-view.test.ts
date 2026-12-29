@@ -13,7 +13,7 @@ const global = { plugins: [ui] };
 const CONTEXT = 'project:3';
 const SOURCE = 'sandbox:project:3';
 const PATCH = '@@ -1,2 +1,2 @@\n-old\n+hello\n same\n';
-const status = (items: GitItem[], more: Partial<GitStatus> = {}): GitStatus => ({ branch: 'master', head: 'abcdef1234', upstream: '', ahead: 0, behind: 0, items, ignored: [], snapshots: [], more: false, ...more });
+const status = (items: GitItem[], more: Partial<GitStatus> = {}): GitStatus => ({ branch: 'master', head: 'abcdef1234', upstream: '', ahead: 0, behind: 0, items, ignored: [], snapshots: [], more: false, staged: '', ...more });
 const item = (path: string, index: GitItem['index'], work: GitItem['work'] = null): GitItem => ({ path, index, work, from: null });
 const images = (body = 'hello\nsame\n') => createImages(() => Promise.resolve('/x'), () => Promise.resolve<Blob | null>(new Blob([body], { type: 'text/plain' })));
 

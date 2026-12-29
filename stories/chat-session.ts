@@ -115,6 +115,11 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     gitFile: () => Promise.resolve({ error: '' }),
     gitCreate: () => Promise.resolve({ error: '' }),
     gitDrop: () => Promise.resolve({ error: '' }),
+    gitAct: () => Promise.resolve({ error: '' }),
+    gitRemotes: () => Promise.resolve({ error: '' }),
+    gitAccesses: () => Promise.resolve({ error: '' }),
+    gitAccess: () => Promise.resolve({ error: '' }),
+    gitAuthor: () => Promise.resolve({ error: '' }),
     subagentAct: () => Promise.resolve({ ok: true, text: 'The delegation stopped.' }),
     daemonLog: () => Promise.resolve('2026-12-21 16:20 replied to 2 vacancies\n2026-12-21 16:40 nothing new\n'),
     jobRuns: () => Promise.resolve([

@@ -8,6 +8,8 @@ import './words.js';
 // never the browser's confirm.
 const props = defineProps<{ open: boolean; title: string; text: string; action: string; danger?: boolean; /** why it was not done: the dialog stays */ error?: string; busy?: boolean }>();
 const emit = defineEmits<{ confirm: []; cancel: [] }>();
+/** more of the question than its words: where something goes */
+const slots = defineSlots<{ default?: () => unknown }>();
 
 function setOpen(v: boolean): void {
   if (!v && props.open) {
@@ -18,8 +20,9 @@ function setOpen(v: boolean): void {
 
 <template>
   <UModal :open="open" :title="title" :description="text" @update:open="setOpen">
-    <template v-if="error" #body>
-      <p class="text-sm text-error" role="alert" data-confirm-error>{{ error }}</p>
+    <template v-if="error || slots.default" #body>
+      <slot />
+      <p v-if="error" class="whitespace-pre-wrap break-words text-sm text-error" role="alert" data-confirm-error>{{ error }}</p>
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">

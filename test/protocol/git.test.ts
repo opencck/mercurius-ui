@@ -6,7 +6,7 @@ describe('git of a source from the server', () => {
     expect(decodeRepos({ off: false, make: true, items: [
       { path: '', kind: 'created', branch: 'master', head: 'abc' }, { path: '../x', kind: 'repository', branch: '', head: '' }, { path: 'a/b', kind: 'other', branch: '', head: '' },
       { path: 'lib', kind: 'submodule', branch: 5, head: null },
-    ] })).toEqual({ off: false, make: true, items: [{ path: '', kind: 'created', branch: 'master', head: 'abc' }, { path: 'lib', kind: 'submodule', branch: '', head: '' }] });
+    ] })).toEqual({ off: false, make: true, act: false, items: [{ path: '', kind: 'created', branch: 'master', head: 'abc' }, { path: 'lib', kind: 'submodule', branch: '', head: '' }] });
     expect(decodeRepos({ items: 'x' })).toBeNull();
   });
 
@@ -15,7 +15,7 @@ describe('git of a source from the server', () => {
       { path: 'a.php', index: 'modified', work: null }, { path: '/etc/passwd', index: null, work: 'modified' }, { path: 'b', index: '__proto__', work: null },
       { path: 'new/', index: null, work: 'untracked' }, { path: 'c', index: 'renamed', work: null, from: 'old' },
     ], ignored: ['vendor/', '../up', 'x.log'], snapshots: [{ id: 3, at: 1700000000, reason: 'before' }, { id: -1, at: 0, reason: '' }] });
-    expect(got).toEqual({ branch: 'm', head: 'h', upstream: '', ahead: 2, behind: 0, more: true, items: [
+    expect(got).toEqual({ branch: 'm', head: 'h', upstream: '', ahead: 2, behind: 0, more: true, staged: '', items: [
       { path: 'a.php', index: 'modified', work: null, from: null }, { path: 'new/', index: null, work: 'untracked', from: null }, { path: 'c', index: 'renamed', work: null, from: 'old' },
     ], ignored: ['vendor/', 'x.log'], snapshots: [{ id: 3, at: 1700000000, reason: 'before' }] });
   });

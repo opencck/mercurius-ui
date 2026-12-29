@@ -5,8 +5,8 @@ import { isSourcePath } from './explorer.js';
 import { int, isObj, str } from './guard.js';
 
 export type GitRepo = { path: string; kind: 'repository' | 'submodule' | 'created'; branch: string; head: string };
-/** `off` — the folder is marked to have none; `make` — the member may make one here */
-export type GitRepos = { items: GitRepo[]; off: boolean; make: boolean };
+/** `off` — the folder is marked to have none; `make` — the member may make one here; `act` — may change those that are */
+export type GitRepos = { items: GitRepo[]; off: boolean; make: boolean; act?: boolean };
 export type GitFileState = 'modified' | 'added' | 'deleted' | 'renamed' | 'copied' | 'untracked' | 'conflict';
 /** a path that ends with a slash is a repository inside that is no submodule */
 export type GitItem = { path: string; index: GitFileState | null; work: GitFileState | null; from: string | null };
@@ -16,6 +16,8 @@ export type GitStatus = {
   items: GitItem[]; ignored: string[]; snapshots: GitSnapshot[];
   /** not everything was given */
   more: boolean;
+  /** a print of what is in the index: a commit is asked for with it */
+  staged: string;
 };
 export type GitDiff = { consent: boolean; state: 'same' | 'added' | 'deleted' | 'modified'; patch: string; binary: boolean; cut: boolean };
 export type GitDeed = { state: 'done' | 'not_here' | 'asks'; commits: number; remotes: number };
@@ -33,6 +35,18 @@ export type GitCommit = GitCommitRow & { message: string; cut: boolean; more: bo
 /** a file as it was; `text` null — not a text, or too long */
 export type GitOldFile = { consent: boolean; size: number; text: string | null };
 export type GitLogWish = { path: string; from: string; skip: number; query: string; by: 'text' | 'author' };
+
+/** What a person does to a repository (`git.act`); `remotes`, `accesses` and `access` have answers of their own. */
+export type GitOp = 'stage' | 'unstage' | 'restore' | 'commit' | 'remote.set' | 'remote.drop' | 'fetch' | 'pull' | 'push';
+const ACTED = ['done', 'nothing', 'diverged', 'rejected', 'denied', 'busy', 'filters', 'changed', 'unkept', 'author', 'access', 'asks', 'failed'] as const;
+/** `text` — what git said when the app has no word for it; `skipped` — places of secrets left out */
+export type GitActed = { state: (typeof ACTED)[number]; text: string; skipped: string[] };
+/** `usable` — an address the app goes to; `access` — by what this member gets in: a name, never a value */
+export type GitRemote = { name: string; url: string; usable: boolean; access: { kind: 'secret' | 'key'; name: string; user: string } | null };
+/** `own` — a machine gets in by its own settings */
+export type GitRemotes = { items: GitRemote[]; own: boolean };
+export type GitAccesses = { secrets: string[]; keys: string[] };
+export type GitAuthor = { name: string; mail: string };
 
 const REFS: readonly string[] = ['head', 'branch', 'remote', 'tag'];
 const MAX_COMMITS = 100;
@@ -57,7 +71,7 @@ const isGitPath = (v: unknown): v is string => typeof v === 'string' && isSource
 
 export function decodeRepos(v: unknown): GitRepos | null {
   return !isObj(v) || !Array.isArray(v.items) ? null : {
-    off: v.off === true, make: v.make === true,
+    off: v.off === true, make: v.make === true, act: v.act === true,
     items: v.items.slice(0, MAX_REPOS).flatMap((r: unknown) => (isObj(r) && (r.path === '' || isSourcePath(r.path)) && typeof r.kind === 'string' && KINDS.includes(r.kind)
       ? [{ path: r.path, kind: r.kind as GitRepo['kind'], branch: text(r.branch), head: text(r.head, 64) }] : [])),
   };
@@ -69,7 +83,7 @@ export function decodeStatus(v: unknown): GitStatus | null {
   }
   const list = (x: unknown, max: number): unknown[] => (Array.isArray(x) ? x.slice(0, max) : []);
   return {
-    branch: text(v.branch), head: text(v.head, 64), upstream: text(v.upstream), ahead: count(v.ahead), behind: count(v.behind), more: v.more === true,
+    branch: text(v.branch), head: text(v.head, 64), upstream: text(v.upstream), ahead: count(v.ahead), behind: count(v.behind), more: v.more === true, staged: typeof v.staged === 'string' && /^[0-9a-f]{64}$/.test(v.staged) ? v.staged : '',
     items: list(v.items, MAX_ITEMS).flatMap((i) => {
       const index = isObj(i) ? stateOf(i.index) : null;
       const work = isObj(i) ? stateOf(i.work) : null;
@@ -125,4 +139,33 @@ export function decodeCommit(v: unknown): GitCommit | null {
 
 export function decodeOldFile(v: unknown): GitOldFile | null {
   return !isObj(v) ? null : v.consent === true ? { consent: true, size: 0, text: null } : { consent: false, size: count(v.size), text: str(v.text, MAX_PATCH) };
+}
+
+export function decodeActed(v: unknown): GitActed | null {
+  return !isObj(v) ? null : {
+    state: ACTED.find(s => s === v.state) ?? 'failed', text: text(v.text, 2500),
+    skipped: (Array.isArray(v.skipped) ? v.skipped.slice(0, 100) : []).filter(isSourcePath),
+  };
+}
+
+export function decodeRemotes(v: unknown): GitRemotes | null {
+  return !isObj(v) || !Array.isArray(v.items) ? null : {
+    own: v.own === true,
+    items: v.items.slice(0, 50).flatMap((r: unknown) => {
+      const a = isObj(r) && isObj(r.access) ? r.access : null;
+      return !isObj(r) || text(r.name) === '' ? [] : [{
+        name: text(r.name), url: text(r.url, 1000), usable: r.usable === true,
+        access: a === null || (a.kind !== 'secret' && a.kind !== 'key') || text(a.name) === '' ? null : { kind: a.kind, name: text(a.name), user: text(a.user) },
+      }];
+    }),
+  };
+}
+
+export function decodeAccesses(v: unknown): GitAccesses | null {
+  const names = (x: unknown): string[] => (Array.isArray(x) ? x.slice(0, 500) : []).flatMap((n: unknown) => (text(n) === '' ? [] : [text(n)]));
+  return !isObj(v) ? null : { secrets: names(v.secrets), keys: names(v.keys) };
+}
+
+export function decodeAuthor(v: unknown): GitAuthor | null {
+  return !isObj(v) ? null : { name: text(v.name), mail: text(v.mail) };
 }
