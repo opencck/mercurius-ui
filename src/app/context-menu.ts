@@ -23,6 +23,8 @@ export type MenuEnv = {
 };
 
 export type MenuTarget = {
+  /** the element under the pointer */
+  at: Element | null;
   editable: HTMLElement | null;
   link: string | null;
   image: boolean;
@@ -75,6 +77,7 @@ export function targetOf(el: Element | null, selection: Selection | null): MenuT
     && holder.contains(selection.getRangeAt(0).startContainer) && holder.contains(selection.getRangeAt(selection.rangeCount - 1).endContainer);
   const editable = editableOf(el);
   return {
+    at: el,
     editable,
     link: editable !== null || href === '' || href === '#' ? null : href,
     image: el instanceof HTMLImageElement,

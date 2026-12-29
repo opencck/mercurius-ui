@@ -27,7 +27,7 @@ const props = defineProps<{
   openLink: (url: string) => void;
   download: ((chat: string, file: FileRef) => void) | null;
 }>();
-const emit = defineEmits<{ sidebar: []; project: [project: number]; members: [chat: string]; gone: [] }>();
+const emit = defineEmits<{ files: [context: string]; sidebar: []; project: [project: number]; members: [chat: string]; gone: [] }>();
 
 const agent = computed(() => props.session.agent.value);
 const personal = computed(() => agent.value.member !== null && props.chat === personalChat(agent.value.member.id));
@@ -98,7 +98,7 @@ watch(() => props.chat, (chat, before) => {
     @drop="onDrop"
   >
     <div v-if="drop.dragging.value" class="pointer-events-none absolute inset-1 z-30 flex items-center justify-center rounded border-2 border-dashed border-primary bg-default/80 text-sm" data-drop-zone>{{ t('dropHere') }}</div>
-    <ChatHeader :session="session" :chat="chat" :item="personal ? null : item" :title="title" @sidebar="emit('sidebar')" @project="emit('project', $event)" @members="emit('members', chat)" @gone="emit('gone')" />
+    <ChatHeader :session="session" :chat="chat" :item="personal ? null : item" :title="title" @sidebar="emit('sidebar')" @project="emit('project', $event)" @members="emit('members', chat)" @files="emit('files', $event)" @gone="emit('gone')" />
     <p v-if="!online" class="shrink-0 bg-warning/10 px-3 py-1 text-center text-xs text-warning" data-offline>{{ t('offline') }}</p>
     <!-- spec: brief/client-app.md#архив-чатов (main repository) — an archived chat says so and is brought back here -->
     <p v-if="item?.archived === true" class="flex shrink-0 flex-wrap items-center justify-center gap-2 bg-elevated/60 px-3 py-1 text-xs text-muted" data-archived>

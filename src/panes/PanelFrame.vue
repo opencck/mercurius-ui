@@ -15,7 +15,8 @@ const only = (id: string): boolean => (props.kind === 'skills' ? !id.startsWith(
 
 <template>
   <div class="flex h-full min-h-0 flex-col bg-default" :data-panel-frame="kind">
-    <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2">
+    <!-- the tree of files scrolls by itself -->
+    <div class="min-h-0 flex-1 overflow-x-hidden" :class="kind === 'files' ? 'm-console' : 'overflow-y-auto p-2'">
       <slot />
     </div>
     <div class="flex shrink-0 flex-wrap items-center gap-x-3 border-t border-default px-3 py-0.5 text-[0.92em] text-muted" data-panel-status>

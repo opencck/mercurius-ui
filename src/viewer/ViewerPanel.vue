@@ -6,8 +6,11 @@ import { useBack } from '../app/guards.js';
 import type { Images } from '../app/images.js';
 import type { Session } from '../app/session.js';
 import type { Viewer } from '../app/viewer.js';
+import { projectName } from '../app/sidebar.js';
 import { t } from '../i18n.js';
+import { projectOfContext } from '../panes/panes.js';
 import type { FileRef, RunSteps } from '../protocol/index.js';
+import ExplorerColumn from '../files/ExplorerColumn.vue';
 import CodeBlock from '../render/CodeBlock.js';
 import DiffBlock from '../render/DiffBlock.js';
 import { own, personalChat, type Step } from '../state/index.js';
@@ -93,8 +96,13 @@ const steps = computed<Step[]>(() => {
 });
 const title = computed(() => {
   const v = target.value;
-  return v === null ? '' : v.kind === 'steps' || v.kind === 'run' ? t(going.value ? 'viewer.stepsGoing' : 'viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'skill' ? v.name : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
+  return v === null ? '' : v.kind === 'steps' || v.kind === 'run' ? t(going.value ? 'viewer.stepsGoing' : 'viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'skill' ? v.name : v.kind === 'explorer' ? filesOf(v.context) : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
 });
+/** the files of a project are named by it */
+function filesOf(context: string): string {
+  const project = projectOfContext(context);
+  return t('files.title') + (project === null ? '' : ' — ' + projectName(props.session.agent.value, project));
+}
 const detailOf = (step: number) => {
   const v = target.value;
   return v === null ? Promise.resolve(null) : v.kind === 'run' ? props.session.runStep(v.run, step) : props.session.stepDetail(v.chat, step, true);
@@ -106,7 +114,7 @@ watch(() => props.session.agent.value, (agent) => {
   if (v === null) {
     return;
   }
-  if (agent.member === null || (v.kind !== 'run' && v.kind !== 'skill' && v.chat !== personalChat(agent.member.id) && agent.connection === 'online' && !Object.hasOwn(agent.chats, v.chat))) {
+  if (agent.member === null || (v.chat !== '' && v.chat !== personalChat(agent.member.id) && agent.connection === 'online' && !Object.hasOwn(agent.chats, v.chat))) {
     props.viewer.keep(null);
   }
 });
@@ -187,7 +195,7 @@ function onKey(e: KeyboardEvent): void {
       />
       <UButton size="sm" color="neutral" variant="soft" icon="i-lucide-x" :title="t('viewer.close')" class="shrink-0" data-viewer-close @click="viewer.close()">{{ t('viewer.close') }}</UButton>
     </header>
-    <div class="m-console min-h-0 flex-1 overflow-auto overscroll-contain" data-viewer-scroll>
+    <div class="m-console min-h-0 flex-1 overscroll-contain" :class="target.kind === 'explorer' ? 'overflow-hidden' : 'overflow-auto'" data-viewer-scroll>
       <ViewerSteps v-if="target.kind === 'steps'" :key="target.chat + (target.message ?? target.stream ?? '')" ref="stepsView" :steps="steps" :focus="target.focus" :detail-of="detailOf" />
       <template v-else-if="target.kind === 'run'">
         <p v-if="run === undefined" class="m-quiet p-3">{{ t('loading') }}</p>
@@ -200,6 +208,7 @@ function onKey(e: KeyboardEvent): void {
       <div v-else-if="target.kind === 'code'" class="p-3"><CodeBlock :text="target.text" :lang="target.lang" :limit="Infinity" /></div>
       <div v-else-if="target.kind === 'diff'" class="p-3"><DiffBlock :file="target.file" :limit="Infinity" /></div>
       <ViewerSkill v-else-if="target.kind === 'skill'" :key="String(target.project) + target.name" :session="session" :project="target.project" :name="target.name" :open-link="openLink" />
+      <ExplorerColumn v-else-if="target.kind === 'explorer'" :key="target.context" :session="session" :context="target.context" :wanted="target.wanted" :images="images" :download="download" />
       <ViewerFile v-else-if="images !== undefined" :chat="target.chat" :file="target.file" :images="images" />
     </div>
   </aside>

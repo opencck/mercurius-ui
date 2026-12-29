@@ -6,6 +6,7 @@
 // spec: brief/client-app.md#раскладка-панелей (main repository)
 // ref: references/hermes-agent/apps/desktop/src/components/pane-shell/tree/model.ts@e96221fa:L153-L217 (normalize) — пустые группы убираются, деление с одним ребёнком разворачивается; отступление: дерево dockview, доли — тысячные
 import { isObj } from '../protocol/guard.js';
+import { MAX_PANE } from '../protocol/windows.js';
 
 export const LAYOUT_SCHEMA = 1;
 /** the parts of a split add up to this */
@@ -144,7 +145,7 @@ export function readEnvelope(raw: unknown): Envelope | null {
   const panes: Pane[] = [];
   const seen = new Set<string>();
   for (const p of raw.panes.slice(0, MAX_PANES)) {
-    if (isObj(p) && typeof p.id === 'string' && PANE_ID.test(p.id) && typeof p.chat === 'string' && p.chat !== '' && p.chat.length <= 160 && !seen.has(p.id)) {
+    if (isObj(p) && typeof p.id === 'string' && PANE_ID.test(p.id) && typeof p.chat === 'string' && p.chat !== '' && p.chat.length <= MAX_PANE && !seen.has(p.id)) {
       seen.add(p.id);
       panes.push(paneOf(p.id, p.chat, readZoom(p.zoom)));
     }

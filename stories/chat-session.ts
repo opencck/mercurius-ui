@@ -20,7 +20,7 @@ const sampleJobs: import('../src/protocol/index.js').JobRow[] = [
 
 export function storySession(o: { working?: boolean; offline?: boolean; empty?: boolean; long?: boolean; items?: ChatMessage[] } = {}): Session {
   let s = agentAdded(emptyState(), newAgent('main', 'https://agent.example'));
-  s = helloReceived(s, 'main', { protocol: 1, epoch: 'e', member: { id: 1, name: 'Ann' }, messengers: ['telegram', 'slack'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true }, features: ['marks', 'members', 'project', 'info', 'manage'], manage: ['skills', 'mcp', 'settings', 'members', 'keys'] });
+  s = helloReceived(s, 'main', { protocol: 1, epoch: 'e', member: { id: 1, name: 'Ann' }, messengers: ['telegram', 'slack'], limits: { text: 65536, files: 10, page: 100, chats: 500 }, rights: { agentOwner: true }, features: ['marks', 'members', 'project', 'info', 'manage', 'explorer', 'jobs'], manage: ['skills', 'mcp', 'settings', 'members', 'keys'] });
   s = { ...s, agents: { ...s.agents, main: { ...s.agents.main!, connection: o.offline === true ? 'offline' : 'online' } } };
   s = projectsLoaded(s, 'main', [
     { id: 1, name: 'Site', goal: 'Build and run the company site', status: 'active', access: 'own' },
@@ -102,6 +102,11 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
       { id: 3, name: 'desk', os: 'windows', status: 'active' as const, online: true, holder: '', folder: 'C:\\Users\\u\\game', shares: ['screen' as const, 'skills' as const], skills: 2, skillsWaiting: 1, lastSeen: 1766300000, can: ['revoke' as const], blocked: false, live: ['screen' as const, 'mic' as const], asks: false, watchers: [] },
       { id: 7, name: 'build', os: 'linux', status: 'active' as const, online: false, holder: 'Roman (#5)', folder: '', shares: [], skills: 0, skillsWaiting: 0, lastSeen: 1766200000, can: ['revoke' as const], blocked: false, live: ['screen' as const, 'mic' as const], asks: false, watchers: [] },
     ] }),
+    explorerSources: (context: string) => Promise.resolve([{ id: 'sandbox:' + context, kind: 'sandbox' as const, online: true }]),
+    explorerList: (_source, paths) => Promise.resolve(paths.map(path => ({ path, state: 'ready' as const, repo: false, more: 0, items: (path === '' ? ['src/', 'docs/', 'README.md', 'logo.png', '.env'] : path === 'src' ? ['App/', 'index.php', 'main.ts'] : ['Kernel.php', 'notes.md'])
+      .map(name => ({ name: name.replace('/', ''), kind: name.endsWith('/') ? 'folder' as const : 'file' as const, size: 1200, modified: 1766300000, repo: false, secret: name === '.env' })) }))),
+    explorerRead: (_source, path, consent) => Promise.resolve({ path, size: 1200, modified: 1766300000, kind: path.endsWith('.png') ? 'binary' as const : 'text' as const, secret: path === '.env', consent: path === '.env' && consent !== true, url: path === '.env' && consent !== true ? null : '/story/' + path }),
+    explorerFind: () => Promise.resolve({ items: [{ path: 'src/App/Kernel.php', kind: 'file' as const, secret: false }], more: true }),
     subagentAct: () => Promise.resolve({ ok: true, text: 'The delegation stopped.' }),
     daemonLog: () => Promise.resolve('2026-12-21 16:20 replied to 2 vacancies\n2026-12-21 16:40 nothing new\n'),
     jobRuns: () => Promise.resolve([
@@ -138,3 +143,8 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     commands: () => Promise.resolve([{ name: '/new', args: '', about: 'Start a new conversation' }, { name: '/model', args: '[name]', about: 'The model of this chat' }]),
   };
 }
+
+/** The bytes behind the tickets of the stories: a text for a text, a small picture for the rest. */
+export const storyBytes = (path: string, want?: 'media' | 'text'): Promise<Blob | null> => Promise.resolve(!path.startsWith('/story/') ? null
+  : want === 'text' ? new Blob([path.endsWith('.md') ? '# Notes\n\n- one\n- two\n' : "<?php\n\nnamespace App;\n\nfinal class Kernel {\n    public function run(): int {\n        return 0; // " + path + "\n    }\n}\n"], { type: 'text/plain' })
+    : new Blob([Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), c => c.charCodeAt(0))], { type: 'image/png' }));

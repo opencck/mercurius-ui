@@ -11,13 +11,14 @@ import type { ChatItem } from '../protocol/index.js';
 import { emptyConversation, own, turnGoing, turnStatus } from '../state/index.js';
 import ChatActions from './ChatActions.vue';
 import ModelMenu from './ModelMenu.vue';
+import '../files/words.js';
 import './words.js';
 
 // The head of a chat: its kind, title and project, the state of the turn; the model, the effort and today's spending
 // when the agent shows them to this member (`chat.info`); the members of a shared chat and the menu of the chat.
 // spec: brief/client-app.md#вид-чат (main repository) — шапка чата
 const props = defineProps<{ session: Session; chat: string; item: ChatItem | null; title: string }>();
-const emit = defineEmits<{ sidebar: []; project: [project: number]; members: []; gone: [] }>();
+const emit = defineEmits<{ sidebar: []; project: [project: number]; members: []; gone: []; files: [context: string] }>();
 
 const agent = computed(() => props.session.agent.value);
 const conversation = computed(() => own(agent.value.conversations, props.chat) ?? emptyConversation(props.chat));
@@ -25,6 +26,9 @@ const status = computed(() => turnStatus(conversation.value));
 const mark = computed(() => (props.item === null ? 'personal' : markOf(props.item)));
 const { info, reload: reloadInfo } = useChatInfo(props.session, () => props.chat, () => turnGoing(conversation.value));
 const project = computed(() => props.item?.project ?? info.value?.project ?? null);
+// spec: brief/client-app.md#панель-файлов (main repository) — the files of the project of the chat, else one's own
+const filesOf = computed(() => (!agent.value.features.includes('explorer') || agent.value.member === null ? null
+  : project.value !== null ? 'project:' + String(project.value) : 'member:' + String(agent.value.member.id)));
 // under "Auto" the model and the effort shown are the ones of the role, with the mark of "Auto" in place of the word
 const model = computed(() => info.value?.model ?? null);
 const effort = computed(() => info.value?.effort ?? null);
@@ -63,6 +67,7 @@ const details = computed(() => [
         <span v-for="d in details" :key="d" class="min-w-0 truncate" data-chat-detail>{{ d }}</span>
       </p>
     </div>
+    <UButton v-if="filesOf !== null" size="sm" color="neutral" variant="ghost" icon="i-lucide-folder-tree" :aria-label="t('files.title')" :title="t('files.title')" data-chat-files @click="emit('files', filesOf)" />
     <UButton v-if="item?.kind === 'shared'" size="sm" color="neutral" variant="ghost" icon="i-lucide-users" :aria-label="t('members')" data-members @click="emit('members')" />
     <ChatActions v-if="item !== null" :session="session" :chat="item" size="sm" @members="emit('members')" @gone="emit('gone')" />
   </header>

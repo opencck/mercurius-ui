@@ -7,6 +7,7 @@ import { mayDeleteProject, sidebarOf } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import type { ProjectFiles, ProjectInfo } from '../protocol/index.js';
 import { own } from '../state/index.js';
+import FilesPanel from '../files/FilesPanel.vue';
 import ProjectDeeds from './ProjectDeeds.vue';
 import SidebarRow from './SidebarRow.vue';
 import './words.js';
@@ -15,7 +16,7 @@ import './words.js';
 // Settings, skills and MCP of the project are the section of management, not this page.
 // spec: brief/client-app.md#вид-чат (main repository) — страница проекта
 const props = defineProps<{ session: Session; project: number }>();
-const emit = defineEmits<{ open: [chat: string]; sidebar: []; members: [chat: string] }>();
+const emit = defineEmits<{ open: [chat: string]; sidebar: []; members: [chat: string]; file: [pane: string, stay: boolean] }>();
 
 const agent = computed(() => props.session.agent.value);
 const known = computed(() => own(agent.value.projects, String(props.project)) ?? null);
@@ -28,7 +29,12 @@ const chats = computed(() => sidebarOf(agent.value).groups.find(g => g.project =
 const name = computed(() => info.value?.name ?? known.value?.name ?? '#' + String(props.project));
 const goal = computed(() => info.value?.goal ?? known.value?.goal ?? '');
 
+/** the tree of the files; an older server gives one level of names */
+const explorer = computed(() => agent.value.features.includes('explorer'));
 async function loadFiles(): Promise<void> {
+  if (explorer.value) {
+    return;
+  }
   const [project, at] = [props.project, path.value];
   const got = await props.session.projectFiles(project, at);
   if (project === props.project && at === path.value) {
@@ -102,7 +108,11 @@ const size = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${
           <p v-else class="text-sm text-muted">{{ t('noChats') }}</p>
         </section>
 
-        <section data-project-files>
+        <section v-if="explorer" data-project-explorer>
+          <h3 class="mb-1 text-xs text-dimmed">{{ t('files') }}</h3>
+          <FilesPanel class="h-96 rounded border border-default" :session="session" :context="'project:' + project" @open="(pane, how) => emit('file', pane, how !== 'preview')" />
+        </section>
+        <section v-else data-project-files>
           <h3 class="mb-1 flex items-center gap-2 text-xs text-dimmed">
             {{ t('files') }}<span v-if="path !== ''" class="font-mono">/{{ path }}</span>
             <UButton v-if="path !== ''" size="xs" variant="ghost" icon="i-lucide-arrow-up" data-files-up @click="up">{{ t('up') }}</UButton>

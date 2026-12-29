@@ -1,15 +1,18 @@
-// The panels of the console that are no chat: jobs, daemons, skills, MCP, subagents, browser tabs and machines of one context. Each is kept in the
+// The panels of the console that are no chat: jobs, daemons, skills, MCP, subagents, browser tabs and machines and files of one context. Each is kept in the
 // layout as a pane whose «chat» is `<kind>:<context>` — `jobs:member:5`, `mcp:project:3`; a chat id never has this
 // shape (`ws:…`).
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
-export const PANE_KINDS = ['jobs', 'daemons', 'skills', 'mcp', 'subagents', 'browser', 'machines'] as const;
+import { isSourcePath } from '../protocol/explorer.js';
+import { MAX_PANE } from '../protocol/windows.js';
+
+export const PANE_KINDS = ['jobs', 'daemons', 'skills', 'mcp', 'subagents', 'browser', 'machines', 'files'] as const;
 export type PaneKind = (typeof PANE_KINDS)[number];
 
 /** the key of the name of each kind of panel and its icon */
-export const PANEL_TITLE: Record<PaneKind, string> = { jobs: 'jobs.title', daemons: 'daemons.title', skills: 'panes.skills', mcp: 'panes.mcp', subagents: 'subagents.title', browser: 'browserTabs.title', machines: 'machines.title' };
-export const PANEL_ICON: Record<PaneKind, string> = { jobs: 'i-lucide-calendar-clock', daemons: 'i-lucide-cog', skills: 'i-lucide-book-open', mcp: 'i-lucide-plug', subagents: 'i-lucide-git-fork', browser: 'i-lucide-app-window', machines: 'i-lucide-monitor' };
+export const PANEL_TITLE: Record<PaneKind, string> = { jobs: 'jobs.title', daemons: 'daemons.title', skills: 'panes.skills', mcp: 'panes.mcp', subagents: 'subagents.title', browser: 'browserTabs.title', machines: 'machines.title', files: 'files.title' };
+export const PANEL_ICON: Record<PaneKind, string> = { jobs: 'i-lucide-calendar-clock', daemons: 'i-lucide-cog', skills: 'i-lucide-book-open', mcp: 'i-lucide-plug', subagents: 'i-lucide-git-fork', browser: 'i-lucide-app-window', machines: 'i-lucide-monitor', files: 'i-lucide-folder-tree' };
 
-const PANE = /^(jobs|daemons|skills|mcp|subagents|browser|machines):(member:\d{1,10}|global|project:\d{1,10})$/;
+const PANE = /^(jobs|daemons|skills|mcp|subagents|browser|machines|files):(member:\d{1,10}|global|project:\d{1,10})$/;
 
 /** The kind of a panel, or null — the pane is a chat. */
 export const paneKindOf = (chat: unknown): PaneKind | null => {
@@ -26,3 +29,23 @@ export const paneOf = (kind: PaneKind, context: string): string => kind + ':' + 
 
 /** The project of a context, or null. */
 export const projectOfContext = (context: string): number | null => (context.startsWith('project:') ? Number(context.slice(8)) : null);
+
+/** A file of a source on the screen: a pane `file:<view>:<source>:/<path>`, written one way for one file. */
+export type FilePane = { view: 'text'; source: string; path: string };
+const FILE = /^file:(text):(sandbox:(?:member:\d{1,10}|global|project:\d{1,10})):\/(.+)$/s;
+
+/** The file of a pane; null — the pane is something else. */
+export function filePaneOf(chat: unknown): FilePane | null {
+  const m = typeof chat === 'string' && chat.length <= MAX_PANE ? FILE.exec(chat) : null;
+  return m === null || !isSourcePath(m[3]) ? null : { view: 'text', source: m[2]!, path: m[3] };
+}
+export const paneOfFile = (f: FilePane): string => `file:${f.view}:${f.source}:/${f.path}`;
+export const nameOfPath = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
+
+/** Whether a pane is no chat: a panel, a file, or a file shown in a way this client does not know yet. */
+export const isOwnPane = (chat: unknown): boolean => isPanel(chat) || (typeof chat === 'string' && chat.startsWith('file:'));
+
+/** A source of files where a chat is asked for: its files go the way of the files of a chat (a ticket, saving). */
+export const chatOfSource = (source: string, consent = false): string => (consent ? 'source!' : 'source:') + source;
+export const sourceOfChat = (chat: string): { source: string; consent: boolean } | null =>
+  (chat.startsWith('source:') || chat.startsWith('source!') ? { source: chat.slice(7), consent: chat[6] === '!' } : null);

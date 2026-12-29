@@ -14,7 +14,7 @@
 // ref: references/hermes-agent/apps/desktop/electron/main.ts@e96221fa:L11948-L12080 (sessionWindows) — one window per
 //      chat, opening it again brings it forward; here a window holds several tabs and they move between windows
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
-import { MAIN_WINDOW, validWindowId, type AppWindowRecord, type WindowPlace, type WindowView } from '../protocol/windows.js';
+import { MAIN_WINDOW, MAX_PANE, validWindowId, type AppWindowRecord, type WindowPlace, type WindowView } from '../protocol/windows.js';
 import { defaultStorage, type SettingsStorage } from '../settings/index.js';
 import { createPlace, type PlaceStore } from './place.js';
 import type { Session } from './session.js';
@@ -129,7 +129,7 @@ function readSignal(v: unknown): Signal | null {
   if (kind === 'close') {
     return validWindowId(s.from) && validWindowId(s.to) ? { kind, from: s.from, to: s.to } : null;
   }
-  if ((kind !== 'take' && kind !== 'taken') || typeof s.chat !== 'string' || s.chat === '' || s.chat.length > 200
+  if ((kind !== 'take' && kind !== 'taken') || typeof s.chat !== 'string' || s.chat === '' || s.chat.length > MAX_PANE
     || !validWindowId(s.from) || !validWindowId(s.to)) {
     return null;
   }
@@ -422,7 +422,7 @@ export function createAppWindow(options: {
     }
     try {
       const v = JSON.parse(data.getData(TAB_TYPE) || 'null') as { chat?: unknown; from?: unknown } | null;
-      return v !== null && typeof v.chat === 'string' && v.chat !== '' && v.chat.length <= 200 && validWindowId(v.from) && v.from !== id
+      return v !== null && typeof v.chat === 'string' && v.chat !== '' && v.chat.length <= MAX_PANE && validWindowId(v.from) && v.from !== id
         ? { chat: v.chat, from: v.from } : null;
     } catch {
       return null;

@@ -12,7 +12,7 @@ import { useStartRun } from '../app/start-run.js';
 import { createViewer, type StartRun } from '../app/viewer.js';
 import type { AppWindow } from '../app/windows.js';
 import { t } from '../i18n.js';
-import { paneKindOf } from '../panes/panes.js';
+import { isOwnPane } from '../panes/panes.js';
 import type { FileRef } from '../protocol/index.js';
 import { own, personalChat } from '../state/index.js';
 import ChatMembers from './ChatMembers.vue';
@@ -54,11 +54,11 @@ const place = props.place ?? props.win?.place ?? createPlace();
 const tabbed = computed(() => props.win?.enabled.value === true);
 /** The chat for what the window names as open: a panel of the console is no chat, the first chat beside it is. */
 const chatFor = (open: string | null): string | null =>
-  (open === null || paneKindOf(open) === null ? open : props.win?.self.value.chats.find(c => paneKindOf(c) === null) ?? null);
+  (open === null || !isOwnPane(open) ? open : props.win?.self.value.chats.find(c => !isOwnPane(c)) ?? null);
 const keptActive = chatFor(props.win?.self.value.active ?? null);
 const keptPlace = place.get().shown;
 const kept: Shown = keptActive !== null && tabbed.value ? { kind: 'chat', id: keptActive }
-  : keptPlace?.kind === 'chat' && paneKindOf(keptPlace.id) !== null ? null : keptPlace;
+  : keptPlace?.kind === 'chat' && isOwnPane(keptPlace.id) ? null : keptPlace;
 const keptGone = kept?.kind === 'chat' && agent.value.connection === 'online' && Object.keys(agent.value.chats).length > 0
   && kept.id !== personal.value && !Object.hasOwn(agent.value.chats, kept.id);
 const picked = ref<Shown>(keptGone ? null : kept);
@@ -79,7 +79,21 @@ const membersItem = computed(() => (membersOf.value === null ? null : own(agent.
 // the panel beside the chat: what it shows goes when another chat is opened
 const viewer = createViewer();
 const wide = useMedia('(min-width: 1280px)');
-watch(activeChat, chat => viewer.keep(chat));
+watch(activeChat, (chat) => {
+  viewer.keep(chat);
+  // the files beside a chat are those of its project: another chat — other files
+  const files = viewer.target.value;
+  const context = chat === null ? null : contextOfChat(chat);
+  if (files?.kind === 'explorer' && context !== null && context !== files.context) {
+    viewer.open({ kind: 'explorer', chat: '', context });
+  }
+});
+/** whose files stand beside a chat: its project's, else the member's own */
+function contextOfChat(chat: string): string | null {
+  const project = own(agent.value.chats, chat)?.project ?? null;
+  return project !== null ? 'project:' + String(project) : agent.value.member === null ? null : 'member:' + String(agent.value.member.id);
+}
+const openFiles = (context: string, wanted?: { pane: string; stay: boolean }): void => viewer.open({ kind: 'explorer', chat: '', context, wanted });
 useStartRun({ session: () => props.session, viewer, start: () => props.startRun ?? null, started: () => emit('startedRun') });
 useRunLinks({ session: () => props.session, viewer });
 
@@ -256,9 +270,10 @@ watch(() => agent.value.connection === 'online', (online) => {
         @sidebar="narrowOpen = true"
         @project="openProject"
         @members="membersOf = $event"
+        @files="openFiles($event)"
         @gone="picked = null"
       />
-      <ProjectPage v-else-if="shown?.kind === 'project'" :session="session" :project="shown.id" @open="openChat" @sidebar="narrowOpen = true" @members="membersOf = $event" />
+      <ProjectPage v-else-if="shown?.kind === 'project'" :session="session" :project="shown.id" @open="openChat" @sidebar="narrowOpen = true" @members="membersOf = $event" @file="(pane, stay) => openFiles('project:' + shown!.id, { pane, stay })" />
       <p v-else class="flex flex-1 items-center justify-center text-sm text-muted">{{ t('state.' + agent.connection) }}</p>
     </div>
     <ViewerPanel :viewer="viewer" :session="session" :images="images" :download="download" :mode="wide ? 'side' : 'full'" opens-chats :here="activeChat" @open="openFromRun" />

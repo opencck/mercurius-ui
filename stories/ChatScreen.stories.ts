@@ -3,7 +3,7 @@ import { createDrafts } from '../src/app/drafts.js';
 import { createImages } from '../src/app/images.js';
 import ChatScreen from '../src/chat/ChatScreen.vue';
 import { memoryStorage } from '../src/settings/index.js';
-import { storySession } from './chat-session.js';
+import { storyBytes, storySession } from './chat-session.js';
 
 // The whole chat view over a fixed agent: sidebar, a chat with replies, a card and an answer being written. The
 // session is made in the story itself: Storybook copies args, and a copy loses the reactive state.
@@ -15,7 +15,7 @@ const meta: Meta<Variant> = {
     components: { ChatScreen },
     setup: () => ({
       session: storySession(args),
-      images: createImages(() => Promise.resolve('/x'), () => Promise.resolve(null)),
+      images: createImages(() => Promise.resolve('/x'), storyBytes),
       drafts: createDrafts(memoryStorage()),
       open: () => undefined,
     }),

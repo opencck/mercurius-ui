@@ -21,6 +21,9 @@ import { matchesParts } from '../chat/model-filter.js';
 import { t } from '../i18n.js';
 import type { FileRef } from '../protocol/index.js';
 import { layoutKey, own, personalChat } from '../state/index.js';
+import { useBack } from '../app/guards.js';
+import { copyText } from '../app/copy.js';
+import { plainName } from '../files/names.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import ChatMenu from './ChatMenu.vue';
 import { useRunLinks } from '../app/run-links.js';
@@ -36,7 +39,7 @@ import '../machines/words.js';
 import '../daemons/words.js';
 import PanelMenu from '../panes/PanelMenu.vue';
 import PanelView from '../panes/PanelView.vue';
-import { PANEL_TITLE, isPanel, paneKindOf, paneOf, type PaneKind } from '../panes/panes.js';
+import { PANEL_TITLE, filePaneOf, isOwnPane, paneKindOf, paneOf, type PaneKind } from '../panes/panes.js';
 import ConsoleTab from './ConsoleTab.vue';
 import ProjectMenu from './ProjectMenu.vue';
 import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, withZooms, withoutChats, zoomStep, type Envelope, type Preset } from './layout.js';
@@ -158,6 +161,10 @@ const titleOf = (chat: string): string => {
   if (kind !== null) {
     return t(PANEL_TITLE[kind]);
   }
+  const file = filePaneOf(chat);
+  if (file !== null) {
+    return plainName(file.path);
+  }
   const personal = agent.value.member !== null && chat === personalChat(agent.value.member.id);
   return personal ? t('privateChat') : own(agent.value.chats, chat)?.title ?? chat;
 };
@@ -190,6 +197,13 @@ const membersItem = computed(() => (membersOf.value === null ? null : own(agent.
  * spec: brief/client-app.md#вид-консоль (main repository) — меню вкладки как меню чата
  */
 function chatMenu(chat: string): MenuSections {
+  const file = filePaneOf(chat);
+  if (file !== null) {
+    return [[
+      ...(chat === previewFile.value ? [{ label: t('files.keep'), icon: 'i-lucide-pin', run: () => { previewFile.value = null; } }] : []),
+      { label: t('files.copyPath'), icon: 'i-lucide-copy', run: () => void copyText(file.path) },
+    ], windowItems(props.win, chat, titleOf)].filter(s => s.length > 0);
+  }
   const item = own(agent.value.chats, chat);
   if (item === undefined || agent.value.connection !== 'online') {
     return [];
@@ -536,8 +550,8 @@ watch(() => agent.value.chats, () => {
     return;
   }
   const personal = agent.value.member === null ? null : personalChat(agent.value.member.id);
-  // a panel of jobs is no chat: the server drops it from the layout when its context is no longer seen
-  const gone = (chat: string): boolean => chat !== personal && !isPanel(chat) && !Object.hasOwn(agent.value.chats, chat);
+  // a panel or a file is no chat: the server drops it from the layout when its context is no longer seen
+  const gone = (chat: string): boolean => chat !== personal && !isOwnPane(chat) && !Object.hasOwn(agent.value.chats, chat);
   if (narrow.value) {
     dropNarrow(gone);
     return;
@@ -568,7 +582,7 @@ function dropNarrow(gone: (chat: string) => boolean): void {
 
 // --- actions
 
-function openChat(chat: string, direction: 'right' | 'below' | 'within' = 'right'): void {
+function openChat(chat: string, direction: 'right' | 'below' | 'within' = 'right', by?: string): void {
   paletteOpen.value = false;
   if (reading) {
     if (!queued.some(q => q.chat === chat)) {
@@ -598,7 +612,7 @@ function openChat(chat: string, direction: 'right' | 'below' | 'within' = 'right
     existing.api.setActive();
     return;
   }
-  const active = dock.activePanel;
+  const active = (by === undefined ? undefined : dock.getPanel(by)) ?? dock.activePanel;
   dock.addPanel({
     id: paneId(),
     component: CONSOLE_COMPONENT,
@@ -611,7 +625,7 @@ function openChat(chat: string, direction: 'right' | 'below' | 'within' = 'right
 }
 
 /**
- * Panels beside the consoles — jobs, daemons, subagents, machines, browser tabs, skills, MCP: the project's in a
+ * Panels beside the consoles — jobs, daemons, subagents, machines, browser tabs, files, skills, MCP: the project's in a
  * project, else the member's own, or the agent's for skills, which have no personal context. Its context is switched
  * in the panel and kept in the layout as `<kind>:<context>`. One menu opens them; an open kind is marked there.
  * spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
@@ -622,6 +636,7 @@ const panelsOffered = computed<PaneKind[]>(() => {
   }
   const inProject = projectId.value !== null;
   return [
+    ...(agent.value.features.includes('explorer') ? ['files' as const] : []),
     ...(agent.value.features.includes('jobs') ? ['jobs' as const] : []),
     ...(agent.value.features.includes('daemons') ? ['daemons' as const] : []),
     ...(agent.value.features.includes('subagents') ? ['subagents' as const] : []),
@@ -643,30 +658,87 @@ function newPanel(kind: PaneKind, direction: 'right' | 'below' | 'within' = 'wit
   openChat(paneOf(kind, context), direction);
 }
 
+// --- the files opened from the panel of files
+
+/** the file of the tab of preview: the next file opened by a click takes its place */
+const previewFile = ref<string | null>(null);
+/** the file the keyboard goes to */
+const focusFile = ref<string | null>(null);
+
+/** Puts another pane in the place of one, in the tiling or in the tabs of a narrow screen; false — there is no such pane. */
+function swapPane(from: string, to: string): boolean {
+  if (narrow.value) {
+    const now = env.value;
+    if (now === null || !now.panes.some(p => p.chat === from) || now.panes.some(p => p.chat === to)) {
+      return false;
+    }
+    const next = { ...now, panes: now.panes.map(p => (p.chat === from ? { ...p, chat: to } : p)) };
+    env.value = next;
+    write(projectId.value, next);
+    return true;
+  }
+  const dock = api.value;
+  const panel = dock?.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === from);
+  if (dock === null || dock === undefined || panel === undefined || dock.panels.some(p => (p.params as { chat?: string } | undefined)?.chat === to)) {
+    return false;
+  }
+  panel.api.updateParameters({ chat: to });
+  panel.api.setTitle(titleOf(to));
+  readOpened();
+  save();
+  tellWindow();
+  return true;
+}
+
+/**
+ * Opens a file: a click takes the tab of preview, the same file asked for again keeps it; Enter and the menu open a tab
+ * of its own. A new tab stands with the files already open, the first one beside the tree.
+ *
+ * spec: brief/client-app.md#вкладка-файла-и-редактор (main repository)
+ */
+function openFile(pane: string, how: 'preview' | 'stay' | 'beside'): void {
+  focusFile.value = how === 'preview' ? null : pane;
+  const isOpen = opened.value.has(pane);
+  if (isOpen && previewFile.value === pane && (how !== 'preview' || activeFile.value === pane)) {
+    previewFile.value = null;
+  }
+  if (!isOpen && how === 'preview') {
+    const last = previewFile.value;
+    previewFile.value = pane;
+    if (last !== null && opened.value.has(last) && swapPane(last, pane)) {
+      activeFile.value = pane;
+      openChat(pane);
+      return;
+    }
+  }
+  activeFile.value = pane;
+  const beside = how === 'beside' ? undefined : api.value?.panels.find(p => filePaneOf((p.params as { chat?: string } | undefined)?.chat) !== null);
+  if (!isOpen && !narrow.value && beside !== undefined) {
+    openChat(pane, 'within', beside.id);
+  } else {
+    openChat(pane, 'right');
+  }
+}
+/** the file looked at last: marked in the tree while the person is in the tree itself */
+const activeFile = ref<string | null>(null);
+watch(activeChat, (chat) => {
+  if (filePaneOf(chat) !== null) {
+    activeFile.value = chat;
+  }
+});
+// on a narrow screen the step back from a file is the tree it was opened from
+const treeTab = computed(() => (narrow.value && filePaneOf(activeChat.value) !== null ? env.value?.panes.find(p => paneKindOf(p.chat) === 'files') ?? null : null));
+useBack(() => treeTab.value !== null, () => {
+  tab.value = treeTab.value?.id ?? tab.value;
+});
+
 /** A panel switched to another context: its id in the layout changes with it. */
 function switchJobs(from: string, context: string): void {
   const kind = paneKindOf(from);
   if (kind === null) {
     return;
   }
-  const to = paneOf(kind, context);
-  if (narrow.value) {
-    const now = env.value;
-    if (now === null || now.panes.some(p => p.chat === to)) {
-      return;
-    }
-    const next = { ...now, panes: now.panes.map(p => (p.chat === from ? { ...p, chat: to } : p)) };
-    env.value = next;
-    write(projectId.value, next);
-    return;
-  }
-  const dock = api.value;
-  const panel = dock?.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === from);
-  if (dock === null || dock === undefined || panel === undefined || dock.panels.some(p => (p.params as { chat?: string } | undefined)?.chat === to)) {
-    return;
-  }
-  panel.api.updateParameters({ chat: to });
-  save();
+  swapPane(from, paneOf(kind, context));
 }
 
 async function newConsole(direction: 'right' | 'below' = 'right'): Promise<void> {
@@ -892,7 +964,7 @@ const presetItems = computed(() => [[
         </template>
       </div>
       <template v-for="p in env?.panes ?? []" :key="p.id">
-        <PanelView v-if="tab === p.id && isPanel(p.chat)" class="min-h-0 flex-1" :session="session" :chat="p.chat" @context="switchJobs(p.chat, $event)" @skill="openSkill" />
+        <PanelView v-if="tab === p.id && isOwnPane(p.chat)" class="min-h-0 flex-1" :session="session" :chat="p.chat" :images="images" :download="download" :current="activeFile" :focus="focusFile === p.chat" @file="openFile" @context="switchJobs(p.chat, $event)" @skill="openSkill" />
         <ConsolePane
           v-else-if="tab === p.id"
           class="min-h-0 flex-1"
@@ -915,7 +987,7 @@ const presetItems = computed(() => [[
 
     <DockviewVue v-else class="dockview-theme-dark m-dockview min-h-0 flex-1" :theme="THEME" :disable-floating-groups="true" @ready="onReady">
       <template #panel-console="{ params, api: panel }">
-        <PanelView v-if="isPanel(params.chat)" :session="session" :chat="params.chat" @context="switchJobs(params.chat, $event)" @skill="openSkill" />
+        <PanelView v-if="isOwnPane(params.chat)" :session="session" :chat="params.chat" :images="images" :download="download" :current="activeFile" :focus="focusFile === params.chat" beside @file="openFile" @context="switchJobs(params.chat, $event)" @skill="openSkill" />
         <ConsolePane
           v-else
           :session="session"
@@ -940,6 +1012,9 @@ const presetItems = computed(() => [[
           :unread="(own(session.agent.value.chats, (params as { chat: string }).chat)?.unread ?? 0) > 0"
           :can-rename="canRename((params as { chat: string }).chat)"
           :menu="() => chatMenu((params as { chat: string }).chat)"
+          :file="filePaneOf((params as { chat: string }).chat)?.path ?? null"
+          :preview="previewFile === (params as { chat: string }).chat"
+          @keep="previewFile = previewFile === (params as { chat: string }).chat ? null : previewFile"
           @rename="rename((params as { chat: string }).chat, $event)"
           @close="pane.close()"
         />

@@ -10,6 +10,7 @@
 import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
 import { decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
+import { decodeFolders, decodeFound, decodeSourceFile, decodeSources, type SourceFile, type SourceFolder, type SourceFound, type SourceRow } from './explorer.js';
 import { decodeDisplays, decodeMachines, decodeWatchNext, decodeWatchOpen, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen } from './machines.js';
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
 import {
@@ -542,6 +543,25 @@ export class AppClient {
 
   async machineWatcherForget(id: number, member: number, kind: 'screen' | 'audio'): Promise<{ ok: true }> {
     return this.typed('machine.watcher.forget', { id, member, kind }, v => (isObj(v) && v.ok === true ? { ok: true as const } : null));
+  }
+
+  /** The sources of files of a context (spec: brief/client-app.md#протокол-обозревателя, main repository). */
+  async explorerSources(context: string): Promise<SourceRow[]> {
+    return this.typed('explorer.sources', { context }, decodeSources);
+  }
+
+  /** Folders of a source, one level each; up to 16 at once. */
+  async explorerList(source: string, paths: string[]): Promise<SourceFolder[]> {
+    return this.typed('explorer.list', { source, paths }, decodeFolders);
+  }
+
+  /** What a file of a source is, with a ticket for its content; `consent` — the member agreed to see a place of secrets. */
+  async explorerRead(source: string, path: string, consent = false): Promise<SourceFile> {
+    return this.typed('explorer.read', { source, path, ...(consent ? { consent: true } : {}) }, decodeSourceFile);
+  }
+
+  async explorerFind(source: string, query: string): Promise<SourceFound> {
+    return this.typed('explorer.find', { source, query }, decodeFound);
   }
 
   /** The machines of a context: on the line or not, what they share, their skills given and waiting. */

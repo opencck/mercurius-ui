@@ -15,6 +15,8 @@ export type ViewTarget =
   | { kind: 'run'; chat: ''; run: number; focus: number | null }
   /** a skill of the agent (no project) or of a project: its text and its files; it belongs to no chat */
   | { kind: 'skill'; chat: ''; project: number | null; name: string }
+  /** the files of a context: the tree and the files opened from it; `wanted` — the file to open. It belongs to no chat */
+  | { kind: 'explorer'; chat: ''; context: string; wanted?: { pane: string; stay: boolean } | undefined }
   | { kind: 'code'; chat: string; text: string; lang: string }
   | { kind: 'diff'; chat: string; file: DiffFile }
   | { kind: 'file'; chat: string; file: FileRef };
@@ -32,6 +34,7 @@ const same = (a: ViewTarget, b: ViewTarget): boolean => a.kind === b.kind && a.c
   a.kind === 'steps' ? b.kind === 'steps' && a.message === b.message && a.stream === b.stream && a.focus === b.focus
     : a.kind === 'run' ? b.kind === 'run' && a.run === b.run && a.focus === b.focus
     : a.kind === 'skill' ? b.kind === 'skill' && a.project === b.project && a.name === b.name
+    : a.kind === 'explorer' ? b.kind === 'explorer' && a.context === b.context && b.wanted === undefined
     : a.kind === 'code' ? b.kind === 'code' && a.text === b.text
       : b.kind === a.kind && 'file' in b && a.file === b.file);
 
@@ -68,8 +71,8 @@ export function createViewer(): Viewer {
     },
     close,
     keep(chat) {
-      // a run opened by a link stays while the chats change under it, a skill too; with nobody signed in they go
-      if (target.value !== null && (target.value.kind === 'run' || target.value.kind === 'skill' ? chat === null : target.value.chat !== chat)) {
+      // a run opened by a link stays while the chats change under it, a skill and the files of a context too; with nobody signed in they go
+      if (target.value !== null && (target.value.chat === '' ? chat === null : target.value.chat !== chat)) {
         from = null;
         close();
       }

@@ -34,6 +34,9 @@ export const validWindowId = (v: unknown): v is string => typeof v === 'string' 
 const share = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : null);
 const pixels = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && Math.abs(v) <= 100_000 ? v : null);
 
+/** a file of a source is named by its path (the bound of the server) */
+export const MAX_PANE = 1200;
+
 export function decodePlace(v: unknown): WindowPlace | null {
   if (!isObj(v) || !isObj(v.screen)) {
     return null;
@@ -53,7 +56,7 @@ export function decodeWindow(v: unknown): AppWindowRecord | null {
   const view: WindowView = v.view === 'console' ? 'console' : 'chat';
   const project = typeof v.project === 'number' && Number.isSafeInteger(v.project) && v.project > 0 ? v.project : null;
   const chats = Array.isArray(v.chats)
-    ? [...new Set(v.chats.filter((c): c is string => typeof c === 'string' && c !== '' && c.length <= 200))].slice(0, MAX_TABS)
+    ? [...new Set(v.chats.filter((c): c is string => typeof c === 'string' && c !== '' && c.length <= MAX_PANE))].slice(0, MAX_TABS)
     : [];
   const active = typeof v.active === 'string' && chats.includes(v.active) ? v.active : null;
   return { id: v.id, view, project, chats, active, place: decodePlace(v.place) };

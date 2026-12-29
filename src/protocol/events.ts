@@ -108,7 +108,7 @@ export type Notice =
   /** `ended` — a run of it ended with something to look at, in this project (null — in none) */
   | { type: 'jobs.changed'; job: number; project: number | null; ended: boolean }
   /** something a panel of a context shows changed: read its list again (spec: brief/client-app.md#события-панелей) */
-  | { type: 'panel.changed'; kind: 'daemons' | 'subagents' | 'browser' | 'skills' | 'mcp' | 'machines'; context: string };
+  | { type: 'panel.changed'; kind: 'daemons' | 'subagents' | 'browser' | 'skills' | 'mcp' | 'machines' | 'files'; context: string };
 
 const id = (v: unknown): string | null => {
   const s = str(v, MAX_ID);
@@ -364,9 +364,9 @@ export function decodeEvent(params: unknown): ChatEvent | null {
 }
 
 /** A notification other than a chat event; null — unknown or malformed. */
-const PANEL_EVENTS: Record<string, 'daemons' | 'subagents' | 'browser' | 'skills' | 'mcp' | 'machines'> = {
+const PANEL_EVENTS: Record<string, 'daemons' | 'subagents' | 'browser' | 'skills' | 'mcp' | 'machines' | 'files'> = {
   'daemons.changed': 'daemons', 'subagents.changed': 'subagents', 'browser.tabs.changed': 'browser', 'skills.changed': 'skills', 'mcp.changed': 'mcp',
-  'machines.changed': 'machines',
+  'machines.changed': 'machines', 'explorer.changed': 'files',
 };
 
 export function decodeNotice(method: string, params: unknown): Notice | null {

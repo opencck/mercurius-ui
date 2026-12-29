@@ -6,11 +6,13 @@
 import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-models.js';
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
+  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type SourceFile, type SourceFolder, type SourceFound, type SourceRow, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectMade, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type Withdrawn, type SidebarNodes, type State, type RunSteps, type StepDetail,
   type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen, type BrowserTabAction, type BrowserTabRow,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
+import { sourceOfChat } from '../panes/panes.js';
+import '../files/words.js';
 import { fill } from '../chat/words.js';
 import { offlineWriter, QUEUE_FRESH, readOffline, type OfflineStore } from './offline.js';
 import {
@@ -127,7 +129,10 @@ export interface Session {
   press(chat: string, messageId: string, data: string): Promise<void>;
   refreshChats(): Promise<void>;
   refreshProjects(): Promise<void>;
-  /** the path of a one-time ticket for a file of a chat (`/api/app/files/<token>`) */
+  /**
+   * the path of a one-time ticket for a file of a chat (`/api/app/files/<token>`); in place of a chat — a source of
+   * files, `chatOfSource`, and in place of the file its path there
+   */
   fileUrl(chat: string, file: string): Promise<string>;
   /** the path a player reads a file by parts from, many times; null — the server gives none, or the file is gone */
   streamUrl(chat: string, file: string): Promise<string | null>;
@@ -205,6 +210,11 @@ export interface Session {
   daemonAct(id: number, action: DaemonAction): Promise<{ ok: boolean; text: string } | { error: string }>;
   daemonLog(id: number): Promise<string | { error: string }>;
   subagents(context: string): Promise<{ context: string; items: SubagentRow[] } | { error: string }>;
+  /** The files of a context (`explorer` in the features): its sources, folders, a file, names found. */
+  explorerSources(context: string): Promise<SourceRow[] | { error: string }>;
+  explorerList(source: string, paths: string[]): Promise<SourceFolder[] | { error: string }>;
+  explorerRead(source: string, path: string, consent?: boolean): Promise<SourceFile | { error: string }>;
+  explorerFind(source: string, query: string): Promise<SourceFound | { error: string }>;
   machines(context: string): Promise<{ context: string; items: MachineRow[] } | { error: string }>;
   machineDisplays(context: string, id: number): Promise<{ displays: MachineDisplay[] } | { error: string }>;
   machineWatchOpen(context: string, id: number, kind: 'screen' | 'audio', target: string): Promise<WatchOpen | { error: string }>;
@@ -854,7 +864,15 @@ export function createSession(options: SessionOptions): Session {
     refreshChats,
     refreshProjects,
     async fileUrl(chat, file) {
-      return (await client.fileUrl(chat, file)).url;
+      const from = sourceOfChat(chat);
+      if (from === null) {
+        return (await client.fileUrl(chat, file)).url;
+      }
+      const got = await client.explorerRead(from.source, file, from.consent);
+      if (got.url === null) {
+        throw new Error(t('files.secret'));
+      }
+      return got.url;
     },
     streamUrl: (chat, file) => (has('stream') ? client.fileUrl(chat, file, true).then(ticket => ticket.url, () => null) : Promise.resolve(null)),
     maxUpload: computed(() => agent.value.limits?.upload ?? MAX_UPLOAD),
@@ -980,6 +998,10 @@ export function createSession(options: SessionOptions): Session {
     machineWatchClose: watch => client.machineWatchClose(watch).catch((e: unknown) => ({ error: messageOf(e) })),
     machineWatcherForget: (id, member, kind) => client.machineWatcherForget(id, member, kind).catch((e: unknown) => ({ error: messageOf(e) })),
     machineAct: (context, id, action) => client.machineAct(context, id, action).catch((e: unknown) => ({ error: messageOf(e) })),
+    explorerSources: context => client.explorerSources(context).catch((e: unknown) => ({ error: messageOf(e) })),
+    explorerList: (source, paths) => client.explorerList(source, paths).catch((e: unknown) => ({ error: messageOf(e) })),
+    explorerRead: (source, path, consent) => client.explorerRead(source, path, consent).catch((e: unknown) => ({ error: messageOf(e) })),
+    explorerFind: (source, query) => client.explorerFind(source, query).catch((e: unknown) => ({ error: messageOf(e) })),
     machines: context => client.machines(context).catch((e: unknown) => ({ error: messageOf(e) })),
     browserTabs: context => client.browserTabs(context).catch((e: unknown) => ({ error: messageOf(e) })),
     browserTabAct: (context, id, action) => client.browserTabAct(context, id, action).catch((e: unknown) => ({ error: messageOf(e) })),

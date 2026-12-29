@@ -68,6 +68,8 @@ export interface Images {
   stream(chat: string, file: string): Promise<string | null>;
   /** the text of a file, read anew each time; null — it cannot be shown as text */
   text(chat: string, file: string): Promise<string | null>;
+  /** the bytes behind the path of a ticket, kept nowhere; null — they cannot be shown (too big, of no shown type) */
+  blobAt(path: string, want?: 'media' | 'text'): Promise<Blob | null>;
   /** an `attachment:<file>` source of an answer, resolved in its chat */
   resolver(chat: string): (src: string) => string | null;
   clear(): void;
@@ -147,6 +149,7 @@ ${file}`) === false,
         return null;
       }
     },
+    blobAt: (path, want) => fetchImage(path, want).catch(() => null),
     resolver: (chat) => (src) => {
       const m = ATTACHMENT.exec(src);
       return m === null ? null : url(chat, m[1]!);

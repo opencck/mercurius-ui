@@ -3,6 +3,7 @@ import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDrafts } from '../../src/app/drafts.js';
 import { createInputHistory } from '../../src/app/history.js';
+import { canGoBack, goBack } from '../../src/app/guards.js';
 import { createImages } from '../../src/app/images.js';
 import { createPlace } from '../../src/app/place.js';
 import ConsoleScreen from '../../src/console/ConsoleScreen.vue';
@@ -47,6 +48,46 @@ async function openPanel(view: ReturnType<typeof screen>, kind: string): Promise
   document.body.querySelector<HTMLElement>(`[data-console-panel="${kind}"]`)!.click();
   await flushPromises();
 }
+
+describe('the files of a project in the consoles', () => {
+  it('opens a file in one tab of preview, keeps the one asked for again, and goes back to the tree', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {}, features: ['explorer'] });
+    const view = screen(session);
+    await flushPromises();
+    await openPanel(view, 'files');
+    const tabs = (): string[] => view.findAll('[data-console-tab-chat]').map(e => e.text());
+    await view.get('[data-tree-row="a.md"]').trigger('click');
+    await flushPromises();
+    expect(tabs()).toEqual(expect.arrayContaining(['Files', 'a.md']));
+    expect(view.get('[data-file-view]').attributes('data-file-view')).toBe('a.md');
+    expect(canGoBack.value).toBe(true);
+    goBack();
+    await flushPromises();
+    await view.get('[data-tree-row=".env"]').trigger('click');
+    await flushPromises();
+    expect(tabs()).not.toContain('a.md');
+    expect(view.get('[data-file-card]').text()).toContain('Secrets');
+    goBack();
+    await flushPromises();
+    await view.get('[data-file-tree]').trigger('keydown', { key: 'Enter' });
+    await flushPromises();
+    goBack();
+    await flushPromises();
+    await view.get('[data-tree-row="a.md"]').trigger('click');
+    await flushPromises();
+    expect(tabs()).toEqual(expect.arrayContaining(['.env', 'a.md']));
+    view.unmount();
+  });
+
+  it('is not offered by a server without it', async () => {
+    const view = screen();
+    await flushPromises();
+    await view.get('[data-console-panels]').trigger('click');
+    await flushPromises();
+    expect(document.body.querySelector('[data-console-panel="files"]')).toBeNull();
+    view.unmount();
+  });
+});
 
 describe('the tab of a console in the tiling', () => {
   it('edits the title on a double click and closes the pane', async () => {

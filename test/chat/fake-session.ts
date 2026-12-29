@@ -126,6 +126,14 @@ function makeCalls() {
     machineWatchClose: vi.fn(() => Promise.resolve<{ ok: true } | { error: string }>({ ok: true })),
     machineWatcherForget: vi.fn(() => Promise.resolve<{ ok: true } | { error: string }>({ ok: true })),
     machineAct: vi.fn(() => Promise.resolve<{ ok: true } | { error: string }>({ ok: true })),
+    explorerSources: vi.fn((context: string) => Promise.resolve<import('../../src/protocol/index.js').SourceRow[] | { error: string }>([{ id: 'sandbox:' + context, kind: 'sandbox', online: true }])),
+    explorerList: vi.fn((_source: string, paths: string[]) => Promise.resolve<import('../../src/protocol/index.js').SourceFolder[] | { error: string }>(paths.map(path => ({ path, state: 'ready', repo: false, more: 0, items: path === ''
+      ? [{ name: 'src', kind: 'folder', size: 0, modified: 1, repo: false, secret: false }, { name: 'a.md', kind: 'file', size: 12, modified: 1, repo: false, secret: false }, { name: '.env', kind: 'file', size: 5, modified: 1, repo: false, secret: true }]
+      : [{ name: 'App.php', kind: 'file', size: 9, modified: 1, repo: false, secret: false }] })))),
+    explorerRead: vi.fn((_source: string, path: string, consent = false) => Promise.resolve<import('../../src/protocol/index.js').SourceFile | { error: string }>(path === '.env' && !consent
+      ? { path, size: 5, modified: 1, kind: 'unknown', secret: true, consent: true, url: null }
+      : { path, size: 12, modified: 1, kind: 'text', secret: path === '.env', consent: false, url: '/api/app/files/' + 'x'.repeat(32) })),
+    explorerFind: vi.fn((_source: string, _query: string) => Promise.resolve<import('../../src/protocol/index.js').SourceFound | { error: string }>({ items: [{ path: 'src/App.php', kind: 'file', secret: false }], more: false })),
     machines: vi.fn((context: string) => Promise.resolve<{ context: string; items: import('../../src/protocol/index.js').MachineRow[] } | { error: string }>({ context, items: [] })),
     subagentAct: vi.fn((_id: number, _a: string, _p?: number, _t?: string) => Promise.resolve<{ ok: boolean; text: string } | { error: string }>({ ok: true, text: 'done' })),
     modelCatalog: vi.fn((_category: string, _query: string) => Promise.resolve([{ id: 'openrouter:acme/eye', detail: '32K' }])),

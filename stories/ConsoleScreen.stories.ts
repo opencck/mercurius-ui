@@ -6,7 +6,7 @@ import { preset } from '../src/console/layout.js';
 import AppShell from '../src/components/AppShell.vue';
 import ConsoleScreen from '../src/console/ConsoleScreen.vue';
 import { memoryStorage } from '../src/settings/index.js';
-import { storySession } from './chat-session.js';
+import { storyBytes, storySession } from './chat-session.js';
 
 // The console view over a fixed agent: the private chat as a console, the tiling, the status line. The session is
 // made in the story itself: Storybook copies args, and a copy loses the reactive state.
@@ -20,7 +20,7 @@ const meta: Meta<Variant> = {
       const storage = memoryStorage();
       return {
         session: storySession(args),
-        images: createImages(() => Promise.resolve('/x'), () => Promise.resolve(null)),
+        images: createImages(() => Promise.resolve('/x'), storyBytes),
         drafts: createDrafts(storage),
         history: createInputHistory(storage),
         open: () => undefined,
@@ -55,7 +55,7 @@ export const WithSteps: Story = {
             ? { files: [{ path: 'src/a.ts', isNew: false, added: 27, removed: 13, more: 0, lines }], command: null, exit: null, output: [], total: 0 }
             : n === 3 ? null : { files: [], command: 'make', exit: 0, output: Array.from({ length: 10 }, (_, i) => `out ${String(i)}`), total: 90, tail: ['the end'] }),
         },
-        images: createImages(() => Promise.resolve('/x'), () => Promise.resolve(null)), drafts: createDrafts(storage), history: createInputHistory(storage), open: () => undefined,
+        images: createImages(() => Promise.resolve('/x'), storyBytes), drafts: createDrafts(storage), history: createInputHistory(storage), open: () => undefined,
       };
     },
     template: '<AppShell server="https://a.example" state="online" mode="console" :session="session"><ConsoleScreen :session="session" :images="images" :drafts="drafts" :history="history" :open-link="open" /></AppShell>',
