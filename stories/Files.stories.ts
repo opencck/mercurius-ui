@@ -114,3 +114,21 @@ export const Git: StoryObj = {
     template: '<div class="m-console h-screen"><ExplorerColumn :session="session" context="project:3" :images="images" :wanted="wanted" /></div>',
   }),
 };
+/** the same source, where the member may change files; the first saving finds another text there */
+let written = 0;
+export const Editing: StoryObj = {
+  render: () => ({
+    components: { ExplorerColumn },
+    setup: () => ({
+      session: {
+        ...answers,
+        explorerSources: () => Promise.resolve([{ id: 'sandbox:project:3', kind: 'sandbox', online: true, edit: true }]),
+        explorerWrite: () => Promise.resolve({ state: written++ === 0 ? 'changed' : 'done', sha256: 'b'.repeat(64) }),
+        explorerDrop: (_s: string, _p: string, forever = false) => Promise.resolve({ state: forever ? 'done' : 'unkept', sha256: '' }),
+      } as unknown as Session,
+      images: createImages(() => Promise.resolve('/x'), () => Promise.resolve(new Blob([NEW], { type: 'text/plain' }))),
+      wanted: { pane: 'file:text:sandbox:project:3:/src/files/FileTree.vue', stay: true },
+    }),
+    template: '<div class="m-console h-screen"><ExplorerColumn :session="session" context="project:3" :images="images" :wanted="wanted" /></div>',
+  }),
+};

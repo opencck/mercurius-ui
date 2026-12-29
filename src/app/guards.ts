@@ -44,5 +44,10 @@ export function useUnsaved(active: () => boolean): void {
   registered(unsaved, active);
 }
 
+/** The same for a text that outlives the views: it is asked about as long as the window is. */
+export function holdUnsaved(active: () => boolean): void {
+  unsaved.push(active);
+}
+
 /** Closing now would lose what was typed. */
 export const hasUnsaved = computed(() => unsaved.some(u => u()));

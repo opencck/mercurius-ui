@@ -134,6 +134,11 @@ function makeCalls() {
       ? { path, size: 5, modified: 1, kind: 'unknown', secret: true, consent: true, url: null }
       : { path, size: 12, modified: 1, kind: 'text', secret: path === '.env', consent: false, url: '/api/app/files/' + 'x'.repeat(32) })),
     explorerFind: vi.fn((_source: string, _query: string) => Promise.resolve<import('../../src/protocol/index.js').SourceFound | { error: string }>({ items: [{ path: 'src/App.php', kind: 'file', secret: false }], more: false })),
+    explorerWrite: vi.fn((_source: string, _path: string, _text: string, _sha256: string, _consent = false) => Promise.resolve<import('../../src/protocol/index.js').SourceEdited | { error: string }>({ state: 'done', sha256: 'b'.repeat(64) })),
+    explorerMake: vi.fn((_source: string, _path: string, _kind: 'file' | 'folder', _consent = false) => Promise.resolve<import('../../src/protocol/index.js').SourceEdited | { error: string }>({ state: 'done', sha256: '' })),
+    explorerMove: vi.fn((_source: string, _path: string, _to: string, _consent = false) => Promise.resolve<import('../../src/protocol/index.js').SourceEdited | { error: string }>({ state: 'done', sha256: '' })),
+    explorerDrop: vi.fn((_source: string, _path: string, _forever = false) => Promise.resolve<import('../../src/protocol/index.js').SourceEdited | { error: string }>({ state: 'done', sha256: '' })),
+    explorerWatch: vi.fn((_source: string, _paths: string[]) => Promise.resolve(90)),
     gitRepos: vi.fn((_source: string) => Promise.resolve<import('../../src/protocol/index.js').GitRepos | { error: string }>({ items: [], off: false, make: false })),
     gitStatus: vi.fn((_source: string, _repo: string) => Promise.resolve<import('../../src/protocol/index.js').GitStatus | { error: string }>({ branch: 'master', head: 'abc', upstream: '', ahead: 0, behind: 0, items: [], ignored: [], snapshots: [], more: false, staged: '' })),
     gitDiff: vi.fn((_source: string, _repo: string, _path: string, _base: string, _consent = false, _o: { revision?: string; from?: string } = {}) => Promise.resolve<import('../../src/protocol/index.js').GitDiff | { error: string }>({ consent: false, state: 'same', patch: '', binary: false, cut: false })),

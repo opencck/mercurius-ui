@@ -31,6 +31,9 @@ const emit = defineEmits<{
   open: [path: string, stay: boolean];
   retry: [path: string];
   menu: [path: string, e: MouseEvent];
+  /** F2 and Delete on the chosen row */
+  rename: [path: string];
+  drop: [path: string];
 }>();
 defineSlots<{ end?: (p: { row: TreeRow }) => unknown }>();
 
@@ -152,6 +155,17 @@ function onKey(e: KeyboardEvent): void {
         emit('toggle', row.path, !row.open);
       } else if (real(row)) {
         emit('open', row.path, true);
+      }
+      break;
+    case 'F2':
+    case 'Delete':
+      if (!real(row)) {
+        return;
+      }
+      if (e.key === 'F2') {
+        emit('rename', row.path);
+      } else {
+        emit('drop', row.path);
       }
       break;
     default:

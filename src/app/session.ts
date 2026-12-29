@@ -6,7 +6,7 @@
 import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-models.js';
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type GitAccesses, type GitActed, type GitAuthor, type GitOp, type GitRemotes, type GitDeed, type GitCommit, GitDiff, GitLog, GitLogWish, GitOldFile, type GitRepos, type GitStatus, type SourceFile, type SourceFolder, type SourceFound, type SourceRow, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
+  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type GitAccesses, type GitActed, type GitAuthor, type GitOp, type GitRemotes, type GitDeed, type GitCommit, GitDiff, GitLog, GitLogWish, GitOldFile, type GitRepos, type GitStatus, type SourceEdited, type SourceFile, type SourceFolder, type SourceFound, type SourceRow, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectMade, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type Withdrawn, type SidebarNodes, type State, type RunSteps, type StepDetail,
   type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen, type BrowserTabAction, type BrowserTabRow,
 } from '../protocol/index.js';
@@ -215,6 +215,13 @@ export interface Session {
   explorerList(source: string, paths: string[]): Promise<SourceFolder[] | { error: string }>;
   explorerRead(source: string, path: string, consent?: boolean): Promise<SourceFile | { error: string }>;
   explorerFind(source: string, query: string): Promise<SourceFound | { error: string }>;
+  /** changes of files (`explorer.edit` in the features) */
+  explorerWrite(source: string, path: string, text: string, sha256: string, consent?: boolean): Promise<SourceEdited | { error: string }>;
+  explorerMake(source: string, path: string, kind: 'file' | 'folder', consent?: boolean): Promise<SourceEdited | { error: string }>;
+  explorerMove(source: string, path: string, to: string, consent?: boolean): Promise<SourceEdited | { error: string }>;
+  explorerDrop(source: string, path: string, forever?: boolean): Promise<SourceEdited | { error: string }>;
+  /** the folders of a machine on the screen; for how many seconds it tells of them */
+  explorerWatch(source: string, paths: string[]): Promise<number>;
   /** git of a source (`explorer.git` in the features): its repositories, the state of one, the changes of a file. */
   gitRepos(source: string): Promise<GitRepos | { error: string }>;
   gitStatus(source: string, repo: string): Promise<GitStatus | { error: string }>;
@@ -1020,6 +1027,11 @@ export function createSession(options: SessionOptions): Session {
     explorerList: (source, paths) => client.explorerList(source, paths).catch(sourceError),
     explorerRead: (source, path, consent) => client.explorerRead(source, path, consent).catch(sourceError),
     explorerFind: (source, query) => client.explorerFind(source, query).catch(sourceError),
+    explorerWrite: (source, path, text, sha256, consent) => client.explorerWrite(source, path, text, sha256, consent).catch(sourceError),
+    explorerMake: (source, path, kind, consent) => client.explorerMake(source, path, kind, consent).catch(sourceError),
+    explorerMove: (source, path, to, consent) => client.explorerMove(source, path, to, consent).catch(sourceError),
+    explorerDrop: (source, path, forever) => client.explorerDrop(source, path, forever).catch(sourceError),
+    explorerWatch: (source, paths) => client.explorerWatch(source, paths).catch(() => 0),
     gitRepos: source => client.gitRepos(source).catch(sourceError),
     gitStatus: (source, repo) => client.gitStatus(source, repo).catch(sourceError),
     gitDiff: (source, repo, path, base, consent, o) => client.gitDiff(source, repo, path, base, consent, o).catch(sourceError),

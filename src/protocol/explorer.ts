@@ -10,6 +10,8 @@ export type SourceRow = {
   name?: string;
   /** why a machine is not read now: it is not on the line, or its client does not know how */
   why?: 'offline' | 'old';
+  /** the member may change what lies there */
+  edit?: boolean;
 };
 export type SourceEntry = {
   name: string; kind: 'file' | 'folder' | 'link'; size: number; modified: number;
@@ -51,7 +53,7 @@ export function decodeSources(v: unknown): SourceRow[] | null {
     if (!isObj(s) || typeof s.id !== 'string' || !SOURCE.test(s.id) || (s.kind !== 'sandbox' && s.kind !== 'machine') || !s.id.startsWith(s.kind + ':')) {
       return [];
     }
-    return [{ id: s.id, kind: s.kind, online: s.online === true, ...(s.kind === 'machine' ? { name: str(s.name, 100) ?? '' } : {}), ...(s.why === 'offline' || s.why === 'old' ? { why: s.why } : {}) }];
+    return [{ id: s.id, kind: s.kind, online: s.online === true, ...(s.kind === 'machine' ? { name: str(s.name, 100) ?? '' } : {}), ...(s.why === 'offline' || s.why === 'old' ? { why: s.why } : {}), ...(s.edit === true ? { edit: true } : {}) }];
   });
 }
 
@@ -90,6 +92,16 @@ export function decodeSourceFile(v: unknown): SourceFile | null {
     path: v.path, size, modified: int(v.modified, 0) ?? 0, kind: v.kind === 'text' || v.kind === 'binary' ? v.kind : 'unknown',
     secret: v.secret === true, consent: v.consent === true, url,
   };
+}
+
+/**
+ * What became of a change of a file. `asks` — a place of secrets waits for the word of the member; `changed` — another
+ * text lies there; `unkept` — nothing keeps what would be deleted, and nothing was.
+ */
+const EDITED = ['done', 'asks', 'changed', 'exists', 'repository', 'unkept', 'denied', 'gone', 'failed'] as const;
+export type SourceEdited = { state: (typeof EDITED)[number]; /** of the text that was written */ sha256: string };
+export function decodeEdited(v: unknown): SourceEdited | null {
+  return !isObj(v) ? null : { state: EDITED.find(s => s === v.state) ?? 'failed', sha256: typeof v.sha256 === 'string' && /^[0-9a-f]{64}$/.test(v.sha256) ? v.sha256 : '' };
 }
 
 export function decodeFound(v: unknown): SourceFound | null {

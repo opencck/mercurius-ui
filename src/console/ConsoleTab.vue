@@ -6,6 +6,7 @@ import '../chat/words.js';
 import { useMenu, type MenuSections } from '../app/context-menu.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import FileIcon from '../files/FileIcon.vue';
+import '../files/words.js';
 import { t } from '../i18n.js';
 import './words.js';
 
@@ -13,7 +14,7 @@ import './words.js';
 // pane (the chat stays). The title comes from the list of chats, so a chat renamed elsewhere — in the chat view, on
 // another device — shows its new title here too.
 // spec: brief/client-app.md#вид-консоль (main repository) — переименование консоли на вкладке
-const props = defineProps<{ title: string; canRename: boolean; /** the chat has messages not read yet */ unread?: boolean; /** what the chat is bound to: the private chat, a place of a messenger, a shared chat */ mark?: ChatMark | null; /** what the console view adds to the menu: share, leave, archive, delete */ menu?: () => MenuSections; /** the path of a file, for its icon */ file?: string | null; /** the next file takes this tab */ preview?: boolean }>();
+const props = defineProps<{ title: string; canRename: boolean; /** the chat has messages not read yet */ unread?: boolean; /** what the chat is bound to: the private chat, a place of a messenger, a shared chat */ mark?: ChatMark | null; /** what the console view adds to the menu: share, leave, archive, delete */ menu?: () => MenuSections; /** the path of a file, for its icon */ file?: string | null; /** the next file takes this tab */ preview?: boolean; /** a text that is not saved */ unsaved?: boolean }>();
 const emit = defineEmits<{ rename: [title: string]; close: []; keep: [] }>();
 
 /** the longest title the server keeps */
@@ -44,6 +45,7 @@ defineExpose({ edit: () => {
     <span v-if="unread" class="size-1.5 shrink-0 rounded-full bg-primary" :title="t('unread')" data-tab-unread />
     <InlineTitle v-if="editing" :value="title" :max="MAX_TITLE" @save="save" @cancel="editing = false" />
     <span v-else class="truncate" :class="{ italic: preview }" :title="canRename ? t('console.renameHint') : file ?? title" data-console-tab-title @dblclick.stop="editing = canRename; emit('keep')">{{ title }}</span>
+    <span v-if="unsaved" class="shrink-0 text-warning" role="img" :title="t('files.unsaved')" :aria-label="t('files.unsaved')" data-tab-unsaved>●</span>
     <button
       v-if="!editing"
       type="button"

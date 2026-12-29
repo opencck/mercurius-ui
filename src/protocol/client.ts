@@ -11,7 +11,7 @@ import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAct
 import { decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
 import { decodeAccesses, decodeActed, decodeAuthor, decodeCommit, decodeGitDeed, decodeGitDiff, decodeLog, decodeOldFile, decodeRemotes, decodeRepos, decodeStatus, type GitAccesses, type GitActed, type GitAuthor, type GitOp, type GitRemotes, type GitCommit, type GitDeed, type GitDiff, type GitLog, type GitLogWish, type GitOldFile, type GitRepos, type GitStatus } from './git.js';
-import { decodeFolders, decodeFound, decodeSourceFile, decodeSources, type SourceFile, type SourceFolder, type SourceFound, type SourceRow } from './explorer.js';
+import { decodeEdited, decodeFolders, decodeFound, decodeSourceFile, decodeSources, type SourceEdited, type SourceFile, type SourceFolder, type SourceFound, type SourceRow } from './explorer.js';
 import { decodeDisplays, decodeMachines, decodeWatchNext, decodeWatchOpen, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen } from './machines.js';
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
 import {
@@ -34,6 +34,9 @@ export type ManageRead =
   | { kind: 'agent'; section: Exclude<AgentSection, 'skills' | 'mcp' | 'settings'>; devices?: boolean };
 import { isObj, str } from './guard.js';
 import { CALL_TIMEOUT, RPC_CLOSED, RPC_INVALID_PARAMS, RPC_NOT_FOUND, RPC_TIMEOUT, RpcClient, RpcError } from './rpc.js';
+
+/** a change of a file waits for the ones before it, ms */
+const EDIT_TIMEOUT = 120_000;
 
 /** What the person writes: a chat, the text, uploads (`files.upload`) and the message it answers. */
 /** `quote` — the piece of the replied message the person selected (`replyTo` set); the server keeps it only when it is there */
@@ -563,6 +566,29 @@ export class AppClient {
 
   async explorerFind(source: string, query: string): Promise<SourceFound> {
     return this.typed('explorer.find', { source, query }, decodeFound);
+  }
+
+  /** Writes a text over the one whose SHA-256 is given (`explorer.edit` in the features); '' — a new file. */
+  async explorerWrite(source: string, path: string, text: string, sha256: string, consent = false): Promise<SourceEdited> {
+    return this.typed('explorer.write', { source, path, text, sha256, ...(consent ? { consent: true } : {}) }, decodeEdited, EDIT_TIMEOUT);
+  }
+
+  async explorerMake(source: string, path: string, kind: 'file' | 'folder', consent = false): Promise<SourceEdited> {
+    return this.typed('explorer.make', { source, path, kind, ...(consent ? { consent: true } : {}) }, decodeEdited, EDIT_TIMEOUT);
+  }
+
+  async explorerMove(source: string, path: string, to: string, consent = false): Promise<SourceEdited> {
+    return this.typed('explorer.move', { source, path, to, ...(consent ? { consent: true } : {}) }, decodeEdited, EDIT_TIMEOUT);
+  }
+
+  /** Deletes what the person was asked about; `forever` — they know that nothing keeps it. */
+  async explorerDrop(source: string, path: string, forever = false): Promise<SourceEdited> {
+    return this.typed('explorer.drop', { source, path, agreed: true, ...(forever ? { forever: true } : {}) }, decodeEdited, EDIT_TIMEOUT);
+  }
+
+  /** The folders of a machine on the screen: it tells of changes in them for as many seconds; 0 — there is no need or no way. */
+  async explorerWatch(source: string, paths: string[]): Promise<number> {
+    return this.typed('explorer.watch', { source, paths }, v => (isObj(v) && typeof v.for === 'number' ? v.for : null));
   }
 
   /** The repositories of a source (`explorer.git` in the features). */

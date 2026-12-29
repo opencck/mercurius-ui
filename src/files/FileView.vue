@@ -16,10 +16,15 @@ import { fits, marksOf, parsePatch, partAt, removedBlock, type Changes } from '.
 import { linesOf } from '@opencck/mercurius-editor';
 import CodeView from './CodeView.vue';
 import { takeCompared, type Compared } from './compare.js';
+import ConfirmDialog from '../chat/ConfirmDialog.vue';
+import { beganOf, editsOf, sumOf, type Began } from './edits.js';
 import FileIcon from './FileIcon.vue';
 import { pathInRepo, shareGit, type GitPlace } from './git.js';
 import { setLook, useLook } from './look.js';
 import { plainName, plainText } from './names.js';
+import { useSources } from './source.js';
+import { parentOf } from './tree.js';
+import { useWatched } from './watching.js';
 import '../chat/words.js';
 import '../console/words.js';
 import '../viewer/words.js';
@@ -42,7 +47,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ open: [pane: string, how: 'preview' | 'stay' | 'beside'] }>();
 
-type Shown = { kind: 'reading' | 'ask' | 'card' } | { kind: 'failed'; error: string } | { kind: 'text'; text: string } | { kind: 'image' | 'audio' | 'video'; url: string };
+type Shown = { kind: 'reading' | 'ask' | 'card' } | { kind: 'failed'; error: string } | { kind: 'text'; text: string; bytes: Uint8Array } | { kind: 'image' | 'audio' | 'video'; url: string };
 const shown = shallowRef<Shown>({ kind: 'reading' });
 const known = shallowRef<SourceFile | null>(null);
 const agreed = ref(false);
@@ -77,8 +82,9 @@ async function contentOf(file: SourceFile): Promise<Shown> {
   }
   if (file.kind !== 'binary') {
     const blob = file.size > MAX_TEXT ? null : await images.blobAt(file.url, 'text');
-    const text = blob === null ? null : textOf(new Uint8Array(await blob.arrayBuffer()));
-    return text === null ? { kind: 'card' } : { kind: 'text', text };
+    const bytes = blob === null ? null : new Uint8Array(await blob.arrayBuffer());
+    const text = bytes === null ? null : textOf(bytes);
+    return bytes === null || text === null ? { kind: 'card' } : { kind: 'text', text, bytes };
   }
   if (!isImage(file.path, null) && !isAudio({ name: file.path, mime: null }) && !/\.(mp4|webm|m4v)$/i.test(file.path)) {
     return { kind: 'card' };
@@ -88,8 +94,8 @@ async function contentOf(file: SourceFile): Promise<Shown> {
   return blob === null || kind === null ? { kind: 'card' } : { kind, url: URL.createObjectURL(blob) };
 }
 
-/** `again` — the file on screen is read anew: it stays until something else is there */
-async function read(again = false): Promise<void> {
+/** `again` — the file on screen is read anew: it stays until something else is there; `sure` — even if it looks the same */
+async function read(again = false, sure = false): Promise<void> {
   const mine = ++turn;
   readAt = Date.now();
   if (!again) {
@@ -102,6 +108,9 @@ async function read(again = false): Promise<void> {
     return;
   }
   if ('error' in got) {
+    if (got.error === t('files.error.file')) {
+      edits.value.seen(props.file.source, props.file.path, null);
+    }
     // what is on screen stays, with a word that it may be old
     if (again && known.value !== null) {
       stale.value = got.error;
@@ -112,7 +121,7 @@ async function read(again = false): Promise<void> {
   }
   stale.value = '';
   const before = known.value;
-  if (again && before !== null && before.size === got.size && before.modified === got.modified && before.consent === got.consent) {
+  if (again && !sure && before !== null && before.size === got.size && before.modified === got.modified && before.consent === got.consent) {
     return;
   }
   if (got.consent && !agreed.value) {
@@ -139,7 +148,89 @@ function readAgain(): void {
   }, Math.max(0, readAt + AGAIN_EVERY - Date.now()));
 }
 
+// --- what the person changes: kept beside the tab until it is saved
+// spec: brief/client-app.md#правка-файлов (main repository)
+const edits = computed(() => editsOf(props.session));
+const edit = computed(() => edits.value.of(props.file.source, props.file.path));
+const editing = ref(false);
+/** what lies on the disk, ready to be saved over; null — not read yet, or it cannot be put together again */
+const began = shallowRef<Began | null>(null);
+const cannot = ref(false);
+const discarding = ref(false);
+const { rows: sources } = useSources(props.session, () => contextOfSource(props.file.source) ?? '');
+const mayEdit = computed(() => props.session.has('explorer.edit') && sources.value.find(s => s.id === props.file.source)?.edit === true);
+let sums = 0;
+watch([() => shown.value, () => editing.value || edit.value !== undefined] as const, async ([now, on]) => {
+  const mine = ++sums;
+  if (now.kind !== 'text' || !on) {
+    return;
+  }
+  const [got, sum] = [await beganOf(now.bytes, agreed.value), await sumOf(now.bytes)];
+  if (mine === sums) {
+    began.value = got;
+    cannot.value = got === null;
+    if (sum !== null) {
+      edits.value.seen(props.file.source, props.file.path, sum);
+    }
+  }
+}, { flush: 'sync' });
+function startEdit(): void {
+  if (editing.value && edit.value === undefined) {
+    [editing.value, cannot.value] = [false, false];
+    return;
+  }
+  [editing.value, chosen.value] = [true, 'file'];
+  // the tab stays: the next file does not take it
+  emit('open', paneOfFile({ view: 'text', source: props.file.source, path: props.file.path }), 'stay');
+}
+/** the lines on the screen while the file is edited; null — it is only looked at */
+const typed = computed(() => (shown.value.kind === 'ask' || shown.value.kind === 'reading' ? null
+  : edit.value?.now ?? (editing.value && shown.value.kind === 'text' ? began.value?.lines ?? null : null)));
+// the caret goes into the text as soon as it may be typed in
+watch(() => editing.value && typed.value !== null, (on) => {
+  if (on) {
+    code.value?.focus();
+  }
+}, { flush: 'post' });
+function onChange(now: readonly string[]): void {
+  const from = edit.value ?? began.value;
+  if (from !== null) {
+    edits.value.change(props.file.source, props.file.path, now, from);
+  }
+}
+async function save(over = false): Promise<void> {
+  if (edit.value === undefined || edit.value.saving) {
+    return;
+  }
+  const { source, path } = props.file;
+  const lies = await edits.value.save(source, path, over);
+  if (props.file.source !== source || props.file.path !== path) {
+    return;
+  }
+  if (lies !== null) {
+    editing.value = true;
+    began.value = lies;
+  }
+  // written or refused: what lies there now is another text than the one that was read
+  void read(known.value !== null, true);
+}
+function discard(): void {
+  discarding.value = false;
+  edits.value.drop(props.file.source, props.file.path);
+}
+function onKey(e: KeyboardEvent): void {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyS') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) {
+      void save();
+    }
+  }
+}
+useWatched(props.session, () => ({ source: props.file.source, paths: [parentOf(props.file.path)] }));
+
 watch(() => props.file.source + '\n' + props.file.path, () => {
+  [editing.value, began.value, cannot.value, discarding.value] = [false, null, false, false];
   agreed.value = false;
   full.value = false;
   void read();
@@ -190,7 +281,9 @@ const opensChanged = ref<boolean | null>(null);
 const text = computed(() => (shown.value.kind === 'text' ? linesOf(shown.value.text) : null));
 /** git says it is away, and so it could not be read */
 const gone = computed(() => state.value?.state === 'deleted' && (shown.value.kind === 'failed' || stale.value !== ''));
-const mode = computed(() => chosen.value ?? (opensChanged.value === true && (gone.value || shown.value.kind === 'text') ? 'changes' : 'file'));
+const mode = computed(() => chosen.value ?? (edit.value !== undefined ? 'file' : opensChanged.value === true && (gone.value || shown.value.kind === 'text') ? 'changes' : 'file'));
+/** the text on the screen is the one on the disk: only then what git says of its lines is drawn */
+const asIs = computed(() => edit.value === undefined);
 
 let diffTurn = 0;
 async function readChanges(): Promise<void> {
@@ -285,8 +378,8 @@ function choose(v: 'file' | 'unified' | 'split'): void {
 
 /** parts whose old lines stand open in the text, by their first line */
 const revealed = ref(new Set<number>());
-const marks = computed(() => (changes.value === null || under.value === null || gone.value ? new Map() : marksOf(changes.value, under.value.length)));
-const oldLines = computed(() => (under.value === null ? [] : (changes.value?.parts ?? []).filter(p => p.removed.length > 0 && revealed.value.has(p.before)).map(removedBlock)));
+const marks = computed(() => (!asIs.value || changes.value === null || under.value === null || gone.value ? new Map() : marksOf(changes.value, under.value.length)));
+const oldLines = computed(() => (!asIs.value || under.value === null ? [] : (changes.value?.parts ?? []).filter(p => p.removed.length > 0 && revealed.value.has(p.before)).map(removedBlock)));
 function reveal(line: number): void {
   const part = changes.value === null || under.value === null ? undefined : partAt(changes.value, line, under.value.length);
   if (part !== undefined) {
@@ -332,7 +425,7 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
 </script>
 
 <template>
-  <div ref="box" class="flex h-full min-h-0 flex-col" :data-file-view="file.path" :data-file-shown="shown.kind">
+  <div ref="box" class="flex h-full min-h-0 flex-col" :data-file-view="file.path" :data-file-shown="shown.kind" @keydown="onKey">
     <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-2 py-0.5 text-xs text-muted" data-file-head>
       <FileIcon :path="file.path" />
       <button type="button" class="min-w-0 flex-1 truncate text-start hover:text-default" :title="t(copied ? 'files.copied' : 'files.copyPath')" data-file-path @click="copyPath">
@@ -341,6 +434,13 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
       <UIcon v-if="file.source.startsWith('machine:')" name="i-lucide-laptop" class="size-3.5 shrink-0" role="img" :title="t('files.onMachine')" :aria-label="t('files.onMachine')" data-file-machine />
       <span v-if="copied" class="shrink-0" role="status">{{ t('files.copied') }}</span>
       <span class="hidden shrink-0 sm:inline">{{ facts }}</span>
+      <span v-if="edit !== undefined" class="shrink-0 text-warning" role="status" data-file-unsaved>● {{ t('files.unsaved') }}</span>
+      <UButton v-if="edit !== undefined" size="xs" color="neutral" variant="ghost" icon="i-lucide-undo-2" :aria-label="t('files.discard')" :title="t('files.discard')" data-file-discard @click="discarding = true" />
+      <UButton v-if="edit !== undefined" size="xs" icon="i-lucide-save" :loading="edit.saving" :disabled="edit.other !== null || edit.gone" :title="t('save') + ' (Ctrl+S)'" data-file-save @click="save()">{{ t('save') }}</UButton>
+      <UButton
+        v-if="mayEdit && edit === undefined && (shown.kind === 'text' || editing)" size="xs" color="neutral" :variant="editing ? 'soft' : 'ghost'" icon="i-lucide-pencil" :aria-label="t(editing ? 'files.editDone' : 'files.edit')" :title="t(editing ? 'files.editDone' : 'files.edit')"
+        :aria-pressed="editing" data-file-edit @click="startEdit"
+      />
       <UButton v-if="hasHistory" size="xs" color="neutral" variant="ghost" icon="i-lucide-history" :aria-label="t('commits.ofFile')" :title="t('commits.ofFile')" data-file-history @click="emit('open', paneOfFile({ view: 'history', source: file.source, path: file.path }), 'stay')" />
       <UButton v-if="saves" size="xs" color="neutral" variant="ghost" icon="i-lucide-download" :aria-label="t('download')" :title="t('download')" data-file-download @click="download!(chatOfSource(file.source, agreed), saved)" />
     </div>
@@ -365,9 +465,17 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
       </template>
       <span v-else-if="note !== '' && mode === 'changes'" class="text-muted" role="status" data-git-note>{{ note }}</span>
     </div>
-    <p v-if="stale !== '' && !gone" class="shrink-0 px-2 py-0.5 text-xs text-warning" role="alert" data-file-stale>{{ stale }}</p>
+    <div v-if="edit !== undefined && (edit.other !== null || edit.gone)" class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default bg-warning/10 px-2 py-1 text-xs" role="alert" data-file-clash>
+      <span class="min-w-0 flex-1">{{ t(edit.gone ? 'files.goneOnDisk' : 'files.changedOnDisk') }}</span>
+      <UButton size="xs" color="neutral" variant="soft" data-file-take @click="discarding = true">{{ t(edit.gone ? 'files.discard' : 'files.takeDisk') }}</UButton>
+      <UButton size="xs" color="warning" variant="soft" :loading="edit.saving" data-file-over @click="save(true)">{{ t(edit.gone ? 'files.writeAgain' : 'files.writeOver') }}</UButton>
+    </div>
+    <p v-if="edit !== undefined && edit.error !== ''" class="shrink-0 px-2 py-0.5 text-xs text-error" role="alert" data-file-save-error>{{ edit.error }}</p>
+    <p v-if="editing && cannot && edit === undefined" class="shrink-0 px-2 py-0.5 text-xs text-warning" role="alert" data-file-cannot>{{ t('files.cannotEdit') }}</p>
+    <p v-if="stale !== '' && !gone && !edit?.gone" class="shrink-0 px-2 py-0.5 text-xs text-warning" role="alert" data-file-stale>{{ stale }}</p>
     <div class="flex min-h-0 flex-1 flex-col">
       <ChangesView v-if="drawsChanges" ref="drawn" class="min-h-0 flex-1" :path="file.path" :changes="changes!" :lines="under" :split="view === 'split'" :gone="gone && under !== null" />
+      <CodeView v-else-if="typed !== null" ref="code" class="min-h-0 flex-1" :lines="typed" editable :path="file.path" :marks="marks" :blocks="oldLines" @mark="reveal" @change="onChange" />
       <CodeView v-else-if="shown.kind === 'text' && !gone" ref="code" class="min-h-0 flex-1" :text="shown.text" :path="file.path" :marks="marks" :blocks="oldLines" @mark="reveal" />
       <div v-else-if="shown.kind === 'image'" class="flex min-h-0 flex-1 overflow-auto p-2">
         <button type="button" class="m-auto flex" :class="full ? '!cursor-zoom-out' : 'max-h-full max-w-full !cursor-zoom-in'" :title="t('viewer.fit')" :aria-pressed="full" data-file-image @click="full = !full">
@@ -394,5 +502,6 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
         </template>
       </div>
     </div>
+    <ConfirmDialog v-if="discarding && edit !== undefined" open :title="t('files.discardTitle')" :text="fill('files.discardAsk', { name: plainName(file.path) })" :action="t('files.discard')" danger @confirm="discard" @cancel="discarding = false" />
   </div>
 </template>

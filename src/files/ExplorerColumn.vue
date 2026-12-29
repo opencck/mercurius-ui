@@ -8,6 +8,8 @@ import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import { filePaneOf } from '../panes/panes.js';
 import type { FileRef } from '../protocol/index.js';
+import CloseAsk from './CloseAsk.vue';
+import { unsavedOf } from './edits.js';
 import ExplorerSide from './ExplorerSide.vue';
 import FileIcon from './FileIcon.vue';
 import FilePaneView from './FilePaneView.vue';
@@ -41,6 +43,21 @@ const hintOf = (pane: string): string => {
   return f === null ? '' : f.view === 'commit' ? f.hash : plainText(f.path);
 };
 
+/** the tab being closed whose text is not saved */
+const closing = ref<string | null>(null);
+function close(pane: string): void {
+  if (unsavedOf(props.session, pane) === undefined) {
+    tabs.value.close(pane);
+  } else {
+    closing.value = pane;
+  }
+}
+function closed(): void {
+  if (closing.value !== null) {
+    tabs.value.close(closing.value);
+    closing.value = null;
+  }
+}
 function open(pane: string, stay: boolean): void {
   focus.value = stay;
   tabs.value.open(pane, stay);
@@ -91,9 +108,9 @@ function tabsOf(session: Session, context: string): FileTabs {
       </button>
       <span v-for="p in tabs.panes.value" :key="p" class="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5" :class="tabs.active.value === p ? 'bg-elevated font-medium' : 'text-muted'" :data-explorer-tab="p">
         <button type="button" role="tab" :aria-selected="tabs.active.value === p" class="flex items-center gap-1" :class="{ italic: tabs.preview.value === p }" :title="hintOf(p)" @click="tabs.show(p)" @dblclick="tabs.keep(p)">
-          <UIcon v-if="filePaneOf(p)?.view === 'commit'" name="i-lucide-git-commit-horizontal" /><FileIcon v-else :path="filePaneOf(p)?.path ?? ''" />{{ nameOf(p) }}
+          <UIcon v-if="filePaneOf(p)?.view === 'commit'" name="i-lucide-git-commit-horizontal" /><FileIcon v-else :path="filePaneOf(p)?.path ?? ''" />{{ nameOf(p) }}<span v-if="unsavedOf(session, p) !== undefined" class="text-warning" role="img" :title="t('files.unsaved')" :aria-label="t('files.unsaved')" data-tab-unsaved>●</span>
         </button>
-        <button type="button" class="px-0.5 text-dimmed hover:text-default" :aria-label="t('text.close')" :title="t('text.close')" data-explorer-close @click="tabs.close(p)">×</button>
+        <button type="button" class="px-0.5 text-dimmed hover:text-default" :aria-label="t('text.close')" :title="t('text.close')" data-explorer-close @click="close(p)">×</button>
       </span>
     </div>
     <div class="flex min-h-0 flex-1">
@@ -104,5 +121,6 @@ function tabsOf(session: Session, context: string): FileTabs {
       <FilePaneView v-if="file !== null" class="min-w-0 flex-1" :session="session" :file="file" :images="images" :download="download" :focus="focus" :current="tabs.active.value" @open="(pane, how) => open(pane, how !== 'preview')" />
       <p v-else-if="both" class="m-auto p-6 text-sm text-muted">{{ t('files.pick') }}</p>
     </div>
+    <CloseAsk :session="session" :pane="closing" @close="closed" @stay="closing = null" />
   </div>
 </template>

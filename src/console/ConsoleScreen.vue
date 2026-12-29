@@ -23,6 +23,8 @@ import type { FileRef } from '../protocol/index.js';
 import { layoutKey, own, personalChat } from '../state/index.js';
 import { useBack } from '../app/guards.js';
 import { copyText } from '../app/copy.js';
+import CloseAsk from '../files/CloseAsk.vue';
+import { unsavedOf } from '../files/edits.js';
 import { titleOfFile } from '../files/names.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import ChatMenu from './ChatMenu.vue';
@@ -773,8 +775,21 @@ function closeActive(): void {
   const dock = api.value;
   const active = dock?.activePanel;
   if (dock !== null && active !== undefined) {
-    dock.removePanel(active);
+    closePane((active.params as { chat?: string } | undefined)?.chat ?? null, () => dock.removePanel(active));
   }
+}
+/** the tab being closed whose text is not saved, and what closes it */
+const closing = shallowRef<{ pane: string; close: () => void } | null>(null);
+function closePane(pane: string | null, close: () => void): void {
+  if (pane !== null && unsavedOf(props.session, pane) !== undefined) {
+    closing.value = { pane, close };
+  } else {
+    close();
+  }
+}
+function closed(): void {
+  closing.value?.close();
+  closing.value = null;
 }
 
 /** To the archive: its console goes, the chat stays in the archive of the chat view. */
@@ -1020,9 +1035,10 @@ const presetItems = computed(() => [[
           :menu="() => chatMenu((params as { chat: string }).chat)"
           :file="filePaneOf((params as { chat: string }).chat)?.path ?? null"
           :preview="previewFile === (params as { chat: string }).chat"
+          :unsaved="unsavedOf(session, (params as { chat: string }).chat) !== undefined"
           @keep="previewFile = previewFile === (params as { chat: string }).chat ? null : previewFile"
           @rename="rename((params as { chat: string }).chat, $event)"
-          @close="pane.close()"
+          @close="closePane((params as { chat: string }).chat, () => pane.close())"
         />
       </template>
       <template #rightHeaderActions="{ activePanel }">
@@ -1037,6 +1053,7 @@ const presetItems = computed(() => [[
     </DockviewVue>
 
     <ViewerPanel :viewer="viewer" :session="session" :images="images" :download="download" :mode="narrow ? 'full' : 'over'" />
+    <CloseAsk :session="session" :pane="closing?.pane ?? null" @close="closed" @stay="closing = null" />
     <ChatAsk :session="session" :chat="deedChat" :deed="deed?.what ?? null" @close="deed = null" />
     <UModal v-model:open="paletteOpen" :title="t('console.palette')">
       <template #body>

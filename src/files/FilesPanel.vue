@@ -13,6 +13,8 @@ import RowMenu, { type RowAction } from '../kit/RowMenu.vue';
 import SearchField from '../kit/SearchField.vue';
 import { chatOfSource, filePaneOf, nameOfPath, paneOfFile } from '../panes/panes.js';
 import type { FileRef, SourceEntry, SourceFound, SourceRow } from '../protocol/index.js';
+import { editsOf } from './edits.js';
+import FileDeeds from './FileDeeds.vue';
 import FileIcon from './FileIcon.vue';
 import FileTree from './FileTree.vue';
 import { createExplorer, type Explorer } from './explorer.js';
@@ -22,6 +24,7 @@ import { setLook, useLook } from './look.js';
 import { chooseSource, useSources } from './source.js';
 import { pathForText, plainName, plainText } from './names.js';
 import { parentOf, type Folder, type TreeRow } from './tree.js';
+import { useWatched } from './watching.js';
 import './files.css';
 import './words.js';
 
@@ -207,6 +210,55 @@ function deedsOf(path: string): MenuItem[] {
   ];
 }
 
+// --- what the person does to files and folders
+// spec: brief/client-app.md#правка-файлов (main repository)
+const mayEdit = computed(() => props.session.has('explorer.edit') && sourceRow.value?.edit === true && sourceRow.value.why === undefined && online.value);
+const deeds = ref<{ start(kind: 'file' | 'folder' | 'rename' | 'move', at: string): void; askDrop(path: string, folder: boolean): void } | null>(null);
+const edits = computed(() => editsOf(props.session));
+const unsaved = (path: string): boolean => source.value !== null && edits.value.of(source.value, path) !== undefined;
+useWatched(props.session, () => (source.value === null ? null : { source: source.value, paths: ['', ...(tree.value?.open.value ?? [])] }));
+/** `null` — of the source itself */
+function edited(path: string | null): MenuItem[] {
+  const folder = path === null ? '' : entryOf(path)?.kind === 'folder' ? path : parentOf(path);
+  const away = path !== null && git.value?.stateOf(path)?.state === 'deleted';
+  return !mayEdit.value ? [] : [
+    { label: t('files.newFile'), icon: 'i-lucide-file-plus', run: () => deeds.value?.start('file', folder) },
+    { label: t('files.newFolder'), icon: 'i-lucide-folder-plus', run: () => deeds.value?.start('folder', folder) },
+    ...(path === null || away ? [] : [
+      { label: t('files.rename'), icon: 'i-lucide-pencil', run: () => deeds.value?.start('rename', path) },
+      { label: t('files.move'), icon: 'i-lucide-folder-input', run: () => deeds.value?.start('move', path) },
+      { label: t('files.drop'), icon: 'i-lucide-trash-2', danger: true, run: () => deeds.value?.askDrop(path, entryOf(path)?.kind === 'folder') },
+    ]),
+  ];
+}
+function onEditKey(path: string, what: 'rename' | 'drop'): void {
+  if (mayEdit.value && git.value?.stateOf(path)?.state !== 'deleted') {
+    if (what === 'rename') {
+      deeds.value?.start('rename', path);
+    } else {
+      deeds.value?.askDrop(path, entryOf(path)?.kind === 'folder');
+    }
+  }
+}
+function onMade(path: string, kind: 'file' | 'folder'): void {
+  tree.value?.reveal(path);
+  refresh();
+  selected.value = path;
+  if (kind === 'file') {
+    open(path, 'stay');
+  } else if (!onlyChanged.value) {
+    tree.value?.toggle(path, true);
+  }
+}
+function onMoved(from: string, to: string): void {
+  tree.value?.reveal(to);
+  refresh();
+  selected.value = to;
+  if (here.value === from) {
+    open(to, 'stay');
+  }
+}
+
 const creating = ref(false);
 async function create(): Promise<void> {
   if (source.value !== null && !creating.value) {
@@ -332,7 +384,7 @@ function menu(path: string): MenuSections {
     // a place of secrets is saved from its tab, after the question there
     ...(save != null && !entry.secret ? [{ label: t('download'), icon: 'i-lucide-download', run: () => save(chatOfSource(at), { name: plainName(path), size: entry.size ?? 0, mime: null, file: path }) }] : []),
   ];
-  return [files, deedsOf(path), [
+  return [files, deedsOf(path), edited(path), [
     { label: t('files.copyPath'), icon: 'i-lucide-copy', run: () => void copyText(path) },
     { label: t('files.copyName'), icon: 'i-lucide-copy', run: () => void copyText(nameOfPath(path)) },
     ...(input === null ? [] : [{ label: t('files.toInput'), icon: 'i-lucide-text-cursor-input', run: () => {
@@ -345,7 +397,7 @@ useMenu(root, (target) => {
   const row = target.at?.closest<HTMLElement>('[data-tree-row], [data-found]');
   const path = row?.dataset.treeRow ?? row?.dataset.found ?? (target.at?.closest('[data-file-tree]') != null ? selected.value : null);
   if (path === null) {
-    return [[{ label: t('files.refresh'), icon: 'i-lucide-refresh-cw', run: refresh }]];
+    return [edited(null), [{ label: t('files.refresh'), icon: 'i-lucide-refresh-cw', run: refresh }]].filter(s => s.length > 0);
   }
   selected.value = path;
   return menu(path);
@@ -387,9 +439,10 @@ useMenu(root, (target) => {
     <p v-else-if="nothing" class="flex-1 px-3 py-1 text-sm text-muted" data-git-nothing>{{ t('git.none') }}</p>
     <FileTree
       v-else-if="tree !== null" class="min-h-0 flex-1" :folders="folders" :open="opened" :look="lookOf" :selected="selected" :label="t('files.title')"
-      @toggle="toggle" @select="selected = $event" @retry="tree.retry" @open="(path, stay) => open(path, stay ? 'stay' : 'preview')"
+      @toggle="toggle" @select="selected = $event" @retry="tree.retry" @open="(path, stay) => open(path, stay ? 'stay' : 'preview')" @rename="onEditKey($event, 'rename')" @drop="onEditKey($event, 'drop')"
     >
       <template #end="{ row }">
+        <span v-if="'entry' in row && row.kind !== 'folder' && unsaved(row.path)" class="shrink-0 text-warning" role="img" :title="t('files.unsaved')" :aria-label="t('files.unsaved')" data-row-unsaved>●</span>
         <button
           v-if="onlyChanged && mayAct && 'entry' in row && git?.stateOf(row.path) !== undefined" type="button" tabindex="-1" class="flex shrink-0 rounded p-0.5 text-dimmed hover:bg-elevated hover:text-default" :title="t(git.stateOf(row.path)?.staged === 'all' ? 'git.unstage' : 'git.stage')"
           :aria-label="t(git.stateOf(row.path)?.staged === 'all' ? 'git.unstage' : 'git.stage')" data-git-put @click.stop="onRow(row.path, git?.stateOf(row.path)?.staged === 'all' ? 'unstage' : 'stage')"
@@ -420,6 +473,7 @@ useMenu(root, (target) => {
         <UButton class="ms-auto" size="xs" color="neutral" variant="ghost" icon="i-lucide-git-branch-plus" :loading="creating" data-git-create @click="create">{{ t('git.create') }}</UButton>
       </template>
     </div>
+    <FileDeeds v-if="mayEdit && source !== null" ref="deeds" :key="source" :session="session" :source="source" @made="onMade" @moved="onMoved" @dropped="refresh" />
     <ConfirmDialog v-if="dropping !== null" open :title="t('git.drop')" :text="dropping.text" :action="t('git.drop')" danger :error="dropping.error" :busy="dropping.busy" @confirm="drop" @cancel="dropping = null" />
   </div>
 </template>
