@@ -13,6 +13,7 @@ import { compareWith } from './compare.js';
 import { pathInRepo, shareGit, type GitPlace } from './git.js';
 import { createHistory, type History } from './history.js';
 import { plainName, plainText } from './names.js';
+import { useSources } from './source.js';
 import { joinPath } from './tree.js';
 import '../chat/words.js';
 import './files.css';
@@ -38,8 +39,8 @@ const FIND_AFTER = 300;
 /** px before the end of the list where the next page is asked for */
 const AHEAD = 400;
 
-const source = ref<string | null>(null);
-const failed = ref('');
+const { source: common, error: failed, read: readSource } = useSources(props.session, () => props.context);
+const source = computed(() => props.file?.source ?? common.value);
 const git = shallowRef<GitPlace | null>(null);
 const chosen = ref<string | null>(null);
 const query = ref('');
@@ -48,22 +49,9 @@ const history = shallowRef<History | null>(null);
 const root = ref<HTMLElement | null>(null);
 const list = ref<HTMLElement | null>(null);
 
-async function readSource(): Promise<void> {
-  const [context, file] = [props.context, props.file];
-  if (file !== undefined) {
-    source.value = file.source;
-    return;
-  }
-  const got = await props.session.explorerSources(context);
-  if (context === props.context && props.file === undefined) {
-    failed.value = 'error' in got ? got.error : '';
-    source.value = 'error' in got ? null : got[0]?.id ?? null;
-  }
-}
-watch(() => [props.context, props.file?.source] as const, () => {
-  [source.value, chosen.value] = [null, null];
-  void readSource();
-}, { immediate: true });
+watch(source, () => {
+  chosen.value = null;
+}, { flush: 'sync' });
 
 let leave: (() => void) | undefined;
 watch([source, () => props.session.has('explorer.git')] as const, ([id]) => {

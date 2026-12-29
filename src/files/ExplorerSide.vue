@@ -6,6 +6,7 @@ import type { FileRef } from '../protocol/index.js';
 import FilesPanel from './FilesPanel.vue';
 import { shareGit, type GitPlace } from './git.js';
 import HistoryPanel from './HistoryPanel.vue';
+import { useSources } from './source.js';
 import './words.js';
 
 // The files of a context and its commits in one place, where there is no room for two panels: beside a chat and on the
@@ -19,18 +20,13 @@ const emit = defineEmits<{ open: [pane: string, how: 'preview' | 'stay' | 'besid
 const side = ref<'files' | 'commits'>('files');
 const git = shallowRef<GitPlace | null>(null);
 let release: (() => void) | undefined;
-let turn = 0;
-watch([() => props.context, () => props.session.has('explorer.history')] as const, async ([context, has]) => {
-  const mine = ++turn;
+const { source } = useSources(props.session, () => props.context);
+watch([source, () => props.session.has('explorer.history')] as const, ([id, has]) => {
   release?.();
   release = undefined;
   git.value = null;
-  if (!has) {
-    return;
-  }
-  const got = await props.session.explorerSources(context);
-  if (mine === turn && !('error' in got) && got[0] !== undefined) {
-    const shared = shareGit(props.session, got[0].id);
+  if (has && id !== null) {
+    const shared = shareGit(props.session, id);
     const done = shared?.place.use(() => false);
     git.value = shared?.place ?? null;
     release = () => {
@@ -39,10 +35,7 @@ watch([() => props.context, () => props.session.has('explorer.history')] as cons
     };
   }
 }, { immediate: true });
-onBeforeUnmount(() => {
-  turn++;
-  release?.();
-});
+onBeforeUnmount(() => release?.());
 const offered = computed(() => (git.value?.repos.value.length ?? 0) > 0);
 const shown = computed(() => (offered.value ? side.value : 'files'));
 </script>

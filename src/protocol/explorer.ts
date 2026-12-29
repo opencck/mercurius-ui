@@ -4,7 +4,13 @@
 import { decodeTicket } from './api.js';
 import { int, isObj, str } from './guard.js';
 
-export type SourceRow = { id: string; kind: 'sandbox' | 'machine'; online: boolean };
+export type SourceRow = {
+  id: string; kind: 'sandbox' | 'machine'; online: boolean;
+  /** of a machine */
+  name?: string;
+  /** why a machine is not read now: it is not on the line, or its client does not know how */
+  why?: 'offline' | 'old';
+};
 export type SourceEntry = {
   name: string; kind: 'file' | 'folder' | 'link'; size: number; modified: number;
   /** a folder with a repository of its own */
@@ -23,7 +29,7 @@ export type SourceFile = {
 };
 export type SourceFound = { items: { path: string; kind: 'file' | 'folder' | 'link'; secret: boolean }[]; more: boolean };
 
-const SOURCE = /^sandbox:(member:\d{1,10}|project:\d{1,10}|global)$/;
+const SOURCE = /^(?:sandbox|machine:\d{1,10}):(member:\d{1,10}|project:\d{1,10}|global)$/;
 const MAX_PATH = 1024;
 const MAX_ENTRIES = 1000;
 const MAX_FOUND = 200;
@@ -41,8 +47,12 @@ export function decodeSources(v: unknown): SourceRow[] | null {
   if (!isObj(v) || !Array.isArray(v.items)) {
     return null;
   }
-  return v.items.slice(0, 50).flatMap((s: unknown) => (isObj(s) && typeof s.id === 'string' && SOURCE.test(s.id) && (s.kind === 'sandbox' || s.kind === 'machine')
-    ? [{ id: s.id, kind: s.kind, online: s.online === true }] : []));
+  return v.items.slice(0, 50).flatMap((s: unknown): SourceRow[] => {
+    if (!isObj(s) || typeof s.id !== 'string' || !SOURCE.test(s.id) || (s.kind !== 'sandbox' && s.kind !== 'machine') || !s.id.startsWith(s.kind + ':')) {
+      return [];
+    }
+    return [{ id: s.id, kind: s.kind, online: s.online === true, ...(s.kind === 'machine' ? { name: str(s.name, 100) ?? '' } : {}), ...(s.why === 'offline' || s.why === 'old' ? { why: s.why } : {}) }];
+  });
 }
 
 function decodeEntry(e: unknown): SourceEntry[] {

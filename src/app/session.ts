@@ -284,6 +284,9 @@ export interface Session {
 const TOO_OFTEN = -32005;
 const messageOf = (e: unknown): string => (e instanceof RpcError && e.code === TOO_OFTEN ? t('error.tooOften')
   : (e instanceof RpcError || e instanceof Error ? e.message : String(e))).slice(0, 300);
+const REFUSALS: readonly string[] = ['not_found', 'forbidden', 'path', 'folder', 'file', 'machine'];
+/** The same of the explorer and of git: the server names a reason, the person is told it in words. */
+const sourceError = (e: unknown): { error: string } => ({ error: e instanceof RpcError && REFUSALS.includes(e.message) ? t('files.error.' + e.message) : messageOf(e) });
 /**
  * A chat opened again so soon is not read again: its page came a moment ago and the chat is followed, so what
  * happens there comes as events. Switching the views quickly made a reading per chat per switch and ran into the
@@ -1007,18 +1010,18 @@ export function createSession(options: SessionOptions): Session {
     machineWatchClose: watch => client.machineWatchClose(watch).catch((e: unknown) => ({ error: messageOf(e) })),
     machineWatcherForget: (id, member, kind) => client.machineWatcherForget(id, member, kind).catch((e: unknown) => ({ error: messageOf(e) })),
     machineAct: (context, id, action) => client.machineAct(context, id, action).catch((e: unknown) => ({ error: messageOf(e) })),
-    explorerSources: context => client.explorerSources(context).catch((e: unknown) => ({ error: messageOf(e) })),
-    explorerList: (source, paths) => client.explorerList(source, paths).catch((e: unknown) => ({ error: messageOf(e) })),
-    explorerRead: (source, path, consent) => client.explorerRead(source, path, consent).catch((e: unknown) => ({ error: messageOf(e) })),
-    explorerFind: (source, query) => client.explorerFind(source, query).catch((e: unknown) => ({ error: messageOf(e) })),
-    gitRepos: source => client.gitRepos(source).catch((e: unknown) => ({ error: messageOf(e) })),
-    gitStatus: (source, repo) => client.gitStatus(source, repo).catch((e: unknown) => ({ error: messageOf(e) })),
-    gitDiff: (source, repo, path, base, consent, o) => client.gitDiff(source, repo, path, base, consent, o).catch((e: unknown) => ({ error: messageOf(e) })),
-    gitLog: (source, repo, o) => client.gitLog(source, repo, o).catch((e: unknown) => ({ error: messageOf(e) })),
-    gitCommit: (source, repo, revision) => client.gitCommit(source, repo, revision).catch((e: unknown) => ({ error: messageOf(e) })),
-    gitFile: (source, repo, path, revision, consent) => client.gitFile(source, repo, path, revision, consent).catch((e: unknown) => ({ error: messageOf(e) })),
-    gitCreate: source => client.gitCreate(source).catch((e: unknown) => ({ error: messageOf(e) })),
-    gitDrop: (source, agreed) => client.gitDrop(source, agreed).catch((e: unknown) => ({ error: messageOf(e) })),
+    explorerSources: context => client.explorerSources(context).catch(sourceError),
+    explorerList: (source, paths) => client.explorerList(source, paths).catch(sourceError),
+    explorerRead: (source, path, consent) => client.explorerRead(source, path, consent).catch(sourceError),
+    explorerFind: (source, query) => client.explorerFind(source, query).catch(sourceError),
+    gitRepos: source => client.gitRepos(source).catch(sourceError),
+    gitStatus: (source, repo) => client.gitStatus(source, repo).catch(sourceError),
+    gitDiff: (source, repo, path, base, consent, o) => client.gitDiff(source, repo, path, base, consent, o).catch(sourceError),
+    gitLog: (source, repo, o) => client.gitLog(source, repo, o).catch(sourceError),
+    gitCommit: (source, repo, revision) => client.gitCommit(source, repo, revision).catch(sourceError),
+    gitFile: (source, repo, path, revision, consent) => client.gitFile(source, repo, path, revision, consent).catch(sourceError),
+    gitCreate: source => client.gitCreate(source).catch(sourceError),
+    gitDrop: (source, agreed) => client.gitDrop(source, agreed).catch(sourceError),
     machines: context => client.machines(context).catch((e: unknown) => ({ error: messageOf(e) })),
     browserTabs: context => client.browserTabs(context).catch((e: unknown) => ({ error: messageOf(e) })),
     browserTabAct: (context, id, action) => client.browserTabAct(context, id, action).catch((e: unknown) => ({ error: messageOf(e) })),

@@ -35,7 +35,7 @@ export const projectOfContext = (context: string): number | null => (context.sta
 export type FilePane = { view: 'text' | 'history'; source: string; path: string } | CommitPane;
 /** A commit: the path is that of its repository, or of a file in it, which is then shown first. */
 export type CommitPane = { view: 'commit'; hash: string; source: string; path: string };
-const FILE = /^file:(text|history|commit\.[0-9a-f]{40,64}):(sandbox:(?:member:\d{1,10}|global|project:\d{1,10})):\/(.*)$/s;
+const FILE = /^file:(text|history|commit\.[0-9a-f]{40,64}):((?:sandbox|machine:\d{1,10}):(?:member:\d{1,10}|global|project:\d{1,10})):\/(.*)$/s;
 
 /** The file of a pane; null — the pane is something else. */
 export function filePaneOf(chat: unknown): FilePane | null {

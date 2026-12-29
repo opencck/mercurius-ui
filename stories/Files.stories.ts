@@ -67,7 +67,7 @@ const states: Record<string, GitStatus> = {
 };
 const answers: Partial<Record<keyof Session, unknown>> = {
   agent: computed(() => ({ connection: 'online', panels: {}, member: { id: 1 }, features: ['explorer', 'explorer.git', 'explorer.history'] })), has: () => true,
-  explorerSources: () => Promise.resolve([{ id: 'sandbox:project:3', kind: 'sandbox', online: true }]),
+  explorerSources: () => Promise.resolve([{ id: 'sandbox:project:3', kind: 'sandbox', online: true }, { id: 'machine:7:project:3', kind: 'machine', online: true, name: 'workstation' }, { id: 'machine:8:project:3', kind: 'machine', online: false, name: 'laptop', why: 'offline' }]),
   explorerList: (_s: string, paths: string[]) => Promise.resolve(paths.map(path => ({ path, state: 'ready', repo: false, more: 0, items: ({
     '': [['src', 'folder'], ['docs', 'folder'], ['node_modules', 'folder'], ['packages', 'folder'], ['site', 'folder'], ['README.md', 'file'], ['conflict.php', 'file'], ['LICENSE', 'file']],
     'src': [['files', 'folder'], ['new.ts', 'file'], ['main.ts', 'file']], 'src/files': [['FileTree.vue', 'file'], ['tree.ts', 'file']], 'docs': [['a.md', 'file']], 'packages': [['editor', 'folder']], 'packages/editor': [['package.json', 'file']],

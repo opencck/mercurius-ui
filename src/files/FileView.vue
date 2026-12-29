@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { copyText } from '../app/copy.js';
 import { isAudio, isAudioType, isImage, isImageType, isVideoType, MAX_TEXT, textOf, type Images } from '../app/images.js';
@@ -337,6 +338,7 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
       <button type="button" class="min-w-0 flex-1 truncate text-start hover:text-default" :title="t(copied ? 'files.copied' : 'files.copyPath')" data-file-path @click="copyPath">
         <span v-for="(f, i) in folders" :key="i">{{ f }}<span class="text-dimmed">/</span></span><span class="text-default">{{ plainName(file.path) }}</span>
       </button>
+      <UIcon v-if="file.source.startsWith('machine:')" name="i-lucide-laptop" class="size-3.5 shrink-0" role="img" :title="t('files.onMachine')" :aria-label="t('files.onMachine')" data-file-machine />
       <span v-if="copied" class="shrink-0" role="status">{{ t('files.copied') }}</span>
       <span class="hidden shrink-0 sm:inline">{{ facts }}</span>
       <UButton v-if="hasHistory" size="xs" color="neutral" variant="ghost" icon="i-lucide-history" :aria-label="t('commits.ofFile')" :title="t('commits.ofFile')" data-file-history @click="emit('open', paneOfFile({ view: 'history', source: file.source, path: file.path }), 'stay')" />

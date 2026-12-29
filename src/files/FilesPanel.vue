@@ -18,6 +18,7 @@ import FileTree from './FileTree.vue';
 import { createExplorer, type Explorer } from './explorer.js';
 import { shareGit, type GitPlace, type RepoOnScreen, type RowLook } from './git.js';
 import { setLook, useLook } from './look.js';
+import { chooseSource, useSources } from './source.js';
 import { pathForText, plainName, plainText } from './names.js';
 import { parentOf, type Folder, type TreeRow } from './tree.js';
 import './files.css';
@@ -42,43 +43,21 @@ const emit = defineEmits<{ open: [pane: string, how: 'preview' | 'stay' | 'besid
 const FIND_AFTER = 250;
 const FIND_FROM = 2;
 
-const sources = ref<SourceRow[]>([]);
-const source = ref<string | null>(null);
+const { rows: sources, source, row: sourceRow, error: failed, read: readSources } = useSources(props.session, () => props.context);
+const sourceName = (s: SourceRow): string => (s.kind === 'sandbox' ? t('files.sandbox') : plainText(s.name ?? '')) + (s.why === undefined ? '' : ' — ' + t('files.why.' + s.why));
 const tree = shallowRef<Explorer | null>(null);
 const selected = ref<string | null>(null);
-const failed = ref('');
 const query = ref('');
 const found = shallowRef<SourceFound | { error: string } | null>(null);
 const root = ref<HTMLElement | null>(null);
 const online = computed(() => props.session.agent.value.connection === 'online');
 
-async function readSources(): Promise<void> {
-  const context = props.context;
-  const got = await props.session.explorerSources(context);
-  if (context !== props.context) {
-    return;
-  }
-  if ('error' in got) {
-    failed.value = got.error;
-    return;
-  }
-  failed.value = '';
-  sources.value = got;
-  if (!got.some(s => s.id === source.value)) {
-    source.value = got[0]?.id ?? null;
-  }
-}
-watch(() => props.context, () => {
-  sources.value = [];
-  source.value = null;
-  void readSources();
-}, { immediate: true });
 watch(source, (id) => {
   tree.value?.dispose();
   selected.value = null;
   query.value = '';
   tree.value = id === null ? null : createExplorer({ source: id, list: (s, paths) => props.session.explorerList(s, paths) });
-}, { flush: 'sync' });
+}, { immediate: true, flush: 'sync' });
 
 // --- git: the states of the rows, the changed files alone, the line at the bottom
 // spec: brief/client-app.md#git-в-обозревателе (main repository)
@@ -200,8 +179,9 @@ function refresh(): void {
 }
 // spec: brief/client-app.md#события-панелей (main repository) — the server tells when files of the context changed
 watch(() => props.session.agent.value.panels['files:' + props.context], refresh);
-watch(online, (now) => {
-  if (now) {
+// a machine that came back is read again; one that went away leaves its tree as it was
+watch([online, () => sourceRow.value?.why] as const, ([now, why]) => {
+  if (now && why === undefined) {
     refresh();
   }
 });
@@ -318,8 +298,8 @@ useMenu(root, (target) => {
 <template>
   <div ref="root" class="flex h-full min-h-0 flex-col" :data-files-panel="context">
     <div class="flex shrink-0 items-center gap-1 px-2 py-1">
-      <select v-if="sources.length > 1" v-model="source" class="max-w-32 rounded border border-default bg-default px-1 py-1 text-xs" :aria-label="t('files.source')" data-files-source>
-        <option v-for="s in sources" :key="s.id" :value="s.id">{{ t('files.sandbox') }}</option>
+      <select v-if="sources.length > 1" :value="source" class="max-w-32 rounded border border-default bg-default px-1 py-1 text-xs" :aria-label="t('files.source')" :title="t('files.source')" data-files-source @change="chooseSource(context, ($event.target as HTMLSelectElement).value)">
+        <option v-for="s in sources" :key="s.id" :value="s.id" :disabled="s.why !== undefined && s.id !== source">{{ sourceName(s) }}</option>
       </select>
       <SearchField v-model="query" class="flex-1" :placeholder="t('files.find')" name="files-search" />
       <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :aria-label="t('files.refresh')" :title="t('files.refresh')" data-files-refresh @click="refresh" />
@@ -333,6 +313,7 @@ useMenu(root, (target) => {
       </button>
     </div>
     <p v-if="!online" class="shrink-0 px-3 py-0.5 text-xs text-warning" role="status">{{ t('state.offline') }}</p>
+    <p v-else-if="sourceRow?.why !== undefined" class="shrink-0 px-3 py-0.5 text-xs text-warning" role="status" data-files-why>{{ sourceName(sourceRow) }}</p>
     <p v-if="failed !== '' || (tree !== null && tree.error.value !== '')" class="shrink-0 px-3 py-0.5 text-xs text-error" role="alert" data-files-error>{{ failed || tree?.error.value }}</p>
     <div v-if="searching" class="min-h-0 flex-1 overflow-y-auto" data-files-found>
       <p v-if="found === null" class="px-3 py-1 text-sm text-muted">{{ t('loading') }}</p>
