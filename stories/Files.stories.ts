@@ -84,7 +84,7 @@ const commits = Array.from({ length: 60 }, (_, i) => ({
   refs: i === 0 ? [{ kind: 'head', name: 'master' }, { kind: 'tag', name: 'v0.20.23' }] : i === 2 ? [{ kind: 'remote', name: 'origin/master' }] : [],
 }));
 Object.assign(answers, {
-  gitLog: (_s: string, _r: string, o: { skip: number; query: string }) => Promise.resolve({ from: clean.head, more: o.skip === 0, items: commits.slice(o.skip, o.skip + 40).filter(c => c.subject.includes(o.query)) }),
+  gitLog: (_s: string, _r: string, o: { skip: number; query: string }) => Promise.resolve({ from: clean.head, more: o.skip === 0, late: false, items: commits.slice(o.skip, o.skip + 40).filter(c => c.subject.includes(o.query)) }),
   gitCommit: (_s: string, _r: string, hash: string) => Promise.resolve({ ...commits.find(c => c.hash === hash)!, message: 'feat(files): show git in the explorer\n\n- the letters of the states, the changed files alone\n- the changes of a file over its text', cut: false, more: false, files: [
     { path: 'src/files/FileTree.vue', state: 'modified', from: null, added: 2, removed: 2 }, { path: 'src/new.ts', state: 'added', from: null, added: 20, removed: 0 }, { path: 'old.txt', state: 'deleted', from: null, added: 0, removed: 2 },
     { path: 'docs/b.md', state: 'renamed', from: 'docs/a.md', added: 1, removed: 1 }, { path: 'logo.png', state: 'modified', from: null, added: null, removed: null }] }),

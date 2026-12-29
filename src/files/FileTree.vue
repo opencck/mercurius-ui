@@ -48,7 +48,7 @@ const height = ref(0);
 const rows = computed(() => rowsOfTree(props.folders, props.open));
 const from = computed(() => Math.max(0, Math.min(rows.value.length, Math.floor(top.value / ROW)) - OVERSCAN));
 const shown = computed(() => rows.value.slice(from.value, Math.ceil((top.value + height.value) / ROW) + OVERSCAN).map((row, i) => ({ row, at: from.value + i, look: props.look?.(row) })));
-const at = computed(() => (props.selected === null ? -1 : rows.value.findIndex(r => r.key === props.selected)));
+const at = computed(() => (props.selected === null ? -1 : rows.value.findIndex(r => 'name' in r && r.path === props.selected)));
 
 let stop: (() => void) | undefined;
 onMounted(() => {

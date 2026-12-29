@@ -27,7 +27,7 @@ export type GitCommitRow = {
   path: string | null;
 };
 /** `from` — the commit the list begins with; the next pages are asked for with it */
-export type GitLog = { from: string; more: boolean; items: GitCommitRow[] };
+export type GitLog = { from: string; more: boolean; /** the server did not get to the end: what is not there may be */ late: boolean; items: GitCommitRow[] };
 export type GitCommitFile = { path: string; state: GitFileState; from: string | null; /** lines; null — not a text */ added: number | null; removed: number | null };
 export type GitCommit = GitCommitRow & { message: string; cut: boolean; more: boolean; files: GitCommitFile[] };
 /** a file as it was; `text` null — not a text, or too long */
@@ -36,6 +36,8 @@ export type GitLogWish = { path: string; from: string; skip: number; query: stri
 
 const REFS: readonly string[] = ['head', 'branch', 'remote', 'tag'];
 const MAX_COMMITS = 100;
+/** the last second a Date may have: a commit names any */
+const MAX_TIME = 8_640_000_000_000;
 const MAX_MESSAGE = 20_000;
 /** a whole hash: nothing else names a commit in a request or in a pane */
 export const isHash = (v: unknown): v is string => typeof v === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(v);
@@ -99,7 +101,7 @@ export function decodeGitDeed(v: unknown): GitDeed | null {
 
 function rowOf(v: unknown): GitCommitRow | null {
   return !isObj(v) || !isHash(v.hash) ? null : {
-    hash: v.hash, parents: (Array.isArray(v.parents) ? v.parents.slice(0, 100) : []).filter(isHash), author: text(v.author), mail: text(v.mail), at: count(v.at), subject: text(v.subject, 300),
+    hash: v.hash, parents: (Array.isArray(v.parents) ? v.parents.slice(0, 100) : []).filter(isHash), author: text(v.author), mail: text(v.mail), at: Math.min(count(v.at), MAX_TIME), subject: text(v.subject, 300),
     path: isSourcePath(v.path) ? v.path : null,
     refs: (Array.isArray(v.refs) ? v.refs.slice(0, 20) : []).flatMap((r: unknown) => (isObj(r) && typeof r.kind === 'string' && REFS.includes(r.kind) && text(r.name) !== '' ? [{ kind: r.kind as GitRef['kind'], name: text(r.name) }] : [])),
   };
@@ -107,7 +109,7 @@ function rowOf(v: unknown): GitCommitRow | null {
 
 export function decodeLog(v: unknown): GitLog | null {
   return !isObj(v) || !Array.isArray(v.items) || (v.from !== '' && !isHash(v.from)) ? null
-    : { from: v.from, more: v.more === true, items: v.items.slice(0, MAX_COMMITS).flatMap(i => rowOf(i) ?? []) };
+    : { from: v.from, more: v.more === true, late: v.late === true, items: v.items.slice(0, MAX_COMMITS).flatMap(i => rowOf(i) ?? []) };
 }
 
 export function decodeCommit(v: unknown): GitCommit | null {

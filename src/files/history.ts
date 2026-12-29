@@ -11,6 +11,8 @@ export interface History {
   readonly more: Readonly<Ref<boolean>>;
   readonly reading: Readonly<Ref<boolean>>;
   readonly error: Readonly<Ref<string>>;
+  /** the last page is not all there is: the server ran out of time */
+  readonly late: Readonly<Ref<boolean>>;
   /** the commit the list begins with; '' — nothing was read, or there are no commits */
   readonly from: Readonly<Ref<string>>;
   start(query: string, by: 'text' | 'author'): Promise<void>;
@@ -25,6 +27,7 @@ export function createHistory(log: (o: Wish) => Promise<GitLog | { error: string
   const more = ref(false);
   const reading = ref(false);
   const error = ref('');
+  const late = ref(false);
   const from = ref('');
   let turn = 0;
   let wish: Pick<Wish, 'query' | 'by'> = { query: '', by: 'text' };
@@ -43,12 +46,13 @@ export function createHistory(log: (o: Wish) => Promise<GitLog | { error: string
       return;
     }
     error.value = '';
+    late.value = got.late;
     from.value = got.from;
     items.value = first ? got.items : [...items.value, ...got.items];
     more.value = got.more && got.items.length > 0 && items.value.length < MAX_SKIP;
   }
   return {
-    items, more, reading, error, from,
+    items, more, reading, error, late, from,
     start(query, by) {
       wish = { query, by };
       return read(true);

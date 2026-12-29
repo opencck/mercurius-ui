@@ -60,7 +60,8 @@ export function rowsOfTree(folders: ReadonlyMap<string, Folder>, open: ReadonlyS
           add(at, depth + 1);
         }
       } else {
-        out.push({ key: at, kind: entry.kind, path: at, depth, name: entry.name, entry });
+        // a commit may put a file in the place of a folder: the rows are two
+        out.push({ key: `file:${at}`, kind: entry.kind, path: at, depth, name: entry.name, entry });
       }
     }
     if (folder.more > 0) {

@@ -34,8 +34,8 @@ afterEach(() => {
 describe('what the server tells of commits', () => {
   it('is checked field by field', () => {
     const good = { hash: hash('a'), parents: [hash('b'), 'x'], author: 'A', mail: 'm', at: 5, refs: [{ kind: 'tag', name: 'v1' }, { kind: 'evil', name: 'x' }], subject: 's', path: 'a.txt' };
-    expect(decodeLog({ from: hash('a'), more: true, items: [good, { ...good, hash: 'main' }, { ...good, path: '../x' }] })).toEqual({
-      from: hash('a'), more: true, items: [{ ...good, parents: [hash('b')], refs: [{ kind: 'tag', name: 'v1' }] }, { ...good, parents: [hash('b')], refs: [{ kind: 'tag', name: 'v1' }], path: null }],
+    expect(decodeLog({ from: hash('a'), more: true, late: false, items: [good, { ...good, hash: 'main' }, { ...good, path: '../x' }] })).toEqual({
+      from: hash('a'), more: true, late: false, items: [{ ...good, parents: [hash('b')], refs: [{ kind: 'tag', name: 'v1' }] }, { ...good, parents: [hash('b')], refs: [{ kind: 'tag', name: 'v1' }], path: null }],
     });
     expect(decodeLog({ from: '--all', items: [] })).toBeNull();
     expect(decodeCommit({ ...good, message: 's\n\nb', cut: false, more: false, files: [{ path: 'a', state: 'renamed', from: 'b', added: 1, removed: null }, { path: '/etc', state: 'added' }, { path: 'c', state: '?' }] })?.files)
@@ -59,7 +59,7 @@ describe('panes of commits', () => {
 
 describe('the list of commits', () => {
   it('goes on from the commit it began with, and starts anew for a search', async () => {
-    const log = vi.fn((o: { from: string; skip: number; query: string }) => Promise.resolve<GitLog | { error: string }>({ from: hash('a'), more: o.skip === 0, items: [row(o.skip === 0 ? 'a' : 'b')] }));
+    const log = vi.fn((o: { from: string; skip: number; query: string }) => Promise.resolve<GitLog | { error: string }>({ from: hash('a'), more: o.skip === 0, late: false, items: [row(o.skip === 0 ? 'a' : 'b')] }));
     const h = createHistory(log);
     await h.start('', 'text');
     await h.next();
@@ -70,10 +70,20 @@ describe('the list of commits', () => {
     log.mockImplementationOnce(() => new Promise(r => (late = r)));
     void h.start('old', 'text');
     await h.start('new', 'author');
-    late({ from: hash('c'), more: false, items: [row('c')] });
+    late({ from: hash('c'), more: false, late: false, items: [row('c')] });
     await settle();
     expect(h.items.value.map(i => i.hash)).toEqual([hash('a')]);
     expect(log.mock.calls.at(-1)![0]).toMatchObject({ query: 'new', by: 'author', from: '', skip: 0 });
+  });
+
+  it('says when the server did not get to the end, and shows a date a commit made up', async () => {
+    const view = mount(HistoryPanel, { props: { session: session([row('a')], { late: true }), context: 'project:3' }, global, attachTo: document.body });
+    await settle();
+    expect(view.find('[data-history-none]').exists()).toBe(false);
+    expect(decodeLog({ from: hash('a'), more: true, late: true, items: [{ ...row('a'), at: 99_999_999_999_999 }] })).toMatchObject({ late: true, items: [{ at: 8_640_000_000_000 }] });
+    const none = mount(HistoryPanel, { props: { session: session([], { late: true }), context: 'project:3' }, global, attachTo: document.body });
+    await settle();
+    expect(none.get('[data-history-none]').text()).toContain('not all the commits');
   });
 
   it('puts files into folders', () => {
@@ -84,13 +94,13 @@ describe('the list of commits', () => {
 });
 
 /** a source with a repository in the root and one inside */
-function session(items: GitCommitRow[], o: { repos?: string[]; head?: string } = {}) {
+function session(items: GitCommitRow[], o: { repos?: string[]; head?: string; late?: boolean } = {}) {
   const s = fakeSession({});
   const main = s.state.value.agents.main!;
   s.state.value = { ...s.state.value, agents: { ...s.state.value.agents, main: { ...main, features: [...main.features, 'explorer', 'explorer.git', 'explorer.history'] } } };
   s.calls.gitRepos.mockImplementation(() => Promise.resolve({ items: (o.repos ?? ['', 'web']).map(path => ({ path, kind: 'repository' as const, branch: 'master', head: 'abc' })), off: false, make: false }));
   s.calls.gitStatus.mockImplementation(() => Promise.resolve({ branch: 'master', head: o.head ?? hash('a'), upstream: '', ahead: 0, behind: 0, items: [], ignored: [], snapshots: [], more: false }));
-  s.calls.gitLog.mockImplementation(() => Promise.resolve({ from: items[0]?.hash ?? '', more: false, items }));
+  s.calls.gitLog.mockImplementation(() => Promise.resolve({ from: items[0]?.hash ?? '', more: false, late: o.late === true, items }));
   return s;
 }
 

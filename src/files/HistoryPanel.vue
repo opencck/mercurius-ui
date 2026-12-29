@@ -215,7 +215,7 @@ const ICONS: Record<GitRef['kind'], string> = { head: 'i-lucide-git-branch', bra
         <UButton v-if="file !== undefined" size="xs" color="neutral" variant="ghost" icon="i-lucide-file-diff" :aria-label="t('commits.compare')" :title="t('commits.compare')" data-commit-compare @click.stop="compare(c)" @dblclick.stop />
       </div>
       <p v-if="history === null || (history.reading.value && items.length === 0)" class="px-3 py-1 text-sm text-muted">{{ t('loading') }}</p>
-      <p v-else-if="items.length === 0 && history.error.value === ''" class="px-3 py-1 text-sm text-muted" data-history-none>{{ t(query.trim() === '' ? 'commits.none' : 'commits.nothing') }}</p>
+      <p v-else-if="items.length === 0 && history.error.value === ''" class="px-3 py-1 text-sm text-muted" data-history-none>{{ t(history.late.value ? 'commits.late' : query.trim() === '' ? 'commits.none' : 'commits.nothing') }}</p>
       <UButton v-else-if="history.more.value" class="m-2" size="xs" color="neutral" variant="soft" :loading="history.reading.value" data-history-more @click="history.next()">{{ t('commits.more') }}</UButton>
     </div>
   </div>
