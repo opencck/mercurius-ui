@@ -21,7 +21,7 @@ import './words.js';
 // a card with what is known of it. A place of secrets is shown only after a question, and the answer lives as long as
 // the tab shows this file. Nothing of the file is run, and its bytes are kept nowhere else.
 // spec: brief/client-app.md#вкладка-файла-и-редактор (main repository)
-// spec: brief/client-app.md#места-секретов (main repository)
+// spec: brief/client-app.md#места-секретов-в-обозревателе (main repository)
 const props = defineProps<{
   session: Session;
   file: FilePane;

@@ -1,5 +1,5 @@
 // The name of a file as a person may read it: hidden characters are shown as marks, so a name does not pass for another.
-// spec: brief/client-app.md#места-секретов (main repository)
+// spec: brief/client-app.md#места-секретов-в-обозревателе (main repository)
 import { drawnOf } from '@opencck/mercurius-editor';
 import { nameOfPath } from '../panes/panes.js';
 
