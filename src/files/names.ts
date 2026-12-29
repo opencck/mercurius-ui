@@ -12,7 +12,7 @@ export const plainName = (path: string): string => plainText(nameOfPath(path));
 export const plainMessage = (text: string): string => text.split('\n').map(plainText).join('\n');
 
 /** What the tab of a file or of a commit is called. */
-export const titleOfFile = (f: FilePane): string => (f.view === 'commit' ? f.hash.slice(0, 8) : plainName(f.path) + (f.view === 'history' ? ' · ' + t('commits.title') : ''));
+export const titleOfFile = (f: FilePane): string => (f.view === 'commit' ? f.hash.slice(0, 8) : f.view === 'compare' ? f.from.slice(0, 8) + '…' + f.to.slice(0, 8) : plainName(f.path) + (f.view === 'history' ? ' · ' + t('commits.title') : ''));
 
 /** A path as it goes into a text the person writes: no control characters, so it cannot send or break anything. */
 // eslint-disable-next-line no-control-regex

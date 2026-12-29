@@ -6,7 +6,7 @@
 import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-models.js';
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type GitAccesses, type GitActed, type GitAuthor, type GitOp, type GitRemotes, type GitDeed, type GitCommit, GitDiff, GitLog, GitLogWish, GitOldFile, type GitRepos, type GitStatus, type SourceEdited, type SourceFile, type SourceFolder, type SourceFound, type SourceRow, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
+  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type GitAccesses, type GitActed, type GitAuthor, type GitOp, type GitRemotes, type GitDeed, type GitBlame, GitBranches, GitCommit, GitCompare, GitDiff, GitLog, GitLogWish, GitOldFile, type GitRepos, type GitStatus, type SourceEdited, type SourceFile, type SourceFolder, type SourceFound, type SourceRow, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectMade, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type Withdrawn, type SidebarNodes, type State, type RunSteps, type StepDetail,
   type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen, type BrowserTabAction, type BrowserTabRow,
 } from '../protocol/index.js';
@@ -228,6 +228,10 @@ export interface Session {
   gitDiff(source: string, repo: string, path: string, base: string, consent?: boolean, o?: { revision?: string; from?: string }): Promise<GitDiff | { error: string }>;
   gitLog(source: string, repo: string, o: GitLogWish): Promise<GitLog | { error: string }>;
   gitCommit(source: string, repo: string, revision: string): Promise<GitCommit | { error: string }>;
+  /** `explorer.branches` in the features */
+  gitBranches(source: string, repo: string): Promise<GitBranches | { error: string }>;
+  gitCompare(source: string, repo: string, from: string, to: string): Promise<GitCompare | { error: string }>;
+  gitBlame(source: string, repo: string, path: string, consent?: boolean): Promise<GitBlame | { error: string }>;
   gitFile(source: string, repo: string, path: string, revision: string, consent?: boolean): Promise<GitOldFile | { error: string }>;
   gitCreate(source: string): Promise<GitDeed | { error: string }>;
   gitDrop(source: string, agreed?: boolean): Promise<GitDeed | { error: string }>;
@@ -1037,6 +1041,9 @@ export function createSession(options: SessionOptions): Session {
     gitDiff: (source, repo, path, base, consent, o) => client.gitDiff(source, repo, path, base, consent, o).catch(sourceError),
     gitLog: (source, repo, o) => client.gitLog(source, repo, o).catch(sourceError),
     gitCommit: (source, repo, revision) => client.gitCommit(source, repo, revision).catch(sourceError),
+    gitBranches: (source, repo) => client.gitBranches(source, repo).catch(sourceError),
+    gitCompare: (source, repo, from, to) => client.gitCompare(source, repo, from, to).catch(sourceError),
+    gitBlame: (source, repo, path, consent) => client.gitBlame(source, repo, path, consent).catch(sourceError),
     gitFile: (source, repo, path, revision, consent) => client.gitFile(source, repo, path, revision, consent).catch(sourceError),
     gitCreate: source => client.gitCreate(source).catch(sourceError),
     gitDrop: (source, agreed) => client.gitDrop(source, agreed).catch(sourceError),

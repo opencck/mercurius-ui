@@ -203,7 +203,7 @@ function chatMenu(chat: string): MenuSections {
   if (file !== null) {
     return [[
       ...(chat === previewFile.value ? [{ label: t('files.keep'), icon: 'i-lucide-pin', run: () => { previewFile.value = null; } }] : []),
-      file.view === 'commit' ? { label: t('commits.copyHash'), icon: 'i-lucide-copy', run: () => void copyText(file.hash) }
+      file.view === 'commit' || file.view === 'compare' ? { label: t('commits.copyHash'), icon: 'i-lucide-copy', run: () => void copyText(file.view === 'commit' ? file.hash : file.to) }
         : { label: t('files.copyPath'), icon: 'i-lucide-copy', run: () => void copyText(file.path) },
     ], windowItems(props.win, chat, titleOf)].filter(s => s.length > 0);
   }
@@ -734,7 +734,7 @@ watch(activeChat, (chat) => {
 const treeTab = computed(() => {
   const file = narrow.value ? filePaneOf(activeChat.value) : null;
   const panel = (kind: PaneKind) => env.value?.panes.find(p => paneKindOf(p.chat) === kind);
-  return file === null ? null : (file.view === 'commit' ? panel('commits') : undefined) ?? panel('files') ?? null;
+  return file === null ? null : (file.view === 'commit' || file.view === 'compare' ? panel('commits') : undefined) ?? panel('files') ?? null;
 });
 useBack(() => treeTab.value !== null, () => {
   tab.value = treeTab.value?.id ?? tab.value;

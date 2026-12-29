@@ -27,6 +27,8 @@ export interface GitPlace {
   readonly make: Readonly<Ref<boolean>>;
   /** the member may change the repositories */
   readonly act: Readonly<Ref<boolean>>;
+  /** branches, their comparison and the authors of lines may be asked for */
+  readonly branches: Readonly<Ref<boolean>>;
   /** why the last reading failed; '' — it did not */
   readonly error: Readonly<Ref<string>>;
   /** Which repositories somebody looks at, by their paths; returns the word that they do no more. */
@@ -75,6 +77,7 @@ export function createGit(o: { repos: () => Promise<GitRepos | { error: string }
   const off = ref(false);
   const make = ref(false);
   const act = ref(false);
+  const branches = ref(false);
   const error = ref('');
   const needs = new Set<(repo: string) => boolean>();
   let gone = false;
@@ -101,7 +104,7 @@ export function createGit(o: { repos: () => Promise<GitRepos | { error: string }
         error.value = got.error;
       } else {
         const before = new Map(repos.value.map(r => [r.path, r]));
-        [error.value, off.value, make.value, act.value, known.value] = ['', got.off, got.make, got.act === true, true];
+        [error.value, off.value, make.value, act.value, branches.value, known.value] = ['', got.off, got.make, got.act === true, got.branches === true, true];
         repos.value = got.items.map(r => ({ ...r, status: before.get(r.path)?.status ?? null, readAt: before.get(r.path)?.readAt ?? 0 }));
       }
     }
@@ -222,7 +225,7 @@ export function createGit(o: { repos: () => Promise<GitRepos | { error: string }
 
   refresh();
   return {
-    repos, known, off, make, act, error, refresh, fill,
+    repos, known, off, make, act, branches, error, refresh, fill,
     use(n) {
       needs.add(n);
       fill();

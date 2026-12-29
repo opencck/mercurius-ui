@@ -6,7 +6,7 @@ import { int, isObj, str } from './guard.js';
 
 export type GitRepo = { path: string; kind: 'repository' | 'submodule' | 'created'; branch: string; head: string };
 /** `off` — the folder is marked to have none; `make` — the member may make one here; `act` — may change those that are */
-export type GitRepos = { items: GitRepo[]; off: boolean; make: boolean; act?: boolean };
+export type GitRepos = { items: GitRepo[]; off: boolean; make: boolean; act?: boolean; /** branches, their comparison and the authors of lines may be asked for */ branches?: boolean };
 export type GitFileState = 'modified' | 'added' | 'deleted' | 'renamed' | 'copied' | 'untracked' | 'conflict';
 /** a path that ends with a slash is a repository inside that is no submodule */
 export type GitItem = { path: string; index: GitFileState | null; work: GitFileState | null; from: string | null };
@@ -34,7 +34,15 @@ export type GitCommitFile = { path: string; state: GitFileState; from: string | 
 export type GitCommit = GitCommitRow & { message: string; cut: boolean; more: boolean; files: GitCommitFile[] };
 /** a file as it was; `text` null — not a text, or too long */
 export type GitOldFile = { consent: boolean; size: number; text: string | null };
-export type GitLogWish = { path: string; from: string; skip: number; query: string; by: 'text' | 'author' };
+/** `all` — of every branch; `without` — a commit: what it has behind it is left out */
+export type GitLogWish = { path: string; from: string; skip: number; query: string; by: 'text' | 'author'; all?: boolean; without?: string };
+export type GitBranch = { kind: 'branch' | 'remote' | 'tag'; name: string; hash: string; /** seconds */ at: number; subject: string; head: boolean };
+export type GitBranches = { items: GitBranch[]; more: boolean };
+/** `base` — the last commit both have, null — there is none; `ahead` null — not counted in time */
+export type GitCompare = { base: string | null; ahead: number | null; behind: number | null; files: GitCommitFile[]; more: boolean };
+export type GitLineCommit = { hash: string; author: string; mail: string; /** seconds */ at: number; subject: string };
+/** `lines` — the first line from 1, how many, which commit; -1 — not in a commit yet */
+export type GitBlame = { consent: boolean; /** the server did not get to the end */ late: boolean; commits: GitLineCommit[]; lines: [number, number, number][] };
 
 /** What a person does to a repository (`git.act`); `remotes`, `accesses` and `access` have answers of their own. */
 export type GitOp = 'stage' | 'unstage' | 'restore' | 'commit' | 'remote.set' | 'remote.drop' | 'fetch' | 'pull' | 'push';
@@ -62,6 +70,8 @@ const MAX_REPOS = 50;
 const MAX_ITEMS = 5001;
 const MAX_SNAPSHOTS = 20;
 const MAX_PATCH = 600_000;
+const MAX_BRANCHES = 300;
+const MAX_RUNS = 20_000;
 
 const stateOf = (v: unknown): GitFileState | null => (typeof v === 'string' && STATES.includes(v) ? (v as GitFileState) : null);
 const count = (v: unknown): number => int(v, 0) ?? 0;
@@ -71,7 +81,7 @@ const isGitPath = (v: unknown): v is string => typeof v === 'string' && isSource
 
 export function decodeRepos(v: unknown): GitRepos | null {
   return !isObj(v) || !Array.isArray(v.items) ? null : {
-    off: v.off === true, make: v.make === true, act: v.act === true,
+    off: v.off === true, make: v.make === true, act: v.act === true, branches: v.branches === true,
     items: v.items.slice(0, MAX_REPOS).flatMap((r: unknown) => (isObj(r) && (r.path === '' || isSourcePath(r.path)) && typeof r.kind === 'string' && KINDS.includes(r.kind)
       ? [{ path: r.path, kind: r.kind as GitRepo['kind'], branch: text(r.branch), head: text(r.head, 64) }] : [])),
   };
@@ -113,6 +123,11 @@ export function decodeGitDeed(v: unknown): GitDeed | null {
   return isObj(v) && (v.state === 'done' || v.state === 'not_here' || v.state === 'asks') ? { state: v.state, commits: count(v.commits), remotes: count(v.remotes) } : null;
 }
 
+const filesOf = (v: unknown): GitCommitFile[] => (Array.isArray(v) ? v.slice(0, MAX_ITEMS) : []).flatMap((f: unknown) => {
+  const state = isObj(f) ? stateOf(f.state) : null;
+  return !isObj(f) || state === null || !isSourcePath(f.path) ? [] : [{ path: f.path, state, from: isSourcePath(f.from) ? f.from : null, added: int(f.added, 0), removed: int(f.removed, 0) }];
+});
+
 function rowOf(v: unknown): GitCommitRow | null {
   return !isObj(v) || !isHash(v.hash) ? null : {
     hash: v.hash, parents: (Array.isArray(v.parents) ? v.parents.slice(0, 100) : []).filter(isHash), author: text(v.author), mail: text(v.mail), at: Math.min(count(v.at), MAX_TIME), subject: text(v.subject, 300),
@@ -130,9 +145,40 @@ export function decodeCommit(v: unknown): GitCommit | null {
   const row = rowOf(v);
   return row === null || !isObj(v) ? null : {
     ...row, message: text(v.message, MAX_MESSAGE), cut: v.cut === true, more: v.more === true,
-    files: (Array.isArray(v.files) ? v.files.slice(0, MAX_ITEMS) : []).flatMap((f: unknown) => {
-      const state = isObj(f) ? stateOf(f.state) : null;
-      return !isObj(f) || state === null || !isSourcePath(f.path) ? [] : [{ path: f.path, state, from: isSourcePath(f.from) ? f.from : null, added: int(f.added, 0), removed: int(f.removed, 0) }];
+    files: filesOf(v.files),
+  };
+}
+
+export function decodeBranches(v: unknown): GitBranches | null {
+  return !isObj(v) || !Array.isArray(v.items) ? null : {
+    more: v.more === true,
+    items: v.items.slice(0, MAX_BRANCHES).flatMap((b: unknown) => (isObj(b) && (b.kind === 'branch' || b.kind === 'remote' || b.kind === 'tag') && isHash(b.hash) && text(b.name) !== ''
+      ? [{ kind: b.kind, name: text(b.name), hash: b.hash, at: Math.min(count(b.at), MAX_TIME), subject: text(b.subject, 300), head: b.head === true }] : [])),
+  };
+}
+
+export function decodeCompare(v: unknown): GitCompare | null {
+  return !isObj(v) || !Array.isArray(v.files) || (v.base !== null && !isHash(v.base)) ? null
+    : { base: v.base, ahead: int(v.ahead, 0), behind: int(v.behind, 0), files: filesOf(v.files), more: v.more === true };
+}
+
+export function decodeBlame(v: unknown): GitBlame | null {
+  if (!isObj(v)) {
+    return null;
+  }
+  if (v.consent === true) {
+    return { consent: true, late: false, commits: [], lines: [] };
+  }
+  if (!Array.isArray(v.commits) || !Array.isArray(v.lines)) {
+    return null;
+  }
+  const commits = v.commits.slice(0, MAX_RUNS).map((c: unknown): GitLineCommit | null => (isObj(c) && isHash(c.hash) ? { hash: c.hash, author: text(c.author), mail: text(c.mail), at: Math.min(count(c.at), MAX_TIME), subject: text(c.subject, 300) } : null));
+  // the lines name commits by their place: one wrong commit and the names would stand at others' lines
+  return commits.includes(null) ? null : {
+    consent: false, late: v.late === true, commits: commits.flatMap(c => c ?? []),
+    lines: v.lines.slice(0, MAX_RUNS).flatMap((l: unknown): [number, number, number][] => {
+      const [from, many, which] = Array.isArray(l) ? [int(l[0], 1), int(l[1], 1), int(l[2], -1)] : [null, null, null];
+      return from === null || many === null || which === null || which >= commits.length ? [] : [[from, many, which]];
     }),
   };
 }

@@ -2,10 +2,12 @@
 // meanwhile moves nothing: the list is read anew when the person asks, or by itself while it stands at its start.
 // spec: brief/client-app.md#панель-истории (main repository)
 import { ref, shallowRef, type Ref, type ShallowRef } from 'vue';
-import type { GitCommitRow, GitLog } from '../protocol/index.js';
+import type { GitCommitRow, GitLog, GitLogWish } from '../protocol/index.js';
 import { parentOf, type Entry, type Folder } from './tree.js';
 
-type Wish = { from: string; skip: number; query: string; by: 'text' | 'author' };
+type Wish = Omit<GitLogWish, 'path'>;
+/** where the list begins, and what is in it: `from` '' — the commit the folder stands at */
+export type Range = { from: string; all?: boolean; without?: string };
 export interface History {
   readonly items: Readonly<ShallowRef<readonly GitCommitRow[]>>;
   readonly more: Readonly<Ref<boolean>>;
@@ -15,7 +17,7 @@ export interface History {
   readonly late: Readonly<Ref<boolean>>;
   /** the commit the list begins with; '' — nothing was read, or there are no commits */
   readonly from: Readonly<Ref<string>>;
-  start(query: string, by: 'text' | 'author'): Promise<void>;
+  start(query: string, by: 'text' | 'author', range?: Range): Promise<void>;
   next(): Promise<void>;
 }
 
@@ -30,12 +32,14 @@ export function createHistory(log: (o: Wish) => Promise<GitLog | { error: string
   const late = ref(false);
   const from = ref('');
   let turn = 0;
-  let wish: Pick<Wish, 'query' | 'by'> = { query: '', by: 'text' };
+  let wish: Omit<Wish, 'skip'> = { from: '', query: '', by: 'text' };
+  /** how many the server gave, those already here too: of every branch a new commit moves the pages */
+  let given = 0;
 
   async function read(first: boolean): Promise<void> {
     const mine = ++turn;
     reading.value = true;
-    const got = await log({ ...wish, from: first ? '' : from.value, skip: first ? 0 : items.value.length });
+    const got = await log({ ...wish, from: first ? wish.from : from.value, skip: first ? 0 : given });
     if (mine !== turn) {
       return;
     }
@@ -48,13 +52,15 @@ export function createHistory(log: (o: Wish) => Promise<GitLog | { error: string
     error.value = '';
     late.value = got.late;
     from.value = got.from;
-    items.value = first ? got.items : [...items.value, ...got.items];
-    more.value = got.more && got.items.length > 0 && items.value.length < MAX_SKIP;
+    given = (first ? 0 : given) + got.items.length;
+    const here = new Set(first ? [] : items.value.map(i => i.hash));
+    items.value = first ? got.items : [...items.value, ...got.items.filter(i => !here.has(i.hash))];
+    more.value = got.more && got.items.length > 0 && given < MAX_SKIP;
   }
   return {
     items, more, reading, error, late, from,
-    start(query, by) {
-      wish = { query, by };
+    start(query, by, range = { from: '' }) {
+      wish = { query, by, ...range };
       return read(true);
     },
     next: () => (reading.value || !more.value ? Promise.resolve() : read(false)),

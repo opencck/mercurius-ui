@@ -32,10 +32,12 @@ export const paneOf = (kind: PaneKind, context: string): string => kind + ':' + 
 export const projectOfContext = (context: string): number | null => (context.startsWith('project:') ? Number(context.slice(8)) : null);
 
 /** A file of a source on the screen: a pane `file:<view>:<source>:/<path>`, written one way for one file. */
-export type FilePane = { view: 'text' | 'history'; source: string; path: string } | CommitPane;
+export type FilePane = { view: 'text' | 'history'; source: string; path: string } | CommitPane | ComparePane;
 /** A commit: the path is that of its repository, or of a file in it, which is then shown first. */
 export type CommitPane = { view: 'commit'; hash: string; source: string; path: string };
-const FILE = /^file:(text|history|commit\.[0-9a-f]{40,64}):((?:sandbox|machine:\d{1,10}):(?:member:\d{1,10}|global|project:\d{1,10})):\/(.*)$/s;
+/** What `to` got since it went its own way from `from`; the path is that of the repository, or of a file in it. */
+export type ComparePane = { view: 'compare'; from: string; to: string; source: string; path: string };
+const FILE = /^file:(text|history|commit\.[0-9a-f]{40,64}|compare\.[0-9a-f]{40,64}\.[0-9a-f]{40,64}):((?:sandbox|machine:\d{1,10}):(?:member:\d{1,10}|global|project:\d{1,10})):\/(.*)$/s;
 
 /** The file of a pane; null — the pane is something else. */
 export function filePaneOf(chat: unknown): FilePane | null {
@@ -48,9 +50,13 @@ export function filePaneOf(chat: unknown): FilePane | null {
     const hash = view.slice(7);
     return isHash(hash) && (path === '' || isSourcePath(path)) ? { view: 'commit', hash, source, path } : null;
   }
+  if (view.startsWith('compare.')) {
+    const [from, to] = view.slice(8).split('.');
+    return isHash(from) && isHash(to) && (path === '' || isSourcePath(path)) ? { view: 'compare', from, to, source, path } : null;
+  }
   return isSourcePath(path) ? { view: view as 'text' | 'history', source, path } : null;
 }
-export const paneOfFile = (f: FilePane): string => `file:${f.view === 'commit' ? 'commit.' + f.hash : f.view}:${f.source}:/${f.path}`;
+export const paneOfFile = (f: FilePane): string => `file:${f.view === 'commit' ? 'commit.' + f.hash : f.view === 'compare' ? `compare.${f.from}.${f.to}` : f.view}:${f.source}:/${f.path}`;
 export const nameOfPath = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 
 /** Whether a pane is no chat: a panel, a file, or a file shown in a way this client does not know yet. */

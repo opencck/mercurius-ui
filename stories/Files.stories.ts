@@ -73,7 +73,7 @@ const answers: Partial<Record<keyof Session, unknown>> = {
     'src': [['files', 'folder'], ['new.ts', 'file'], ['main.ts', 'file']], 'src/files': [['FileTree.vue', 'file'], ['tree.ts', 'file']], 'docs': [['a.md', 'file']], 'packages': [['editor', 'folder']], 'packages/editor': [['package.json', 'file']],
   } as Record<string, [string, string][]>)[path]?.map(([name, kind]) => ({ name, kind, size: 100, modified: 1, repo: false, secret: false })) ?? [] }))),
   explorerRead: (_s: string, path: string) => Promise.resolve(path === 'old.txt' ? { error: 'gone' } : { path, size: 100, modified: 1, kind: 'text', secret: false, consent: false, url: '/x' }),
-  gitRepos: () => Promise.resolve({ items: [{ path: '', kind: 'created', branch: 'master', head: 'abc' }, { path: 'packages/editor', kind: 'submodule', branch: 'master', head: 'abc' }, { path: 'site', kind: 'repository', branch: 'dev', head: 'abc' }], off: false, make: true, act: true }),
+  gitRepos: () => Promise.resolve({ items: [{ path: '', kind: 'created', branch: 'master', head: 'abc' }, { path: 'packages/editor', kind: 'submodule', branch: 'master', head: 'abc' }, { path: 'site', kind: 'repository', branch: 'dev', head: 'abc' }], off: false, make: true, branches: true, act: true }),
   gitAct: () => new Promise(r => setTimeout(() => r({ state: 'done', text: '', skipped: [] }), 400)), gitAuthor: (set?: unknown) => Promise.resolve(set ?? { name: 'Ann Lee', mail: 'ann@example.org' }), gitAccess: () => Promise.resolve({ state: 'done', text: '', skipped: [] }),
   gitAccesses: () => Promise.resolve({ secrets: ['github', 'gitlab'], keys: ['deploy'] }),
   gitRemotes: () => Promise.resolve({ own: false, items: [{ name: 'origin', url: 'https://example.org/team/site.git', usable: true, access: { kind: 'secret', name: 'github', user: '' } }, { name: 'backup', url: 'ssh://git@example.org/site.git', usable: true, access: null }, { name: 'old', url: 'git://example.org/site.git', usable: false, access: null }] }),
@@ -83,7 +83,7 @@ const answers: Partial<Record<keyof Session, unknown>> = {
 const hashOf = (n: number): string => n.toString(16).padStart(40, 'abcdef1234567890');
 const SUBJECTS = ['feat(files): show git in the explorer of the client app and tell of every state a file may have', 'fix(tree): keep the row in sight', 'docs: describe <b>the history</b>', 'chore(deps): pin the editor'];
 const commits = Array.from({ length: 60 }, (_, i) => ({
-  hash: i === 0 ? clean.head : hashOf(i), parents: [hashOf(i + 1)], author: ['Ann Lee', 'Boris'][i % 2]!, mail: 'ann@example.org', at: 1_798_000_000 - i * 40_000, subject: SUBJECTS[i % 4]!, path: i > 2 ? 'src/files/Tree.vue' : 'src/files/FileTree.vue',
+  hash: i === 0 ? clean.head : hashOf(i), parents: i % 9 === 2 ? [hashOf(i + 1), hashOf(i + 4)] : [hashOf(i + (i % 9 === 5 ? 3 : 1))], author: ['Ann Lee', 'Boris'][i % 2]!, mail: 'ann@example.org', at: 1_798_000_000 - i * 40_000, subject: SUBJECTS[i % 4]!, path: i > 2 ? 'src/files/Tree.vue' : 'src/files/FileTree.vue',
   refs: i === 0 ? [{ kind: 'head', name: 'master' }, { kind: 'tag', name: 'v0.20.23' }] : i === 2 ? [{ kind: 'remote', name: 'origin/master' }] : [],
 }));
 Object.assign(answers, {
@@ -92,6 +92,11 @@ Object.assign(answers, {
     { path: 'src/files/FileTree.vue', state: 'modified', from: null, added: 2, removed: 2 }, { path: 'src/new.ts', state: 'added', from: null, added: 20, removed: 0 }, { path: 'old.txt', state: 'deleted', from: null, added: 0, removed: 2 },
     { path: 'docs/b.md', state: 'renamed', from: 'docs/a.md', added: 1, removed: 1 }, { path: 'logo.png', state: 'modified', from: null, added: null, removed: null }] }),
   gitFile: () => Promise.resolve({ consent: false, size: NEW.length, text: NEW }),
+  gitBranches: () => Promise.resolve({ more: false, items: [
+    { kind: 'branch', name: 'master', hash: hashOf(0), at: 1, subject: '', head: true }, { kind: 'branch', name: 'feature/explorer', hash: hashOf(1), at: 1, subject: '', head: false },
+    { kind: 'remote', name: 'origin/master', hash: hashOf(2), at: 1, subject: '', head: false }, { kind: 'tag', name: 'v0.20.23', hash: hashOf(0), at: 1, subject: '', head: false }] }),
+  gitCompare: () => Promise.resolve({ base: hashOf(2), ahead: 2, behind: 1, more: false, files: [{ path: 'src/files/FileTree.vue', state: 'modified', from: null, added: 2, removed: 2 }, { path: 'src/new.ts', state: 'added', from: null, added: 20, removed: 0 }] }),
+  gitBlame: () => Promise.resolve({ consent: false, late: false, commits: commits.slice(0, 3).map(({ hash, author, mail, at, subject }) => ({ hash, author, mail, at, subject })), lines: [[1, 2, 0], [3, 1, 1], [4, 3, 2], [7, 1, -1], [8, 100, 0]] }),
 });
 export const History: StoryObj = {
   render: () => ({

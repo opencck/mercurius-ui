@@ -21,13 +21,15 @@ const props = withDefaults(defineProps<{
   /** the language is told by the name */
   path: string;
   marks?: ReadonlyMap<number, 'added' | 'modified' | 'deleted'>;
+  /** a word beside a line, as who wrote it; null — there is no such column */
+  asides?: ReadonlyMap<number, { text: string; title?: string; press?: boolean }> | null;
   tints?: ReadonlyMap<number, 'added' | 'removed' | 'changed'>;
   blocks?: readonly Block[];
   folds?: readonly Fold[];
   numberOf?: ((line: number) => number | string) | null;
   wrap?: boolean;
-}>(), { text: '', lines: undefined, editable: false, marks: () => new Map(), tints: () => new Map(), blocks: () => [], folds: () => [], numberOf: null, wrap: false });
-const emit = defineEmits<{ select: [Selection]; mark: [number]; unfold: [Fold]; scroll: [{ top: number; left: number }]; change: [readonly string[]] }>();
+}>(), { text: '', lines: undefined, editable: false, marks: () => new Map(), asides: null, tints: () => new Map(), blocks: () => [], folds: () => [], numberOf: null, wrap: false });
+const emit = defineEmits<{ select: [Selection]; mark: [number]; aside: [number]; unfold: [Fold]; scroll: [{ top: number; left: number }]; change: [readonly string[]] }>();
 
 const lines = computed(() => props.lines ?? linesOf(props.text));
 /** the whole is coloured again when the typing pauses, ms */
@@ -74,7 +76,7 @@ defineExpose({
 
 <template>
   <Editor
-    ref="editor" class="m-code-view" :lines="lines" :pieces-of="piecesOf" :marks="marks" :tints="tints" :blocks="blocks" :folds="folds" :number-of="numberOf" :wrap="wrap" :editable="editable" :label="path" :words="words"
-    @select="emit('select', $event)" @mark="emit('mark', $event)" @unfold="emit('unfold', $event)" @scroll="emit('scroll', $event)" @change="emit('change', $event)"
+    ref="editor" class="m-code-view" :lines="lines" :pieces-of="piecesOf" :marks="marks" :asides="asides" :tints="tints" :blocks="blocks" :folds="folds" :number-of="numberOf" :wrap="wrap" :editable="editable" :label="path" :words="words"
+    @select="emit('select', $event)" @mark="emit('mark', $event)" @aside="emit('aside', $event)" @unfold="emit('unfold', $event)" @scroll="emit('scroll', $event)" @change="emit('change', $event)"
   />
 </template>

@@ -40,7 +40,7 @@ const nameOf = (pane: string): string => {
 };
 const hintOf = (pane: string): string => {
   const f = filePaneOf(pane);
-  return f === null ? '' : f.view === 'commit' ? f.hash : plainText(f.path);
+  return f === null ? '' : f.view === 'commit' ? f.hash : f.view === 'compare' ? f.from + '…' + f.to : plainText(f.path);
 };
 
 /** the tab being closed whose text is not saved */
@@ -108,7 +108,7 @@ function tabsOf(session: Session, context: string): FileTabs {
       </button>
       <span v-for="p in tabs.panes.value" :key="p" class="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5" :class="tabs.active.value === p ? 'bg-elevated font-medium' : 'text-muted'" :data-explorer-tab="p">
         <button type="button" role="tab" :aria-selected="tabs.active.value === p" class="flex items-center gap-1" :class="{ italic: tabs.preview.value === p }" :title="hintOf(p)" @click="tabs.show(p)" @dblclick="tabs.keep(p)">
-          <UIcon v-if="filePaneOf(p)?.view === 'commit'" name="i-lucide-git-commit-horizontal" /><FileIcon v-else :path="filePaneOf(p)?.path ?? ''" />{{ nameOf(p) }}<span v-if="unsavedOf(session, p) !== undefined" class="text-warning" role="img" :title="t('files.unsaved')" :aria-label="t('files.unsaved')" data-tab-unsaved>●</span>
+          <UIcon v-if="filePaneOf(p)?.view === 'commit'" name="i-lucide-git-commit-horizontal" /><UIcon v-else-if="filePaneOf(p)?.view === 'compare'" name="i-lucide-git-compare" /><FileIcon v-else :path="filePaneOf(p)?.path ?? ''" />{{ nameOf(p) }}<span v-if="unsavedOf(session, p) !== undefined" class="text-warning" role="img" :title="t('files.unsaved')" :aria-label="t('files.unsaved')" data-tab-unsaved>●</span>
         </button>
         <button type="button" class="px-0.5 text-dimmed hover:text-default" :aria-label="t('text.close')" :title="t('text.close')" data-explorer-close @click="close(p)">×</button>
       </span>

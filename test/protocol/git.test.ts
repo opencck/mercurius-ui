@@ -6,7 +6,7 @@ describe('git of a source from the server', () => {
     expect(decodeRepos({ off: false, make: true, items: [
       { path: '', kind: 'created', branch: 'master', head: 'abc' }, { path: '../x', kind: 'repository', branch: '', head: '' }, { path: 'a/b', kind: 'other', branch: '', head: '' },
       { path: 'lib', kind: 'submodule', branch: 5, head: null },
-    ] })).toEqual({ off: false, make: true, act: false, items: [{ path: '', kind: 'created', branch: 'master', head: 'abc' }, { path: 'lib', kind: 'submodule', branch: '', head: '' }] });
+    ] })).toEqual({ off: false, make: true, act: false, branches: false, items: [{ path: '', kind: 'created', branch: 'master', head: 'abc' }, { path: 'lib', kind: 'submodule', branch: '', head: '' }] });
     expect(decodeRepos({ items: 'x' })).toBeNull();
   });
 

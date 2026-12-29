@@ -8,7 +8,7 @@ import { factsOf } from '../app/parts.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import { chatOfSource, paneOfFile, type FilePane } from '../panes/panes.js';
-import { contextOfSource, isHash, type FileRef, type SourceFile } from '../protocol/index.js';
+import { contextOfSource, isHash, type FileRef, type GitBlame, type SourceFile } from '../protocol/index.js';
 import { fill } from '../chat/words.js';
 import { observeLayoutRect } from '../app/feed.js';
 import ChangesView from './ChangesView.vue';
@@ -17,6 +17,7 @@ import { linesOf } from '@opencck/mercurius-editor';
 import CodeView from './CodeView.vue';
 import { takeCompared, type Compared } from './compare.js';
 import ConfirmDialog from '../chat/ConfirmDialog.vue';
+import { asidesOf, commitAt } from './authors.js';
 import { beganOf, editsOf, sumOf, type Began } from './edits.js';
 import FileIcon from './FileIcon.vue';
 import { pathInRepo, shareGit, type GitPlace } from './git.js';
@@ -421,6 +422,44 @@ const saved = computed<FileRef>(() => ({ name: plainName(props.file.path), size:
 const facts = computed(() => (known.value === null ? '' : factsOf(saved.value, t('console.units')).filter(Boolean).join(' · ')));
 const saves = computed(() => props.download != null && known.value !== null && (!known.value.secret || agreed.value));
 const hasHistory = computed(() => props.session.has('explorer.history') && repo.value !== undefined && repo.value.path !== props.file.path && state.value?.state !== 'untracked');
+
+// --- who wrote the lines
+// spec: brief/client-app.md#авторы-строк (main repository)
+const authors = ref(false);
+const blame = shallowRef<GitBlame | null>(null);
+const noBlame = ref('');
+const canAuthors = computed(() => hasHistory.value && git.value?.branches.value === true && shown.value.kind === 'text' && edit.value === undefined && !editing.value);
+let blameTurn = 0;
+watch([authors, canAuthors, shown, () => repo.value?.status?.head ?? '', () => props.file.source + '\n' + props.file.path] as const, async ([on, may, , , pane], [, , , , before]) => {
+  const mine = ++blameTurn;
+  if (pane !== before) {
+    [authors.value, blame.value, noBlame.value] = [false, null, ''];
+    return;
+  }
+  const at = repo.value;
+  const path = at === undefined ? null : pathInRepo(at.path, props.file.path);
+  if (!on || !may || at === undefined || path === null) {
+    [blame.value, noBlame.value] = [null, ''];
+    return;
+  }
+  const got = await props.session.gitBlame(props.file.source, at.path, path, agreed.value);
+  if (mine === blameTurn) {
+    [blame.value, noBlame.value] = 'error' in got ? [null, got.error] : got.consent ? [null, ''] : [got, got.late ? t('git.authors.late') : ''];
+  }
+});
+function showAuthors(): void {
+  authors.value = !authors.value;
+  if (authors.value) {
+    chosen.value = 'file';
+  }
+}
+const asides = computed(() => (blame.value === null || !canAuthors.value ? null : asidesOf(blame.value)));
+function openAuthor(line: number): void {
+  const hash = blame.value === null ? null : commitAt(blame.value, line);
+  if (hash !== null) {
+    emit('open', paneOfFile({ view: 'commit', hash, source: props.file.source, path: props.file.path }), 'stay');
+  }
+}
 const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => plainName(p)));
 </script>
 
@@ -441,6 +480,7 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
         v-if="mayEdit && edit === undefined && (shown.kind === 'text' || editing)" size="xs" color="neutral" :variant="editing ? 'soft' : 'ghost'" icon="i-lucide-pencil" :aria-label="t(editing ? 'files.editDone' : 'files.edit')" :title="t(editing ? 'files.editDone' : 'files.edit')"
         :aria-pressed="editing" data-file-edit @click="startEdit"
       />
+      <UButton v-if="canAuthors" size="xs" color="neutral" :variant="authors ? 'soft' : 'ghost'" icon="i-lucide-user-pen" :aria-label="t('git.authors')" :title="t('git.authors')" :aria-pressed="authors" data-file-authors @click="showAuthors" />
       <UButton v-if="hasHistory" size="xs" color="neutral" variant="ghost" icon="i-lucide-history" :aria-label="t('commits.ofFile')" :title="t('commits.ofFile')" data-file-history @click="emit('open', paneOfFile({ view: 'history', source: file.source, path: file.path }), 'stay')" />
       <UButton v-if="saves" size="xs" color="neutral" variant="ghost" icon="i-lucide-download" :aria-label="t('download')" :title="t('download')" data-file-download @click="download!(chatOfSource(file.source, agreed), saved)" />
     </div>
@@ -472,11 +512,12 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
     </div>
     <p v-if="edit !== undefined && edit.error !== ''" class="shrink-0 px-2 py-0.5 text-xs text-error" role="alert" data-file-save-error>{{ edit.error }}</p>
     <p v-if="editing && cannot && edit === undefined" class="shrink-0 px-2 py-0.5 text-xs text-warning" role="alert" data-file-cannot>{{ t('files.cannotEdit') }}</p>
+    <p v-if="noBlame !== ''" class="shrink-0 px-2 py-0.5 text-xs text-warning" role="status" data-file-no-authors>{{ noBlame }}</p>
     <p v-if="stale !== '' && !gone && !edit?.gone" class="shrink-0 px-2 py-0.5 text-xs text-warning" role="alert" data-file-stale>{{ stale }}</p>
     <div class="flex min-h-0 flex-1 flex-col">
       <ChangesView v-if="drawsChanges" ref="drawn" class="min-h-0 flex-1" :path="file.path" :changes="changes!" :lines="under" :split="view === 'split'" :gone="gone && under !== null" />
       <CodeView v-else-if="typed !== null" ref="code" class="min-h-0 flex-1" :lines="typed" editable :path="file.path" :marks="marks" :blocks="oldLines" @mark="reveal" @change="onChange" />
-      <CodeView v-else-if="shown.kind === 'text' && !gone" ref="code" class="min-h-0 flex-1" :text="shown.text" :path="file.path" :marks="marks" :blocks="oldLines" @mark="reveal" />
+      <CodeView v-else-if="shown.kind === 'text' && !gone" ref="code" class="min-h-0 flex-1" :text="shown.text" :path="file.path" :marks="marks" :asides="asides" :blocks="oldLines" @mark="reveal" @aside="openAuthor" />
       <div v-else-if="shown.kind === 'image'" class="flex min-h-0 flex-1 overflow-auto p-2">
         <button type="button" class="m-auto flex" :class="full ? '!cursor-zoom-out' : 'max-h-full max-w-full !cursor-zoom-in'" :title="t('viewer.fit')" :aria-pressed="full" data-file-image @click="full = !full">
           <img :src="shown.url" :alt="plainName(file.path)" :class="full ? 'max-w-none' : 'max-h-full max-w-full object-contain'" draggable="false">

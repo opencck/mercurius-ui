@@ -10,7 +10,7 @@
 import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
 import { decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
-import { decodeAccesses, decodeActed, decodeAuthor, decodeCommit, decodeGitDeed, decodeGitDiff, decodeLog, decodeOldFile, decodeRemotes, decodeRepos, decodeStatus, type GitAccesses, type GitActed, type GitAuthor, type GitOp, type GitRemotes, type GitCommit, type GitDeed, type GitDiff, type GitLog, type GitLogWish, type GitOldFile, type GitRepos, type GitStatus } from './git.js';
+import { decodeAccesses, decodeActed, decodeAuthor, decodeBlame, decodeBranches, decodeCommit, decodeCompare, decodeGitDeed, decodeGitDiff, decodeLog, decodeOldFile, decodeRemotes, decodeRepos, decodeStatus, type GitAccesses, type GitActed, type GitAuthor, type GitBlame, type GitBranches, type GitCompare, type GitOp, type GitRemotes, type GitCommit, type GitDeed, type GitDiff, type GitLog, type GitLogWish, type GitOldFile, type GitRepos, type GitStatus } from './git.js';
 import { decodeEdited, decodeFolders, decodeFound, decodeSourceFile, decodeSources, type SourceEdited, type SourceFile, type SourceFolder, type SourceFound, type SourceRow } from './explorer.js';
 import { decodeDisplays, decodeMachines, decodeWatchNext, decodeWatchOpen, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen } from './machines.js';
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
@@ -610,7 +610,22 @@ export class AppClient {
 
   /** A page of commits (`explorer.history` in the features). */
   async gitLog(source: string, repo: string, o: GitLogWish): Promise<GitLog> {
-    return this.typed('git.log', { source, repo, skip: o.skip, by: o.by, ...(o.path === '' ? {} : { path: o.path }), ...(o.from === '' ? {} : { from: o.from }), ...(o.query === '' ? {} : { query: o.query }) }, decodeLog);
+    return this.typed('git.log', { source, repo, skip: o.skip, by: o.by, ...(o.path === '' ? {} : { path: o.path }), ...(o.from === '' ? {} : { from: o.from }), ...(o.query === '' ? {} : { query: o.query }), ...(o.all === true ? { all: true } : {}), ...(o.without === undefined ? {} : { without: o.without }) }, decodeLog);
+  }
+
+  /** The branches and tags, the latest first (`explorer.branches` in the features, `branches` of the repositories). */
+  async gitBranches(source: string, repo: string): Promise<GitBranches> {
+    return this.typed('git.branches', { source, repo }, decodeBranches);
+  }
+
+  /** What `to` got since it went its own way from `from`: both are whole hashes. */
+  async gitCompare(source: string, repo: string, from: string, to: string): Promise<GitCompare> {
+    return this.typed('git.compare', { source, repo, from, to }, decodeCompare);
+  }
+
+  /** Who wrote each line of a file as it lies there. */
+  async gitBlame(source: string, repo: string, path: string, consent = false): Promise<GitBlame> {
+    return this.typed('git.blame', { source, repo, path, ...(consent ? { consent: true } : {}) }, decodeBlame);
   }
 
   async gitCommit(source: string, repo: string, revision: string): Promise<GitCommit> {

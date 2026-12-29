@@ -6,12 +6,15 @@ import SearchField from '../kit/SearchField.vue';
 import { useMenu } from '../app/context-menu.js';
 import { copyText } from '../app/copy.js';
 import type { Session } from '../app/session.js';
+import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
 import { filePaneOf, paneOfFile } from '../panes/panes.js';
-import type { GitCommitRow, GitRef } from '../protocol/index.js';
+import type { GitBranch, GitBranches, GitCommitRow, GitCompare, GitRef } from '../protocol/index.js';
+import CommitLanes from './CommitLanes.vue';
 import { compareWith } from './compare.js';
 import { pathInRepo, shareGit, type GitPlace } from './git.js';
-import { createHistory, type History } from './history.js';
+import { createHistory, type History, type Range } from './history.js';
+import { lanesOf } from './lanes.js';
 import { plainName, plainText } from './names.js';
 import { useSources } from './source.js';
 import { joinPath } from './tree.js';
@@ -77,11 +80,72 @@ const path = computed(() => (props.file === undefined || repo.value === null ? '
 
 /** the last commit of the repository, as its state says */
 const head = computed(() => repos.value.find(r => r.path === repo.value)?.status?.head ?? '');
+
+// --- the branch the list goes down from, and the one it is compared with
+// spec: brief/client-app.md#ветки-и-сравнение (main repository)
+const branches = shallowRef<GitBranches>({ items: [], more: false });
+/** '' — where the folder stands, `*` — every branch, else the kind and the name of a branch or a tag */
+const branch = ref('');
+/** '' — nothing is compared */
+const against = ref('');
+const keyOf = (b: GitBranch): string => b.kind + ':' + b.name;
+const hashOf = (key: string): string => branches.value.items.find(b => keyOf(b) === key)?.hash ?? '';
+const canBranches = computed(() => props.file === undefined && git.value?.branches.value === true && repo.value !== null);
+const groups = computed(() => (['branch', 'remote', 'tag'] as const).map(kind => ({ kind, items: branches.value.items.filter(b => b.kind === kind) })).filter(g => g.items.length > 0));
+const all = computed(() => branch.value === '*');
+/** the commit the list must begin with */
+const tip = computed(() => (branch.value === '' || all.value ? '' : hashOf(branch.value)) || head.value);
+const without = computed(() => (all.value ? '' : hashOf(against.value)));
+let branchTurn = 0;
+async function readBranches(): Promise<void> {
+  const mine = ++branchTurn;
+  if (!canBranches.value) {
+    branches.value = { items: [], more: false };
+    return;
+  }
+  const got = await props.session.gitBranches(source.value!, repo.value!);
+  if (mine === branchTurn && !('error' in got)) {
+    branches.value = got;
+    // a branch that is no more is not looked at
+    branch.value = branch.value === '' || all.value || hashOf(branch.value) !== '' ? branch.value : '';
+    against.value = hashOf(against.value) === '' ? '' : against.value;
+  }
+}
+watch([source, repo], () => {
+  [branch.value, against.value, branches.value] = ['', '', { items: [], more: false }];
+}, { flush: 'sync' });
+watch([source, repo, canBranches, head], () => void readBranches(), { immediate: true });
+
+const compared = shallowRef<GitCompare | null>(null);
+const notCompared = ref('');
+let compareTurn = 0;
+watch([source, repo, without, tip] as const, async ([id, at, from, to]) => {
+  const mine = ++compareTurn;
+  [compared.value, notCompared.value] = [null, ''];
+  if (id === null || at === null || from === '' || to === '') {
+    return;
+  }
+  const got = await props.session.gitCompare(id, at, from, to);
+  if (mine === compareTurn) {
+    [compared.value, notCompared.value] = 'error' in got ? [null, got.error] : [got, ''];
+  }
+});
+function openCompared(): void {
+  if (source.value !== null && repo.value !== null && without.value !== '' && tip.value !== '') {
+    emit('open', paneOfFile({ view: 'compare', from: without.value, to: tip.value, source: source.value, path: repo.value }), 'stay');
+  }
+}
+
 let tried = '';
 function start(): void {
-  tried = head.value;
-  void history.value?.start(query.value.trim(), by.value);
+  tried = tip.value;
+  const range: Range = { from: branch.value === '' || all.value ? '' : tip.value, ...(all.value ? { all: true } : {}), ...(without.value === '' ? {} : { without: without.value }) };
+  void history.value?.start(query.value.trim(), by.value, range);
 }
+watch([all, () => (branch.value === '' ? '' : tip.value), without], () => {
+  start();
+  list.value?.scrollTo?.({ top: 0 });
+});
 watch([source, repo, path] as const, ([id, at, file]) => {
   history.value = id === null || at === null || (props.file !== undefined && file === '') ? null : createHistory(o => props.session.gitLog(id, at, { path: file, ...o }));
   git.value?.fill();
@@ -99,14 +163,15 @@ watch(by, () => {
 });
 
 // --- new commits: a list at its start is read anew by itself, once for a commit; else a line offers it
-const fresh = computed(() => history.value !== null && !history.value.reading.value && head.value !== '' && history.value.error.value === '' && history.value.from.value !== head.value);
+const fresh = computed(() => history.value !== null && !history.value.reading.value && tip.value !== '' && history.value.error.value === '' && history.value.from.value !== tip.value);
 watch(fresh, (is) => {
-  if (is && tried !== head.value && query.value.trim() === '' && (list.value?.scrollTop ?? 0) === 0) {
+  if (is && tried !== tip.value && query.value.trim() === '' && (list.value?.scrollTop ?? 0) === 0) {
     start();
   }
 }, { flush: 'post' });
 function again(): void {
   git.value?.refresh();
+  void readBranches();
   if (history.value === null) {
     void readSource();
   }
@@ -124,6 +189,8 @@ onMounted(() => window.addEventListener('focus', focused));
 onBeforeUnmount(() => window.removeEventListener('focus', focused));
 
 const items = computed(() => history.value?.items.value ?? []);
+/** the lines of branches make sense only where commit after commit is there */
+const lanes = computed(() => (props.file === undefined && query.value.trim() === '' ? lanesOf(items.value) : null));
 function onScroll(): void {
   const el = list.value;
   if (el !== null && el.scrollTop + el.clientHeight + AHEAD >= el.scrollHeight) {
@@ -182,21 +249,46 @@ const ICONS: Record<GitRef['kind'], string> = { head: 'i-lucide-git-branch', bra
       </select>
       <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :aria-label="t('files.refresh')" :title="t('files.refresh')" data-history-refresh @click="again" />
     </div>
+    <div v-if="canBranches && branches.items.length > 0" class="flex shrink-0 flex-wrap items-center gap-1 px-2 pb-1 text-xs">
+      <select v-model="branch" class="max-w-48 min-w-0 flex-1 rounded border border-default bg-default px-1 py-1" :aria-label="t('commits.branch')" :title="t('commits.branch')" data-history-branch>
+        <option value="">{{ t('commits.branch.head') }}</option>
+        <option value="*">{{ t('commits.branch.all') }}</option>
+        <optgroup v-for="g in groups" :key="g.kind" :label="t('commits.branch.' + g.kind)">
+          <option v-for="b in g.items" :key="b.name" :value="keyOf(b)">{{ plainText(b.name) }}</option>
+        </optgroup>
+      </select>
+      <select v-if="!all" v-model="against" class="max-w-48 min-w-0 flex-1 rounded border border-default bg-default px-1 py-1" :aria-label="t('commits.against')" :title="t('commits.against')" data-history-against>
+        <option value="">{{ t('commits.against.none') }}</option>
+        <optgroup v-for="g in groups" :key="g.kind" :label="t('commits.branch.' + g.kind)">
+          <option v-for="b in g.items" :key="b.name" :value="keyOf(b)">{{ plainText(b.name) }}</option>
+        </optgroup>
+      </select>
+      <span v-if="branches.more" class="text-dimmed">{{ t('commits.branch.more') }}</span>
+    </div>
+    <div v-if="without !== '' && (compared !== null || notCompared !== '')" class="flex shrink-0 flex-wrap items-center gap-2 px-3 pb-1 text-xs text-muted" role="status" data-history-compared>
+      <span v-if="compared === null" class="text-error">{{ notCompared }}</span>
+      <template v-else>
+        <span v-if="compared.ahead !== null && compared.behind !== null">{{ fill('commits.apart', { ahead: compared.ahead, behind: compared.behind }) }}</span>
+        <span v-if="compared.base === null">{{ t('commits.apart.none') }}</span>
+        <UButton size="xs" color="neutral" variant="soft" icon="i-lucide-git-compare" data-history-changed @click="openCompared">{{ fill('commits.files', { n: compared.files.length + (compared.more ? '+' : '') }) }}</UButton>
+      </template>
+    </div>
     <button v-if="fresh && items.length > 0" type="button" class="shrink-0 px-3 py-0.5 text-start text-xs text-primary hover:underline" data-history-fresh @click="again">{{ t('commits.fresh') }}</button>
     <p v-if="failed !== '' || (git !== null && git.error.value !== '') || (history !== null && history.error.value !== '')" class="shrink-0 px-3 py-0.5 text-xs text-error" role="alert" data-history-error>{{ failed || history?.error.value || git?.error.value }}</p>
     <p v-if="git !== null && git.known.value && repo === null" class="px-3 py-1 text-sm text-muted">{{ t('git.noRepo') }}</p>
     <div v-else ref="list" class="min-h-0 flex-1 overflow-y-auto overscroll-contain" role="list" :aria-label="t('commits.title')" @scroll.passive="onScroll">
       <div
-        v-for="c in items" :key="c.hash" role="listitem" class="m-commit group" :class="{ 'm-commit-on': c.hash === marked }" :data-commit="c.hash"
+        v-for="(c, n) in items" :key="c.hash" role="listitem" class="m-commit group" :class="{ 'm-commit-on': c.hash === marked }" :data-commit="c.hash"
         @click="open(c, 'preview')" @dblclick="open(c, 'stay')"
       >
+        <CommitLanes v-if="lanes !== null" :row="lanes.rows[n]!" :width="lanes.width" :merge="c.parents.length > 1" />
         <button type="button" class="block w-full min-w-0 text-start" :aria-current="c.hash === marked ? 'true' : undefined" data-commit-open @keydown.down.prevent="move($event, 1)" @keydown.up.prevent="move($event, -1)">
           <span class="flex min-w-0 items-center gap-1">
             <span class="truncate text-[13px]" :title="plainText(c.subject)">{{ plainText(c.subject) }}</span>
           </span>
           <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
             <span v-for="r in c.refs" :key="r.kind + r.name" class="m-commit-ref" :class="{ 'm-commit-ref-head': r.kind === 'head' }" :title="plainText(r.name)"><UIcon :name="ICONS[r.kind]" class="size-3 shrink-0" /><span class="truncate">{{ plainText(r.name) }}</span></span>
-            <span class="truncate" :title="plainText(c.mail)">{{ plainText(c.author) }}</span><span class="shrink-0 tabular-nums">{{ time.format(new Date(c.at * 1000)) }}</span><span class="shrink-0 font-mono">{{ c.hash.slice(0, 8) }}</span>
+            <span class="truncate" :title="plainText(c.mail)">{{ plainText(c.author) }}</span><span class="shrink-0 tabular-nums">{{ time.format(new Date(c.at * 1000)) }}</span><span class="shrink-0 font-mono">{{ c.hash.slice(0, 8) }}</span><span v-if="c.parents.length > 1" class="shrink-0">{{ t('commits.isMerge') }}</span>
           </span>
           <span v-if="file !== undefined && c.path !== null && c.path !== path" class="block truncate text-xs text-dimmed">{{ plainText(c.path) }}</span>
         </button>

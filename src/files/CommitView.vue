@@ -6,8 +6,8 @@ import { observeLayoutRect } from '../app/feed.js';
 import type { Session } from '../app/session.js';
 import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
-import { paneOfFile, type CommitPane } from '../panes/panes.js';
-import type { GitCommit, GitCommitFile } from '../protocol/index.js';
+import { paneOfFile, type CommitPane, type ComparePane } from '../panes/panes.js';
+import type { GitCommit, GitCommitFile, GitCompare } from '../protocol/index.js';
 import { linesOf } from '@opencck/mercurius-editor';
 import ChangesView from './ChangesView.vue';
 import { fits, parsePatch, type Changes } from './changes.js';
@@ -22,10 +22,11 @@ import './files.css';
 import './words.js';
 
 // A commit on its tab: what is told of it, the files it changed against its first parent, and the changes of the one
-// chosen. A place of secrets is shown only after a question, and the answer is for that file alone and as long as the
+// chosen; or in the same way what one commit got since it went its own way from another. A place of secrets is shown only after a question, and the answer is for that file alone and as long as the
 // tab is open.
 // spec: brief/client-app.md#панель-истории (main repository)
-const props = defineProps<{ session: Session; file: CommitPane }>();
+// spec: brief/client-app.md#ветки-и-сравнение (main repository)
+const props = defineProps<{ session: Session; file: CommitPane | ComparePane }>();
 const emit = defineEmits<{ open: [pane: string, how: 'preview' | 'stay' | 'beside'] }>();
 
 /** px: the files beside the changes, two texts side by side */
@@ -33,7 +34,13 @@ const BESIDE = 640;
 const TWO = 560;
 const TREE = 240;
 
-const commit = shallowRef<GitCommit | null>(null);
+/** what is on the tab: of a commit, or of a comparison */
+const told = shallowRef<{ commit: GitCommit; compare: null } | { commit: null; compare: GitCompare } | null>(null);
+const commit = computed(() => told.value?.commit ?? null);
+const compare = computed(() => told.value?.compare ?? null);
+const about = computed(() => told.value?.commit ?? told.value?.compare ?? null);
+/** the commit whose files are shown */
+const hash = computed(() => (props.file.view === 'commit' ? props.file.hash : props.file.to));
 /** the repository that has the commit */
 const repo = ref('');
 const failed = ref('');
@@ -50,12 +57,12 @@ async function read(paths: readonly string[]): Promise<void> {
   const file = props.file;
   let error = t('git.noRepo');
   for (const at of paths) {
-    const got = await props.session.gitCommit(file.source, at, file.hash);
+    const got = file.view === 'commit' ? await props.session.gitCommit(file.source, at, file.hash) : await props.session.gitCompare(file.source, at, file.from, file.to);
     if (mine !== turn) {
       return;
     }
     if (!('error' in got)) {
-      [repo.value, commit.value, failed.value] = [at, got, ''];
+      [repo.value, told.value, failed.value] = [at, 'hash' in got ? { commit: got, compare: null } : { commit: null, compare: got }, ''];
       const wanted = file.path === at ? '' : at === '' ? file.path : file.path.slice(at.length + 1);
       selected.value = got.files.some(f => f.path === wanted) ? wanted : got.files.length === 1 ? got.files[0]!.path : null;
       return;
@@ -68,7 +75,7 @@ function start(): void {
   stopRepos?.();
   release?.();
   turn++;
-  [commit.value, failed.value, selected.value, closed.value, agreed.value] = [null, '', null, new Set(), new Set()];
+  [told.value, failed.value, selected.value, closed.value, agreed.value] = [null, '', null, new Set(), new Set()];
   const { source, path } = props.file;
   const got = shareGit(props.session, source);
   release = got?.release;
@@ -105,8 +112,8 @@ onBeforeUnmount(() => {
 });
 
 // --- the files
-const byPath = computed(() => new Map((commit.value?.files ?? []).map(f => [f.path, f])));
-const folders = computed(() => foldersOf((commit.value?.files ?? []).map(f => ({ path: f.path, gone: f.state === 'deleted' }))));
+const byPath = computed(() => new Map((about.value?.files ?? []).map(f => [f.path, f])));
+const folders = computed(() => foldersOf((about.value?.files ?? []).map(f => ({ path: f.path, gone: f.state === 'deleted' }))));
 const opened = computed(() => new Set([...folders.value.keys()].filter(p => !closed.value.has(p))));
 function toggle(path: string, open: boolean): void {
   const next = new Set(closed.value);
@@ -138,9 +145,11 @@ async function readChanges(): Promise<void> {
     return;
   }
   note.value = t('loading');
-  const { source, hash } = props.file;
+  const { source } = props.file;
+  const revision = hash.value;
+  const base = props.file.view === 'commit' ? 'parent' : compare.value?.base ?? props.file.from;
   const may = agreed.value.has(f.path);
-  const got = await props.session.gitDiff(source, at, f.path, 'parent', may, { revision: hash, ...(f.from === null ? {} : { from: f.from }) });
+  const got = await props.session.gitDiff(source, at, f.path, base, may, { revision, ...(f.from === null ? {} : { from: f.from }) });
   if (mine !== diffTurn) {
     return;
   }
@@ -152,7 +161,7 @@ async function readChanges(): Promise<void> {
   }
   const deleted = f.state === 'deleted';
   // the text the changes lie on; without it only the changed places are drawn
-  const old = deleted ? null : await props.session.gitFile(source, at, f.path, hash, may);
+  const old = deleted ? null : await props.session.gitFile(source, at, f.path, revision, may);
   if (mine !== diffTurn) {
     return;
   }
@@ -183,7 +192,7 @@ const drawn = ref<{ step(by: 1 | -1): void } | null>(null);
 const when = computed(() => (commit.value === null ? '' : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(commit.value.at * 1000))));
 const copied = ref(false);
 async function copyHash(): Promise<void> {
-  copied.value = await copyText(props.file.hash);
+  copied.value = await copyText(hash.value);
   setTimeout(() => (copied.value = false), 1500);
 }
 function openNow(): void {
@@ -194,16 +203,22 @@ function openNow(): void {
 </script>
 
 <template>
-  <div ref="box" class="flex h-full min-h-0 flex-col" :data-commit-view="file.hash">
-    <p v-if="commit === null" class="m-auto p-6 text-sm text-muted" :role="failed === '' ? undefined : 'alert'">
+  <div ref="box" class="flex h-full min-h-0 flex-col" :data-commit-view="hash">
+    <p v-if="about === null" class="m-auto p-6 text-sm text-muted" :role="failed === '' ? undefined : 'alert'">
       {{ failed === '' ? t('loading') : failed }}
       <UButton v-if="failed !== ''" class="ms-2" size="sm" color="neutral" variant="soft" icon="i-lucide-refresh-cw" @click="start">{{ t('files.refresh') }}</UButton>
     </p>
     <template v-else>
       <div v-if="both || chosen === null" class="shrink-0 border-b border-default px-3 py-1.5 text-sm">
-        <div class="max-h-36 overflow-y-auto whitespace-pre-wrap break-words" data-commit-message>{{ plainMessage(commit.message) }}</div>
-        <p v-if="commit.cut" class="text-xs text-dimmed">{{ t('commits.cut') }}</p>
-        <p class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted">
+        <p v-if="file.view === 'compare'" class="flex flex-wrap items-center gap-x-3 text-xs text-muted" data-commit-compared>
+          <span class="font-mono" :title="file.from + ' … ' + file.to">{{ file.from.slice(0, 8) }} … {{ file.to.slice(0, 8) }}</span>
+          <span v-if="compare !== null && compare.ahead !== null && compare.behind !== null">{{ fill('commits.apart', { ahead: compare.ahead, behind: compare.behind }) }}</span>
+          <span v-if="compare?.base === null">{{ t('commits.apart.none') }}</span>
+          <span>{{ fill('commits.files', { n: about.files.length + (about.more ? '+' : '') }) }}</span>
+        </p>
+        <div v-if="commit !== null" class="max-h-36 overflow-y-auto whitespace-pre-wrap break-words" data-commit-message>{{ plainMessage(commit.message) }}</div>
+        <p v-if="commit?.cut" class="text-xs text-dimmed">{{ t('commits.cut') }}</p>
+        <p v-if="commit !== null" class="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-muted">
           <span>{{ plainText(commit.author) }} <span class="text-dimmed">{{ plainText(commit.mail) }}</span></span><span>{{ when }}</span>
           <button type="button" class="font-mono hover:text-default" :title="t(copied ? 'files.copied' : 'commits.copyHash')" data-commit-hash @click="copyHash">{{ commit.hash.slice(0, 12) }}</button>
           <span>{{ fill('commits.files', { n: commit.files.length + (commit.more ? '+' : '') }) }}</span>
@@ -212,9 +227,9 @@ function openNow(): void {
       </div>
       <div class="flex min-h-0 flex-1">
         <div v-if="both || chosen === null" class="flex min-h-0 flex-col" :class="both ? 'shrink-0 border-e border-default' : 'w-full'" :style="both ? { width: TREE + 'px' } : undefined">
-          <p v-if="commit.files.length === 0" class="px-3 py-1 text-sm text-muted">{{ t('commits.noFiles') }}</p>
+          <p v-if="about.files.length === 0" class="px-3 py-1 text-sm text-muted">{{ t(commit === null ? 'commits.sameFiles' : 'commits.noFiles') }}</p>
           <FileTree v-else class="min-h-0 flex-1" :folders="folders" :open="opened" :look="lookOf" :selected="selected" :label="t('commits.title')" @toggle="toggle" @select="byPath.has($event) && (selected = $event)" @open="path => (selected = path)" />
-          <p v-if="commit.more" class="shrink-0 px-3 py-0.5 text-xs text-warning" role="status">{{ t('commits.moreFiles') }}</p>
+          <p v-if="about.more" class="shrink-0 px-3 py-0.5 text-xs text-warning" role="status">{{ t('commits.moreFiles') }}</p>
         </div>
         <div v-if="chosen !== null" class="flex min-h-0 min-w-0 flex-1 flex-col">
           <div class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-default px-2 py-1 text-xs">
