@@ -37,9 +37,15 @@ const known = shallowRef<SourceFile | null>(null);
 const agreed = ref(false);
 const full = ref(false);
 const copied = ref(false);
+/** why the file on screen could not be read again; '' — it could */
+const stale = ref('');
 const code = ref<{ focus(): void } | null>(null);
 let turn = 0;
 let address: string | null = null;
+/** a file that changes all the time is read again at most this often, ms */
+const AGAIN_EVERY = 3000;
+let readAt = -Infinity;
+let timer: ReturnType<typeof setTimeout> | null = null;
 
 function show(next: Shown): void {
   if (address !== null) {
@@ -74,7 +80,9 @@ async function contentOf(file: SourceFile): Promise<Shown> {
 /** `again` — the file on screen is read anew: it stays until something else is there */
 async function read(again = false): Promise<void> {
   const mine = ++turn;
+  readAt = Date.now();
   if (!again) {
+    stale.value = '';
     show({ kind: 'reading' });
     known.value = null;
   }
@@ -83,13 +91,15 @@ async function read(again = false): Promise<void> {
     return;
   }
   if ('error' in got) {
-    // a link that is down says nothing about the file on screen
-    if (!again || props.session.agent.value.connection === 'online') {
-      known.value = null;
+    // what is on screen stays, with a word that it may be old
+    if (again && known.value !== null) {
+      stale.value = got.error;
+    } else {
       show({ kind: 'failed', error: got.error });
     }
     return;
   }
+  stale.value = '';
   const before = known.value;
   if (again && before !== null && before.size === got.size && before.modified === got.modified && before.consent === got.consent) {
     return;
@@ -110,6 +120,14 @@ async function read(again = false): Promise<void> {
   show(next);
 }
 
+/** Several changes in a row are one reading. */
+function readAgain(): void {
+  timer ??= setTimeout(() => {
+    timer = null;
+    void read(known.value !== null);
+  }, Math.max(0, readAt + AGAIN_EVERY - Date.now()));
+}
+
 watch(() => props.file.source + '\n' + props.file.path, () => {
   agreed.value = false;
   full.value = false;
@@ -118,7 +136,7 @@ watch(() => props.file.source + '\n' + props.file.path, () => {
 // spec: brief/client-app.md#события-панелей (main repository) — the server tells when files of the context changed
 watch(() => [props.session.agent.value.panels['files:' + (contextOfSource(props.file.source) ?? '')], props.session.agent.value.connection === 'online'] as const, ([, online]) => {
   if (online) {
-    void read(true);
+    readAgain();
   }
 });
 watch([() => props.focus === true, code], ([focus, editor]) => {
@@ -128,6 +146,7 @@ watch([() => props.focus === true, code], ([focus, editor]) => {
 }, { flush: 'post' });
 onBeforeUnmount(() => {
   turn++;
+  clearTimeout(timer ?? undefined);
   show({ kind: 'reading' });
 });
 
@@ -156,6 +175,7 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
       <span class="hidden shrink-0 sm:inline">{{ facts }}</span>
       <UButton v-if="saves" size="xs" color="neutral" variant="ghost" icon="i-lucide-download" :aria-label="t('download')" :title="t('download')" data-file-download @click="download!(chatOfSource(file.source, agreed), saved)" />
     </div>
+    <p v-if="stale !== ''" class="shrink-0 px-2 py-0.5 text-xs text-warning" role="alert" data-file-stale>{{ stale }}</p>
     <div class="flex min-h-0 flex-1 flex-col">
       <CodeView v-if="shown.kind === 'text'" ref="code" class="min-h-0 flex-1" :text="shown.text" :path="file.path" />
       <div v-else-if="shown.kind === 'image'" class="flex min-h-0 flex-1 overflow-auto p-2">

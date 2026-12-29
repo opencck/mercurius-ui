@@ -115,6 +115,24 @@ describe('the tab of a file', () => {
     expect(view.attributes('data-file-shown')).toBe('ask');
   });
 
+  it('reads a changing file again at most once in a while, and keeps the text when that fails', async () => {
+    vi.useFakeTimers();
+    const session = fakeSession({});
+    const view = mount(FileView, { props: { session, file: file('a.md'), images: imagesOf() }, global, attachTo: document.body });
+    await vi.advanceTimersByTimeAsync(10);
+    session.calls.explorerRead.mockImplementation(() => Promise.resolve({ error: 'too often' }));
+    for (let i = 1; i <= 5; i++) {
+      const main = session.state.value.agents.main!;
+      session.state.value = { ...session.state.value, agents: { ...session.state.value.agents, main: { ...main, panels: { ...main.panels, ['files:' + CONTEXT]: i } } } };
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
+    expect(session.calls.explorerRead).toHaveBeenCalledTimes(2);
+    expect(view.attributes('data-file-shown')).toBe('text');
+    expect(view.get('[role="alert"]').text()).toBe('too often');
+  });
+
   it('draws only what the bytes are: a page under the name of a picture is a card', async () => {
     const session = fakeSession({});
     session.calls.explorerRead.mockImplementation((_s: string, path: string) => Promise.resolve({ path, size: 5, modified: 1, kind: 'binary' as const, secret: false, consent: false, url: '/api/app/files/' + 'x'.repeat(32) }));
