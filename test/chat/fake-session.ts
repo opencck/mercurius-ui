@@ -134,6 +134,11 @@ function makeCalls() {
       ? { path, size: 5, modified: 1, kind: 'unknown', secret: true, consent: true, url: null }
       : { path, size: 12, modified: 1, kind: 'text', secret: path === '.env', consent: false, url: '/api/app/files/' + 'x'.repeat(32) })),
     explorerFind: vi.fn((_source: string, _query: string) => Promise.resolve<import('../../src/protocol/index.js').SourceFound | { error: string }>({ items: [{ path: 'src/App.php', kind: 'file', secret: false }], more: false })),
+    gitRepos: vi.fn((_source: string) => Promise.resolve<import('../../src/protocol/index.js').GitRepos | { error: string }>({ items: [], off: false, make: false })),
+    gitStatus: vi.fn((_source: string, _repo: string) => Promise.resolve<import('../../src/protocol/index.js').GitStatus | { error: string }>({ branch: 'master', head: 'abc', upstream: '', ahead: 0, behind: 0, items: [], ignored: [], snapshots: [], more: false })),
+    gitDiff: vi.fn((_source: string, _repo: string, _path: string, _base: string, _consent = false) => Promise.resolve<import('../../src/protocol/index.js').GitDiff | { error: string }>({ consent: false, state: 'same', patch: '', binary: false, cut: false })),
+    gitCreate: vi.fn((_source: string) => Promise.resolve<import('../../src/protocol/index.js').GitDeed | { error: string }>({ state: 'done', commits: 0, remotes: 0 })),
+    gitDrop: vi.fn((_source: string, _agreed = false) => Promise.resolve<import('../../src/protocol/index.js').GitDeed | { error: string }>({ state: 'done', commits: 0, remotes: 0 })),
     machines: vi.fn((context: string) => Promise.resolve<{ context: string; items: import('../../src/protocol/index.js').MachineRow[] } | { error: string }>({ context, items: [] })),
     subagentAct: vi.fn((_id: number, _a: string, _p?: number, _t?: string) => Promise.resolve<{ ok: boolean; text: string } | { error: string }>({ ok: true, text: 'done' })),
     modelCatalog: vi.fn((_category: string, _query: string) => Promise.resolve([{ id: 'openrouter:acme/eye', detail: '32K' }])),

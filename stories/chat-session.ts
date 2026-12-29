@@ -107,6 +107,11 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
       .map(name => ({ name: name.replace('/', ''), kind: name.endsWith('/') ? 'folder' as const : 'file' as const, size: 1200, modified: 1766300000, repo: false, secret: name === '.env' })) }))),
     explorerRead: (_source, path, consent) => Promise.resolve({ path, size: 1200, modified: 1766300000, kind: path.endsWith('.png') ? 'binary' as const : 'text' as const, secret: path === '.env', consent: path === '.env' && consent !== true, url: path === '.env' && consent !== true ? null : '/story/' + path }),
     explorerFind: () => Promise.resolve({ items: [{ path: 'src/App/Kernel.php', kind: 'file' as const, secret: false }], more: true }),
+    gitRepos: () => Promise.resolve({ items: [], off: false, make: false }),
+    gitStatus: () => Promise.resolve({ error: '' }),
+    gitDiff: () => Promise.resolve({ error: '' }),
+    gitCreate: () => Promise.resolve({ error: '' }),
+    gitDrop: () => Promise.resolve({ error: '' }),
     subagentAct: () => Promise.resolve({ ok: true, text: 'The delegation stopped.' }),
     daemonLog: () => Promise.resolve('2026-12-21 16:20 replied to 2 vacancies\n2026-12-21 16:40 nothing new\n'),
     jobRuns: () => Promise.resolve([

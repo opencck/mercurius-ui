@@ -1,19 +1,25 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
+import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useMenu, type MenuItem, type MenuSections } from '../app/context-menu.js';
 import { copyText } from '../app/copy.js';
 import type { Session } from '../app/session.js';
 import { activeInput } from '../app/type-focus.js';
 import { t } from '../i18n.js';
+import ConfirmDialog from '../chat/ConfirmDialog.vue';
+import { fill } from '../chat/words.js';
+import RowMenu from '../kit/RowMenu.vue';
 import SearchField from '../kit/SearchField.vue';
 import { chatOfSource, filePaneOf, nameOfPath, paneOfFile } from '../panes/panes.js';
 import type { FileRef, SourceEntry, SourceFound, SourceRow } from '../protocol/index.js';
 import FileIcon from './FileIcon.vue';
 import FileTree from './FileTree.vue';
 import { createExplorer, type Explorer } from './explorer.js';
-import { pathForText, plainName } from './names.js';
-import { parentOf } from './tree.js';
+import { shareGit, type GitPlace, type RepoOnScreen, type RowLook } from './git.js';
+import { setLook, useLook } from './look.js';
+import { pathForText, plainName, plainText } from './names.js';
+import { parentOf, type Folder, type TreeRow } from './tree.js';
 import './files.css';
 import './words.js';
 
@@ -74,11 +80,122 @@ watch(source, (id) => {
   tree.value = id === null ? null : createExplorer({ source: id, list: (s, paths) => props.session.explorerList(s, paths) });
 }, { flush: 'sync' });
 
+// --- git: the states of the rows, the changed files alone, the line at the bottom
+// spec: brief/client-app.md#git-в-обозревателе (main repository)
+const git = shallowRef<GitPlace | null>(null);
+const look = useLook();
+let leave: (() => void) | undefined;
+/** a repository somebody sees: its folder is a row on the screen, or all the changed files are */
+const inSight = (repo: string): boolean => {
+  for (let up = parentOf(repo); up !== ''; up = parentOf(up)) {
+    if (tree.value?.open.value.has(up) !== true) {
+      return look.value.changed;
+    }
+  }
+  return true;
+};
+watch([source, () => props.session.has('explorer.git')] as const, ([id]) => {
+  leave?.();
+  const got = id === null ? null : shareGit(props.session, id);
+  git.value = got?.place ?? null;
+  const done = got?.place.use(inSight);
+  leave = () => {
+    done?.();
+    got?.release();
+  };
+}, { immediate: true });
+onUnmounted(() => leave?.());
+watch([() => tree.value?.open.value, () => look.value.changed], () => git.value?.fill());
+
+const repos = computed(() => git.value?.repos.value ?? []);
+const onlyChanged = computed(() => look.value.changed && repos.value.length > 0);
+/** folders of the changed files the person closed: the rest are open */
+const closed = ref(new Set<string>());
+const changedFolders = computed((): ReadonlyMap<string, Folder> => git.value?.changed() ?? new Map<string, Folder>());
+const folders = computed((): ReadonlyMap<string, Folder> => (onlyChanged.value ? changedFolders.value : tree.value?.folders.value ?? new Map<string, Folder>()));
+const opened = computed((): ReadonlySet<string> => (onlyChanged.value ? new Set([...changedFolders.value.keys()].filter(p => !closed.value.has(p))) : tree.value?.open.value ?? new Set()));
+const nothing = computed(() => onlyChanged.value && changedFolders.value.get('')?.entries.length === 0 && repos.value.every(r => r.status !== null));
+const more = computed(() => onlyChanged.value && repos.value.some(r => r.status?.more));
+function toggle(path: string, open: boolean): void {
+  if (!onlyChanged.value) {
+    tree.value?.toggle(path, open);
+    return;
+  }
+  const next = new Set(closed.value);
+  if (open) {
+    next.delete(path);
+  } else {
+    next.add(path);
+  }
+  closed.value = next;
+}
+const lookOf = computed(() => {
+  const at = git.value;
+  return at === null || repos.value.length === 0 ? undefined : (row: TreeRow): RowLook | undefined => (!('name' in row) ? undefined : {
+    file: at.stateOf(row.path), tone: row.kind === 'folder' ? at.folderTone(row.path) : at.stateOf(row.path)?.tone, ignored: at.ignored(row.path),
+  });
+});
+
+/** the repository the line at the bottom is of: the one of the chosen row, else the root one */
+const repo = computed((): RepoOnScreen | undefined => (selected.value === null ? undefined : git.value?.repoOf(selected.value)) ?? repos.value.find(r => r.path === '') ?? repos.value[0]);
+const branch = computed(() => {
+  const r = repo.value;
+  return r === undefined ? '' : r.branch !== '' ? plainText(r.branch) + (r.head === '' ? ' · ' + t('git.noCommits') : '') : fill('git.noBranch', { head: r.head.slice(0, 8) });
+});
+const readAt = computed(() => (repo.value === undefined || repo.value.readAt === 0 ? '' : new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' }).format(new Date(repo.value.readAt))));
+/** only a repository the agent made is taken away from here */
+const mayDrop = computed(() => git.value?.make.value === true && repos.value.some(r => r.path === '' && r.kind === 'created'));
+/** the words of the question are of one source: the answer goes to it and to no other */
+const dropping = ref<{ source: string; text: string; agreed: boolean; error: string; busy: boolean } | null>(null);
+const failedDeed = ref('');
+function askDrop(): void {
+  if (source.value !== null) {
+    dropping.value = { source: source.value, text: t('git.dropAsk'), agreed: false, error: '', busy: false };
+  }
+}
+watch(source, () => {
+  dropping.value = null;
+  failedDeed.value = '';
+  closed.value = new Set();
+});
+async function drop(): Promise<void> {
+  const at = dropping.value;
+  if (at === null || at.busy) {
+    return;
+  }
+  dropping.value = { ...at, busy: true, error: '' };
+  const got = await props.session.gitDrop(at.source, at.agreed);
+  if (dropping.value?.source !== at.source) {
+    return;
+  }
+  if ('error' in got) {
+    dropping.value = { ...at, error: got.error };
+  } else if (got.state === 'asks') {
+    dropping.value = { ...at, text: fill('git.dropLoses', { commits: got.commits, remotes: got.remotes }), agreed: true, error: '', busy: false };
+  } else {
+    dropping.value = null;
+    failedDeed.value = got.state === 'not_here' ? t('git.notHere') : '';
+    refresh();
+  }
+}
+const creating = ref(false);
+async function create(): Promise<void> {
+  if (source.value !== null && !creating.value) {
+    creating.value = true;
+    const got = await props.session.gitCreate(source.value);
+    creating.value = false;
+    failedDeed.value = 'error' in got ? got.error : '';
+    refresh();
+  }
+}
+defineExpose({ askDrop });
+
 function refresh(): void {
   if (source.value === null) {
     void readSources();
   } else {
     tree.value?.refresh();
+    git.value?.refresh();
   }
 }
 // spec: brief/client-app.md#события-панелей (main repository) — the server tells when files of the context changed
@@ -154,7 +271,11 @@ function entryOf(path: string): Pick<SourceEntry, 'kind' | 'secret'> & { size: n
     return { kind: hit.kind, secret: hit.secret, size: null };
   }
   const entry = tree.value?.folders.value.get(parentOf(path))?.entries.find(e => e.name === nameOfPath(path)) as SourceEntry | undefined;
-  return entry ?? null;
+  if (entry !== undefined || !onlyChanged.value) {
+    return entry ?? null;
+  }
+  // a changed file whose folder was not read: whether secrets are kept there is not known, so it is saved from its tab
+  return { kind: changedFolders.value.has(path) ? 'folder' : 'file', secret: true, size: null };
 }
 
 // spec: brief/client-app.md#панель-файлов (main repository) — меню правой кнопки
@@ -201,6 +322,14 @@ useMenu(root, (target) => {
       <SearchField v-model="query" class="flex-1" :placeholder="t('files.find')" name="files-search" />
       <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :aria-label="t('files.refresh')" :title="t('files.refresh')" data-files-refresh @click="refresh" />
     </div>
+    <div v-if="repos.length > 0" class="mx-2 mb-1 flex shrink-0 rounded border border-default text-xs" role="group" :aria-label="t('files.title')">
+      <button
+        v-for="m in (['all', 'changed'] as const)" :key="m" type="button" class="flex-1 truncate px-2 py-0.5" :class="onlyChanged === (m === 'changed') ? 'bg-elevated font-medium text-highlighted' : 'text-muted hover:text-default'"
+        :aria-pressed="onlyChanged === (m === 'changed')" :data-files-mode="m" @click="setLook({ changed: m === 'changed' })"
+      >
+        {{ t('git.' + m) }}
+      </button>
+    </div>
     <p v-if="!online" class="shrink-0 px-3 py-0.5 text-xs text-warning" role="status">{{ t('state.offline') }}</p>
     <p v-if="failed !== '' || (tree !== null && tree.error.value !== '')" class="shrink-0 px-3 py-0.5 text-xs text-error" role="alert" data-files-error>{{ failed || tree?.error.value }}</p>
     <div v-if="searching" class="min-h-0 flex-1 overflow-y-auto" data-files-found>
@@ -215,10 +344,34 @@ useMenu(root, (target) => {
         <p v-if="found.more" class="px-3 py-1 text-xs text-muted">{{ t('files.foundMore') }}</p>
       </template>
     </div>
+    <p v-else-if="nothing" class="flex-1 px-3 py-1 text-sm text-muted" data-git-nothing>{{ t('git.none') }}</p>
     <FileTree
-      v-else-if="tree !== null" class="min-h-0 flex-1" :folders="tree.folders.value" :open="tree.open.value" :selected="selected" :label="t('files.title')"
-      @toggle="tree.toggle" @select="selected = $event" @retry="tree.retry" @open="(path, stay) => open(path, stay ? 'stay' : 'preview')"
-    />
-    <p v-else-if="failed === ''" class="px-3 py-1 text-sm text-muted">{{ t('loading') }}</p>
+      v-else-if="tree !== null" class="min-h-0 flex-1" :folders="folders" :open="opened" :look="lookOf" :selected="selected" :label="t('files.title')"
+      @toggle="toggle" @select="selected = $event" @retry="tree.retry" @open="(path, stay) => open(path, stay ? 'stay' : 'preview')"
+    >
+      <template #end="{ row }">
+        <span v-if="'entry' in row && row.entry.repo && repos.find(r => r.path === row.path) !== undefined" class="flex max-w-24 shrink-0 items-center gap-0.5 truncate text-xs text-dimmed" :title="t('git.repo')">
+          <UIcon name="i-lucide-git-branch" class="size-3 shrink-0" /><span class="truncate">{{ plainText(repos.find(r => r.path === row.path)?.branch ?? '') }}</span>
+        </span>
+      </template>
+    </FileTree>
+    <p v-else-if="failed === ''" class="flex-1 px-3 py-1 text-sm text-muted">{{ t('loading') }}</p>
+    <p v-if="more" class="shrink-0 px-3 py-0.5 text-xs text-warning" role="status">{{ t('git.more') }}</p>
+    <p v-if="failedDeed !== '' || (git !== null && git.error.value !== '')" class="shrink-0 px-3 py-0.5 text-xs text-error" role="alert" data-git-error>{{ failedDeed || git?.error.value }}</p>
+    <div v-if="git !== null && git.known.value && (repo !== undefined || git.make.value)" class="flex min-h-7 shrink-0 items-center gap-2 border-t border-default px-2 text-xs text-muted" data-git-bar>
+      <template v-if="repo !== undefined">
+        <span class="flex min-w-0 items-center gap-1" :title="t('git.repo') + ': ' + (repo.path === '' ? '/' : plainText(repo.path))">
+          <UIcon name="i-lucide-git-branch" class="size-3.5 shrink-0" /><span class="truncate"><template v-if="repo.path !== ''">{{ plainName(repo.path) }} · </template>{{ branch }}</span>
+        </span>
+        <span v-if="repo.status !== null && repo.status.ahead + repo.status.behind > 0" class="shrink-0 tabular-nums" :title="fill('git.ahead', { ahead: repo.status.ahead, behind: repo.status.behind })">↑{{ repo.status.ahead }} ↓{{ repo.status.behind }}</span>
+        <span v-if="repo.status !== null" class="ms-auto shrink-0 tabular-nums" :title="readAt === '' ? undefined : fill('git.readAt', { time: readAt })">{{ fill('git.count', { n: repo.status.items.length + (repo.status.more ? '+' : '') }) }}</span>
+        <RowMenu v-if="mayDrop" :label="t('git.actions')" :actions="[{ id: 'drop', label: t('git.drop'), icon: 'i-lucide-trash-2', danger: true }]" @act="askDrop" />
+      </template>
+      <template v-else>
+        <span class="truncate">{{ t('git.noRepo') }}</span>
+        <UButton class="ms-auto" size="xs" color="neutral" variant="ghost" icon="i-lucide-git-branch-plus" :loading="creating" data-git-create @click="create">{{ t('git.create') }}</UButton>
+      </template>
+    </div>
+    <ConfirmDialog v-if="dropping !== null" open :title="t('git.drop')" :text="dropping.text" :action="t('git.drop')" danger :error="dropping.error" :busy="dropping.busy" @confirm="drop" @cancel="dropping = null" />
   </div>
 </template>

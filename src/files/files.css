@@ -29,6 +29,16 @@
 @media (prefers-reduced-motion: reduce) { .m-tree-chevron { transition: none; } }
 @media (pointer: coarse) { .m-tree { font-size: 15px; } }
 
+/* the state of a file in git: a colour and a letter, so neither is needed alone */
+.m-git-modified { color: var(--ui-warning); }
+.m-git-added, .m-git-untracked { color: var(--c-ok, var(--ui-success)); }
+.m-git-deleted, .m-git-conflict { color: var(--c-error, var(--ui-error)); }
+.m-git-conflict { font-weight: 600; }
+.m-git-letter { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 14px; font-size: 11px; }
+.m-git-dot { width: 6px; height: 6px; border-radius: 50%; border: 1px solid currentcolor; background: currentcolor; }
+.m-git-dot-part { background: transparent; }
+.m-tree-gone { text-decoration: line-through; }
+
 /* the text of a file in the colours of the pane */
 .m-code-view.me {
   --me-font: var(--font-mono); --me-text: var(--c-text, var(--ui-text-highlighted)); --me-bg: var(--c-bg, var(--ui-bg)); --me-ground: var(--c-bg, var(--ui-bg));

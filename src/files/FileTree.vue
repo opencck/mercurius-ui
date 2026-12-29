@@ -6,7 +6,9 @@ import { observeLayoutRect } from '../app/feed.js';
 import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
 import FileIcon from './FileIcon.vue';
-import { parentOf, rowsOfTree, type Folder, type TreeRow } from './tree.js';
+import type { FileState, RowLook } from './git.js';
+import { plainName } from './names.js';
+import { rowsOfTree, type Folder, type TreeRow } from './tree.js';
 import './files.css';
 import './words.js';
 
@@ -19,6 +21,8 @@ const props = defineProps<{
   open: ReadonlySet<string>;
   selected: string | null;
   label: string;
+  /** what git says of a row; nothing — it says nothing */
+  look?: ((row: TreeRow) => RowLook | undefined) | undefined;
 }>();
 const emit = defineEmits<{
   toggle: [path: string, open: boolean];
@@ -43,7 +47,7 @@ const top = ref(0);
 const height = ref(0);
 const rows = computed(() => rowsOfTree(props.folders, props.open));
 const from = computed(() => Math.max(0, Math.min(rows.value.length, Math.floor(top.value / ROW)) - OVERSCAN));
-const shown = computed(() => rows.value.slice(from.value, Math.ceil((top.value + height.value) / ROW) + OVERSCAN).map((row, i) => ({ row, at: from.value + i })));
+const shown = computed(() => rows.value.slice(from.value, Math.ceil((top.value + height.value) / ROW) + OVERSCAN).map((row, i) => ({ row, at: from.value + i, look: props.look?.(row) })));
 const at = computed(() => (props.selected === null ? -1 : rows.value.findIndex(r => r.key === props.selected)));
 
 let stop: (() => void) | undefined;
@@ -135,8 +139,12 @@ function onKey(e: KeyboardEvent): void {
     case 'ArrowLeft':
       if (row?.kind === 'folder' && row.open) {
         emit('toggle', row.path, false);
-      } else if (row !== undefined && parentOf(row.path) !== '') {
-        emit('select', parentOf(row.path));
+      } else if (row !== undefined) {
+        // the row above that this one stands under; a repository in the tree of changes has a path for its name
+        const up = rows.value.slice(0, at.value).findLast(r => r.depth < row.depth);
+        if (up !== undefined) {
+          emit('select', up.path);
+        }
       }
       break;
     case 'Enter':
@@ -163,6 +171,11 @@ function onMenu(row: TreeRow, e: MouseEvent): void {
   }
 }
 
+/** The state of a file in words: the letter and the colour alone say it to nobody who does not know them. */
+function told(f: FileState): string {
+  const from = f.item.from === null ? '' : ' · ' + fill('git.from', { name: plainName(f.item.from) });
+  return t('git.state.' + f.state) + from + (f.staged === null ? '' : ' · ' + t(f.staged === 'all' ? 'git.staged' : 'git.stagedPart'));
+}
 const NOTES = { reading: 'files.reading', empty: 'files.empty', failed: 'files.failed' } as const;
 defineExpose({ focus: () => box.value?.focus({ preventScroll: true }) });
 </script>
@@ -182,11 +195,15 @@ defineExpose({ focus: () => box.value?.focus({ preventScroll: true }) });
         <template v-if="'name' in s.row">
           <UIcon v-if="s.row.kind === 'folder'" name="i-lucide-chevron-right" class="m-tree-chevron" :class="{ 'm-tree-chevron-open': s.row.open }" />
           <span v-else class="m-tree-chevron" />
-          <FileIcon :path="s.row.path" :kind="s.row.kind" :open="s.row.kind === 'folder' && s.row.open" :class="{ 'm-tree-ignored': s.row.entry.ignored }" />
-          <span class="m-tree-name" :class="{ 'm-tree-ignored': s.row.entry.ignored }"><span v-for="(p, i) in drawnOf(s.row.name, undefined)" :key="i" :class="{ 'm-tree-special': p.special !== undefined }" :title="p.special">{{ p.text }}</span></span>
+          <FileIcon :path="s.row.path" :kind="s.row.kind" :open="s.row.kind === 'folder' && s.row.open" :class="{ 'm-tree-ignored': s.row.entry.ignored || s.look?.ignored }" />
+          <span class="m-tree-name" :class="[s.look?.tone === undefined ? '' : 'm-git-' + s.look.tone, { 'm-tree-ignored': s.row.entry.ignored || s.look?.ignored, 'm-tree-gone': s.row.entry.gone }]"><span v-for="(p, i) in drawnOf(s.row.name, undefined)" :key="i" :class="{ 'm-tree-special': p.special !== undefined }" :title="p.special">{{ p.text }}</span></span>
           <UIcon v-if="s.row.kind === 'link'" name="i-lucide-corner-down-right" class="m-tree-chevron" :aria-label="t('files.link')" />
           <UIcon v-if="s.row.entry.secret" name="i-lucide-lock" class="m-tree-chevron" :aria-label="t('files.secret')" />
           <slot name="end" :row="s.row" />
+          <span v-if="s.look?.file !== undefined" class="m-git-letter" :class="'m-git-' + s.look.file.tone" role="img" :title="told(s.look.file)" :aria-label="told(s.look.file)" :data-git-state="s.look.file.state">
+            <span v-if="s.look.file.staged !== null" class="m-git-dot" :class="{ 'm-git-dot-part': s.look.file.staged === 'part' }" :data-git-staged="s.look.file.staged" />{{ s.look.file.letter }}
+          </span>
+          <span v-else-if="s.row.kind === 'folder' && s.look?.tone !== undefined" class="m-git-letter" :class="'m-git-' + s.look.tone" role="img" :title="t('git.inside')" :aria-label="t('git.inside')">•</span>
         </template>
         <span v-else class="m-tree-note ps-5">{{ s.row.kind === 'more' ? fill('files.more', { n: s.row.count }) : t(NOTES[s.row.kind]) }}</span>
       </div>

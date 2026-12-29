@@ -10,6 +10,7 @@
 import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
 import { decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
+import { decodeGitDeed, decodeGitDiff, decodeRepos, decodeStatus, type GitDeed, type GitDiff, type GitRepos, type GitStatus } from './git.js';
 import { decodeFolders, decodeFound, decodeSourceFile, decodeSources, type SourceFile, type SourceFolder, type SourceFound, type SourceRow } from './explorer.js';
 import { decodeDisplays, decodeMachines, decodeWatchNext, decodeWatchOpen, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen } from './machines.js';
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
@@ -562,6 +563,29 @@ export class AppClient {
 
   async explorerFind(source: string, query: string): Promise<SourceFound> {
     return this.typed('explorer.find', { source, query }, decodeFound);
+  }
+
+  /** The repositories of a source (`explorer.git` in the features). */
+  async gitRepos(source: string): Promise<GitRepos> {
+    return this.typed('git.repos', { source }, decodeRepos);
+  }
+
+  async gitStatus(source: string, repo: string): Promise<GitStatus> {
+    return this.typed('git.status', { source, repo }, decodeStatus);
+  }
+
+  /** The changes of one file; `base` — `head`, `index`, `staged` or the number of a snapshot. */
+  async gitDiff(source: string, repo: string, path: string, base: string, consent = false): Promise<GitDiff> {
+    return this.typed('git.diff', { source, repo, path, base, ...(consent ? { consent: true } : {}) }, decodeGitDiff);
+  }
+
+  async gitCreate(source: string): Promise<GitDeed> {
+    return this.typed('git.create', { source }, decodeGitDeed);
+  }
+
+  /** Takes away the repository the agent made; `asks` — it holds something, and `agreed` is needed. */
+  async gitDrop(source: string, agreed = false): Promise<GitDeed> {
+    return this.typed('git.drop', { source, ...(agreed ? { agreed: true } : {}) }, decodeGitDeed);
   }
 
   /** The machines of a context: on the line or not, what they share, their skills given and waiting. */

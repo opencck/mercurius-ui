@@ -3,7 +3,8 @@
 import { drawnOf } from '@opencck/mercurius-editor';
 import { nameOfPath } from '../panes/panes.js';
 
-export const plainName = (path: string): string => drawnOf(nameOfPath(path), undefined).map(p => p.text).join('');
+export const plainText = (text: string): string => drawnOf(text, undefined).map(p => p.text).join('');
+export const plainName = (path: string): string => plainText(nameOfPath(path));
 
 /** A path as it goes into a text the person writes: no control characters, so it cannot send or break anything. */
 // eslint-disable-next-line no-control-regex

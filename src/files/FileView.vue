@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { copyText } from '../app/copy.js';
 import { isAudio, isAudioType, isImage, isImageType, isVideoType, MAX_TEXT, textOf, type Images } from '../app/images.js';
 import { factsOf } from '../app/parts.js';
@@ -8,9 +8,16 @@ import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import { chatOfSource, type FilePane } from '../panes/panes.js';
 import { contextOfSource, type FileRef, type SourceFile } from '../protocol/index.js';
+import { fill } from '../chat/words.js';
+import { observeLayoutRect } from '../app/feed.js';
+import ChangesView from './ChangesView.vue';
+import { fits, marksOf, parsePatch, partAt, removedBlock, type Changes } from './changes.js';
+import { linesOf } from '@opencck/mercurius-editor';
 import CodeView from './CodeView.vue';
 import FileIcon from './FileIcon.vue';
-import { plainName } from './names.js';
+import { pathInRepo, shareGit, type GitPlace } from './git.js';
+import { setLook, useLook } from './look.js';
+import { plainName, plainText } from './names.js';
 import '../chat/words.js';
 import '../console/words.js';
 import '../viewer/words.js';
@@ -19,7 +26,8 @@ import './words.js';
 
 // A file of a source on its tab: a text with the colours of its language, a picture, a sound, a video; anything else is
 // a card with what is known of it. A place of secrets is shown only after a question, and the answer lives as long as
-// the tab shows this file. Nothing of the file is run, and its bytes are kept nowhere else.
+// the tab shows this file. Nothing of the file is run, and its bytes are kept nowhere else. A file git says is changed
+// opens with its changes; they are drawn over the text only when they fit it.
 // spec: brief/client-app.md#вкладка-файла-и-редактор (main repository)
 // spec: brief/client-app.md#места-секретов-в-обозревателе (main repository)
 const props = defineProps<{
@@ -39,7 +47,7 @@ const full = ref(false);
 const copied = ref(false);
 /** why the file on screen could not be read again; '' — it could */
 const stale = ref('');
-const code = ref<{ focus(): void } | null>(null);
+const code = ref<{ focus(): void; goTo(line: number): unknown } | null>(null);
 let turn = 0;
 let address: string | null = null;
 /** a file that changes all the time is read again at most this often, ms */
@@ -137,23 +145,168 @@ watch(() => props.file.source + '\n' + props.file.path, () => {
 watch(() => [props.session.agent.value.panels['files:' + (contextOfSource(props.file.source) ?? '')], props.session.agent.value.connection === 'online'] as const, ([, online]) => {
   if (online) {
     readAgain();
+    git.value?.refresh();
   }
 });
-watch([() => props.focus === true, code], ([focus, editor]) => {
-  if (focus && editor !== null) {
-    editor.focus();
-  }
-}, { flush: 'post' });
 onBeforeUnmount(() => {
   turn++;
   clearTimeout(timer ?? undefined);
   show({ kind: 'reading' });
 });
 
+// --- git: what changed in the file, against what, and how it is drawn
+// spec: brief/client-app.md#git-в-обозревателе (main repository)
+const git = shallowRef<GitPlace | null>(null);
+let leave: (() => void) | undefined;
+watch([() => props.file.source, () => props.session.has('explorer.git')] as const, ([source]) => {
+  leave?.();
+  const got = shareGit(props.session, source);
+  git.value = got?.place ?? null;
+  const done = got?.place.use(repo => got.place.repoOf(props.file.path)?.path === repo);
+  leave = () => {
+    done?.();
+    got?.release();
+  };
+}, { immediate: true });
+onBeforeUnmount(() => leave?.());
+
+const repo = computed(() => git.value?.repoOf(props.file.path));
+const state = computed(() => git.value?.stateOf(props.file.path));
+const base = ref('head');
+const changes = shallowRef<Changes | null>(null);
+/** instead of the changes: why there are none to draw */
+const note = ref('');
+const asks = ref(false);
+let patch = '';
+/** chosen by the person; null — by what git said of the file first */
+const chosen = ref<'file' | 'changes' | null>(null);
+const opensChanged = ref<boolean | null>(null);
+const text = computed(() => (shown.value.kind === 'text' ? linesOf(shown.value.text) : null));
+/** git says it is away, and so it could not be read */
+const gone = computed(() => state.value?.state === 'deleted' && (shown.value.kind === 'failed' || stale.value !== ''));
+const mode = computed(() => chosen.value ?? (opensChanged.value === true && (gone.value || shown.value.kind === 'text') ? 'changes' : 'file'));
+
+let diffTurn = 0;
+async function readChanges(): Promise<void> {
+  const mine = ++diffTurn;
+  const at = repo.value;
+  const path = at === undefined ? null : pathInRepo(at.path, props.file.path);
+  const snapshot = /^\d+$/.test(base.value);
+  // a file git does not track has no old version, but in a snapshot it may have one
+  if (at?.status == null || path === null || shown.value.kind === 'ask' || shown.value.kind === 'reading' || (!snapshot && (state.value === undefined || state.value.state === 'untracked'))) {
+    [changes.value, note.value, asks.value, patch] = [null, '', false, ''];
+    return;
+  }
+  const got = await props.session.gitDiff(props.file.source, at.path, path, base.value, agreed.value);
+  if (mine !== diffTurn) {
+    return;
+  }
+  asks.value = !('error' in got) && got.consent;
+  if ('error' in got || got.consent || got.cut || got.binary || got.state === 'same' || got.patch === '') {
+    [changes.value, patch] = [null, ''];
+    note.value = 'error' in got ? got.error : got.consent ? '' : got.cut ? t('git.cut') : got.binary ? t('git.binary') : t('git.same');
+    return;
+  }
+  const next = parsePatch(got.patch);
+  // the file was written to between the two readings: it is read once more
+  if (next !== null && text.value !== null && base.value !== 'staged' && !fits(next, text.value)) {
+    await read(true);
+    if (mine !== diffTurn) {
+      return;
+    }
+  }
+  note.value = next === null ? t('git.same') : '';
+  if (patch !== got.patch || next === null) {
+    [changes.value, patch] = [next, got.patch];
+    revealed.value = new Set();
+  }
+}
+watch(() => props.file.source + '\n' + props.file.path, () => {
+  [base.value, chosen.value, opensChanged.value, changes.value, note.value, asks.value, patch] = ['head', null, null, null, '', false, ''];
+  revealed.value = new Set();
+  git.value?.fill();
+});
+watch([() => repo.value?.status, () => props.file.path], ([status]) => {
+  if (status != null && opensChanged.value === null) {
+    opensChanged.value = state.value !== undefined && state.value.state !== 'untracked';
+  }
+  if (status != null && /^\d+$/.test(base.value) && !status.snapshots.some(s => String(s.id) === base.value)) {
+    base.value = 'head';
+  }
+}, { immediate: true, flush: 'post' });
+watch([() => repo.value?.status, base, shown, () => props.file.path], () => void readChanges(), { immediate: true, flush: 'post' });
+
+/** the text the changes fit; null — only the changed places can be drawn */
+const under = computed(() => {
+  const lines = gone.value ? [''] : text.value;
+  return changes.value !== null && lines !== null && fits(changes.value, lines) ? lines : null;
+});
+const drawsChanges = computed(() => mode.value === 'changes' && changes.value !== null && shown.value.kind !== 'ask');
+const tools = computed(() => repo.value?.status != null && shown.value.kind !== 'ask' && ((state.value !== undefined && state.value.state !== 'untracked') || repo.value.status.snapshots.length > 0));
+const bases = computed(() => [
+  { value: 'head', label: t('git.base.head') }, { value: 'index', label: t('git.base.index') },
+  ...(state.value?.staged == null ? [] : [{ value: 'staged', label: t('git.base.staged') }]),
+  ...(repo.value?.status?.snapshots ?? []).map(s => ({
+    value: String(s.id), label: fill('git.base.snapshot', { time: new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(s.at * 1000)) }) + (s.reason === '' ? '' : ' · ' + plainText(s.reason).slice(0, 60)),
+  })),
+]);
+
+const look = useLook();
+const box = ref<HTMLElement | null>(null);
+const width = ref(0);
+/** px: two texts side by side */
+const TWO = 560;
+let unwatch: (() => void) | undefined;
+onMounted(() => {
+  unwatch = observeLayoutRect(box.value, r => (width.value = r.width));
+});
+onBeforeUnmount(() => unwatch?.());
+const wide = computed(() => width.value >= TWO);
+const view = computed(() => (mode.value === 'file' ? 'file' : look.value.split && wide.value && !gone.value ? 'split' : 'unified'));
+function choose(v: 'file' | 'unified' | 'split'): void {
+  chosen.value = v === 'file' ? 'file' : 'changes';
+  if (v !== 'file') {
+    setLook({ split: v === 'split' });
+  }
+}
+
+/** parts whose old lines stand open in the text, by their first line */
+const revealed = ref(new Set<number>());
+const marks = computed(() => (changes.value === null || under.value === null || gone.value ? new Map() : marksOf(changes.value, under.value.length)));
+const oldLines = computed(() => (under.value === null ? [] : (changes.value?.parts ?? []).filter(p => p.removed.length > 0 && revealed.value.has(p.before)).map(removedBlock)));
+function reveal(line: number): void {
+  const part = changes.value === null || under.value === null ? undefined : partAt(changes.value, line, under.value.length);
+  if (part !== undefined) {
+    const next = new Set(revealed.value);
+    if (!next.delete(part.before)) {
+      next.add(part.before);
+    }
+    revealed.value = next;
+  }
+}
+const drawn = ref<{ focus(): void; step(by: 1 | -1): void } | null>(null);
+let stepAt = -1;
+function step(by: 1 | -1): void {
+  if (drawn.value !== null) {
+    drawn.value.step(by);
+    return;
+  }
+  const parts = changes.value?.parts ?? [];
+  if (parts.length > 0 && under.value !== null) {
+    stepAt = stepAt === -1 && by === -1 ? parts.length - 1 : (stepAt + by + parts.length) % parts.length;
+    void code.value?.goTo(Math.min(parts[stepAt]!.after, under.value.length - 1));
+  }
+}
+
 function agree(): void {
   agreed.value = true;
   void read();
 }
+watch([() => props.focus === true, code, drawn], ([focus, editor, over]) => {
+  if (focus) {
+    (over ?? editor)?.focus();
+  }
+}, { flush: 'post' });
 async function copyPath(): Promise<void> {
   copied.value = await copyText(props.file.path);
   setTimeout(() => (copied.value = false), 1500);
@@ -165,7 +318,7 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col" :data-file-view="file.path" :data-file-shown="shown.kind">
+  <div ref="box" class="flex h-full min-h-0 flex-col" :data-file-view="file.path" :data-file-shown="shown.kind">
     <div class="flex shrink-0 items-center gap-1.5 border-b border-default px-2 py-0.5 text-xs text-muted" data-file-head>
       <FileIcon :path="file.path" />
       <button type="button" class="min-w-0 flex-1 truncate text-start hover:text-default" :title="t(copied ? 'files.copied' : 'files.copyPath')" data-file-path @click="copyPath">
@@ -175,9 +328,31 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
       <span class="hidden shrink-0 sm:inline">{{ facts }}</span>
       <UButton v-if="saves" size="xs" color="neutral" variant="ghost" icon="i-lucide-download" :aria-label="t('download')" :title="t('download')" data-file-download @click="download!(chatOfSource(file.source, agreed), saved)" />
     </div>
-    <p v-if="stale !== ''" class="shrink-0 px-2 py-0.5 text-xs text-warning" role="alert" data-file-stale>{{ stale }}</p>
+    <div v-if="tools" class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-default px-2 py-1 text-xs" data-git-tools>
+      <div class="flex rounded border border-default" role="group" :aria-label="t('git.view')">
+        <button
+          v-for="v in (['file', 'unified', 'split'] as const)" :key="v" type="button" class="px-2 py-0.5 disabled:opacity-50" :class="view === v ? 'bg-elevated font-medium text-highlighted' : 'text-muted hover:text-default'"
+          :aria-pressed="view === v" :disabled="(v === 'split' && (!wide || gone)) || (v === 'file' && gone)" :data-git-view="v" @click="choose(v)"
+        >
+          {{ t('git.view.' + v) }}
+        </button>
+      </div>
+      <select v-model="base" class="max-w-48 min-w-0 rounded border border-default bg-default px-1 py-0.5" :aria-label="t('git.base')" :title="t('git.base')" data-git-base>
+        <option v-for="b in bases" :key="b.value" :value="b.value">{{ b.label }}</option>
+      </select>
+      <template v-if="changes !== null">
+        <span class="tabular-nums" :title="fill('git.lines', { added: changes.added, removed: changes.removed })"><span class="m-git-added">+{{ changes.added }}</span> <span class="m-git-deleted">−{{ changes.removed }}</span></span>
+        <span class="ms-auto flex">
+          <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-arrow-up" :aria-label="t('git.previousChange')" :title="t('git.previousChange')" data-git-previous @click="step(-1)" />
+          <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-arrow-down" :aria-label="t('git.nextChange')" :title="t('git.nextChange')" data-git-next @click="step(1)" />
+        </span>
+      </template>
+      <span v-else-if="note !== '' && mode === 'changes'" class="text-muted" role="status" data-git-note>{{ note }}</span>
+    </div>
+    <p v-if="stale !== '' && !gone" class="shrink-0 px-2 py-0.5 text-xs text-warning" role="alert" data-file-stale>{{ stale }}</p>
     <div class="flex min-h-0 flex-1 flex-col">
-      <CodeView v-if="shown.kind === 'text'" ref="code" class="min-h-0 flex-1" :text="shown.text" :path="file.path" />
+      <ChangesView v-if="drawsChanges" ref="drawn" class="min-h-0 flex-1" :path="file.path" :changes="changes!" :lines="under" :split="view === 'split'" :gone="gone && under !== null" />
+      <CodeView v-else-if="shown.kind === 'text' && !gone" ref="code" class="min-h-0 flex-1" :text="shown.text" :path="file.path" :marks="marks" :blocks="oldLines" @mark="reveal" />
       <div v-else-if="shown.kind === 'image'" class="flex min-h-0 flex-1 overflow-auto p-2">
         <button type="button" class="m-auto flex" :class="full ? '!cursor-zoom-out' : 'max-h-full max-w-full !cursor-zoom-in'" :title="t('viewer.fit')" :aria-pressed="full" data-file-image @click="full = !full">
           <img :src="shown.url" :alt="plainName(file.path)" :class="full ? 'max-w-none' : 'max-h-full max-w-full object-contain'" draggable="false">
@@ -188,10 +363,11 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
       <p v-else-if="shown.kind === 'reading'" class="m-auto text-sm text-muted">{{ t('loading') }}</p>
       <div v-else class="m-auto max-w-sm p-6 text-center text-sm" data-file-card>
         <p class="font-medium break-all">{{ plainName(file.path) }}</p>
-        <template v-if="shown.kind === 'ask'">
+        <template v-if="shown.kind === 'ask' || (gone && asks)">
           <p class="my-3 text-muted">{{ t('files.askSecret') }}</p>
           <UButton size="sm" color="warning" variant="soft" icon="i-lucide-lock-open" data-file-agree @click="agree">{{ t('files.showSecret') }}</UButton>
         </template>
+        <p v-else-if="gone" class="mt-2 text-muted">{{ note === '' ? t('git.state.deleted') : note }}</p>
         <template v-else-if="shown.kind === 'failed'">
           <p class="my-3 text-muted" role="alert">{{ shown.error }}</p>
           <UButton size="sm" color="neutral" variant="soft" icon="i-lucide-refresh-cw" data-file-again @click="read()">{{ t('files.refresh') }}</UButton>

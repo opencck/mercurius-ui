@@ -9,6 +9,10 @@ export type Entry = {
   ignored?: boolean;
   /** a place where secrets are kept */
   secret?: boolean;
+  /** a repository of its own */
+  repo?: boolean;
+  /** changed by git only: the file is there no more */
+  gone?: boolean;
 };
 export type Folder = { state: 'reading' | 'ready' | 'failed'; entries: readonly Entry[]; /** how many were not given */ more: number };
 

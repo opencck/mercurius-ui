@@ -1,5 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
+import { computed } from 'vue';
+import { createImages } from '../src/app/images.js';
+import type { Session } from '../src/app/session.js';
+import ExplorerColumn from '../src/files/ExplorerColumn.vue';
+import type { GitItem, GitStatus } from '../src/protocol/index.js';
 import CodeView from '../src/files/CodeView.vue';
 import FileTree from '../src/files/FileTree.vue';
 import type { Entry, Folder } from '../src/files/tree.js';
@@ -44,3 +49,40 @@ const story = (folders: Map<string, Folder>, opened: string[]): StoryObj => ({
 });
 export const Sample: StoryObj = story(sample, ['src', 'docs', 'test', 'other']);
 export const FiftyThousand: StoryObj = story(many, []);
+
+// --- git: a source with a root repository, a submodule and a repository beside it
+const NEW = source.replace('const INDENT = 14;', 'const INDENT = 16;\nconst STEP = 2;').replace('const OVERSCAN = 10;\n', '');
+const at = (line: string): number => source.split('\n').indexOf(line);
+const from = at('const INDENT = 14;');
+const old = source.split('\n');
+const PATCH = `@@ -${from - 2},7 +${from - 2},7 @@\n${old.slice(from - 3, from).map(l => ' ' + l).join('\n')}\n-const INDENT = 14;\n-const OVERSCAN = 10;\n+const INDENT = 16;\n+const STEP = 2;\n${old.slice(from + 2, from + 4).map(l => ' ' + l).join('\n')}\n`;
+const item = (path: string, index: GitItem['index'], work: GitItem['work'] = null): GitItem => ({ path, index, work, from: null });
+const clean: GitStatus = { branch: 'master', head: 'abcdef1234567890', upstream: 'origin/master', ahead: 2, behind: 1, items: [], ignored: [], snapshots: [], more: false };
+const states: Record<string, GitStatus> = {
+  '': { ...clean, items: [item('src/files/FileTree.vue', null, 'modified'), item('src/new.ts', null, 'untracked'), item('docs/a.md', 'added', 'modified'), item('old.txt', null, 'deleted'), item('conflict.php', 'conflict', 'conflict'), item('packages/editor', null, 'modified'), { path: 'README.md', index: 'renamed', work: null, from: 'READ.md' }],
+    ignored: ['node_modules/'], snapshots: [{ id: 3, at: 1_798_000_000, reason: 'before a turn' }] },
+  'packages/editor': { ...clean, items: [item('src/Editor.vue', 'modified')] },
+  'site': { ...clean, branch: 'dev' },
+};
+const answers: Partial<Record<keyof Session, unknown>> = {
+  agent: computed(() => ({ connection: 'online', panels: {}, member: { id: 1 }, features: ['explorer', 'explorer.git'] })), has: () => true,
+  explorerSources: () => Promise.resolve([{ id: 'sandbox:project:3', kind: 'sandbox', online: true }]),
+  explorerList: (_s: string, paths: string[]) => Promise.resolve(paths.map(path => ({ path, state: 'ready', repo: false, more: 0, items: ({
+    '': [['src', 'folder'], ['docs', 'folder'], ['node_modules', 'folder'], ['packages', 'folder'], ['site', 'folder'], ['README.md', 'file'], ['conflict.php', 'file'], ['LICENSE', 'file']],
+    'src': [['files', 'folder'], ['new.ts', 'file'], ['main.ts', 'file']], 'src/files': [['FileTree.vue', 'file'], ['tree.ts', 'file']], 'docs': [['a.md', 'file']], 'packages': [['editor', 'folder']], 'packages/editor': [['package.json', 'file']],
+  } as Record<string, [string, string][]>)[path]?.map(([name, kind]) => ({ name, kind, size: 100, modified: 1, repo: false, secret: false })) ?? [] }))),
+  explorerRead: (_s: string, path: string) => Promise.resolve(path === 'old.txt' ? { error: 'gone' } : { path, size: 100, modified: 1, kind: 'text', secret: false, consent: false, url: '/x' }),
+  gitRepos: () => Promise.resolve({ items: [{ path: '', kind: 'created', branch: 'master', head: 'abc' }, { path: 'packages/editor', kind: 'submodule', branch: 'master', head: 'abc' }, { path: 'site', kind: 'repository', branch: 'dev', head: 'abc' }], off: false, make: true }),
+  gitStatus: (_s: string, repo: string) => Promise.resolve(states[repo]),
+  gitDiff: (_s: string, _r: string, path: string) => Promise.resolve({ consent: false, binary: false, cut: false, ...(path === 'old.txt' ? { state: 'deleted', patch: '@@ -1,2 +0,0 @@\n-first line\n-second line\n' } : { state: 'modified', patch: PATCH }) }),
+};
+export const Git: StoryObj = {
+  render: () => ({
+    components: { ExplorerColumn },
+    setup: () => ({
+      session: answers as unknown as Session, images: createImages(() => Promise.resolve('/x'), () => Promise.resolve(new Blob([NEW], { type: 'text/plain' }))),
+      wanted: { pane: 'file:text:sandbox:project:3:/src/files/FileTree.vue', stay: true },
+    }),
+    template: '<div class="m-console h-screen"><ExplorerColumn :session="session" context="project:3" :images="images" :wanted="wanted" /></div>',
+  }),
+};
