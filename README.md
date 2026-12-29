@@ -28,6 +28,8 @@ callbacks to the components.
   diff, quiet steps folded into a count, code coloured by Shiki.
 - **Viewer panel:** `ViewerPanel`, `createViewer` — steps of a run, diff, code, a picture, sound, video or text whole, in
   both views; `startRun` opens a run by its number.
+- **Explorer:** the panel of files and its tabs in both views — the tree with the state of git, a file with the editor
+  ([mercurius-editor](https://github.com/opencck/mercurius-editor)), changes, history, branches, authors of lines, deeds.
 - **Theme:** `@opencck/mercurius-ui/theme.css` — the design system of [DESIGN.md](DESIGN.md) (dark by default, black
   and light on request), fonts bundled: the clients load nothing from other sites.
 

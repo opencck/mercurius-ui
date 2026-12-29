@@ -13,6 +13,7 @@
 - **聊天视图：** `ChatScreen` —— 项目和聊天的侧边栏（搜索、新聊天、置顶、归档、未读）以及打开的聊天（顶栏、带回复的消息流、折叠的工具步骤、文件和卡片；支持 `/` 命令、附件和每个聊天草稿的输入框）或项目页面。其下的逻辑位于 `@opencck/mercurius-ui/app`：`createSession`、`createImages`、`createDrafts`。
 - **控制台视图：** `ConsoleScreen` —— 项目的聊天以平铺控制台显示：步骤成行，带结果和差异；安静的步骤折叠为计数；代码由 Shiki 着色。
 - **查看面板：** `ViewerPanel`、`createViewer` —— 在两种视图中完整显示运行的步骤、差异、代码、图片、声音、视频或文本；`startRun` 按编号打开一次运行。
+- **文件浏览器：** 两种视图中的文件面板及其标签页 —— 带 git 状态的目录树、带编辑器的文件（[mercurius-editor](https://github.com/opencck/mercurius-editor)）、更改、历史、分支、每行的作者和操作。
 - **主题：** `@opencck/mercurius-ui/theme.css`——[DESIGN.md](DESIGN.md) 中的设计系统（默认深色，可选黑色和浅色），字体已打包：客户端不从其他网站加载任何内容。
 
 ## 使用
