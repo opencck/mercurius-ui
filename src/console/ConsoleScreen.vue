@@ -23,7 +23,7 @@ import type { FileRef } from '../protocol/index.js';
 import { layoutKey, own, personalChat } from '../state/index.js';
 import { useBack } from '../app/guards.js';
 import { copyText } from '../app/copy.js';
-import { plainName } from '../files/names.js';
+import { titleOfFile } from '../files/names.js';
 import InlineTitle from '../components/InlineTitle.vue';
 import ChatMenu from './ChatMenu.vue';
 import { useRunLinks } from '../app/run-links.js';
@@ -163,7 +163,7 @@ const titleOf = (chat: string): string => {
   }
   const file = filePaneOf(chat);
   if (file !== null) {
-    return plainName(file.path);
+    return titleOfFile(file);
   }
   const personal = agent.value.member !== null && chat === personalChat(agent.value.member.id);
   return personal ? t('privateChat') : own(agent.value.chats, chat)?.title ?? chat;
@@ -201,7 +201,8 @@ function chatMenu(chat: string): MenuSections {
   if (file !== null) {
     return [[
       ...(chat === previewFile.value ? [{ label: t('files.keep'), icon: 'i-lucide-pin', run: () => { previewFile.value = null; } }] : []),
-      { label: t('files.copyPath'), icon: 'i-lucide-copy', run: () => void copyText(file.path) },
+      file.view === 'commit' ? { label: t('commits.copyHash'), icon: 'i-lucide-copy', run: () => void copyText(file.hash) }
+        : { label: t('files.copyPath'), icon: 'i-lucide-copy', run: () => void copyText(file.path) },
     ], windowItems(props.win, chat, titleOf)].filter(s => s.length > 0);
   }
   const item = own(agent.value.chats, chat);
@@ -637,6 +638,7 @@ const panelsOffered = computed<PaneKind[]>(() => {
   const inProject = projectId.value !== null;
   return [
     ...(agent.value.features.includes('explorer') ? ['files' as const] : []),
+    ...(agent.value.features.includes('explorer.history') ? ['commits' as const] : []),
     ...(agent.value.features.includes('jobs') ? ['jobs' as const] : []),
     ...(agent.value.features.includes('daemons') ? ['daemons' as const] : []),
     ...(agent.value.features.includes('subagents') ? ['subagents' as const] : []),
@@ -726,8 +728,12 @@ watch(activeChat, (chat) => {
     activeFile.value = chat;
   }
 });
-// on a narrow screen the step back from a file is the tree it was opened from
-const treeTab = computed(() => (narrow.value && filePaneOf(activeChat.value) !== null ? env.value?.panes.find(p => paneKindOf(p.chat) === 'files') ?? null : null));
+// on a narrow screen the step back from a file is the tree it was opened from, from a commit — the list
+const treeTab = computed(() => {
+  const file = narrow.value ? filePaneOf(activeChat.value) : null;
+  const panel = (kind: PaneKind) => env.value?.panes.find(p => paneKindOf(p.chat) === kind);
+  return file === null ? null : (file.view === 'commit' ? panel('commits') : undefined) ?? panel('files') ?? null;
+});
 useBack(() => treeTab.value !== null, () => {
   tab.value = treeTab.value?.id ?? tab.value;
 });

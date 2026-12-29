@@ -5,7 +5,8 @@ import type { Session } from '../app/session.js';
 import BrowserTabsList from '../browser/BrowserTabsList.vue';
 import DaemonsList from '../daemons/DaemonsList.vue';
 import FilesPanel from '../files/FilesPanel.vue';
-import FileView from '../files/FileView.vue';
+import FilePaneView from '../files/FilePaneView.vue';
+import HistoryPanel from '../files/HistoryPanel.vue';
 import { t } from '../i18n.js';
 import JobsList from '../jobs/JobsList.vue';
 import MachinesList from '../machines/MachinesList.vue';
@@ -40,10 +41,11 @@ const context = computed(() => paneContextOf(props.chat));
 </script>
 
 <template>
-  <FileView v-if="file !== null" class="m-console" :session="session" :file="file" :images="images" :download="download" :focus="focus === true" />
+  <FilePaneView v-if="file !== null" class="m-console" :session="session" :file="file" :images="images" :download="download" :focus="focus === true" :current="current" :beside="beside === true" @open="(pane, how) => emit('file', pane, how)" />
   <p v-else-if="!isPanel(chat)" class="p-4 text-sm text-muted" data-pane-later>{{ t('files.later') }}</p>
   <PanelFrame v-else :session="session" :kind="kind" :context="context" :title="t(PANEL_TITLE[kind])" @context="emit('context', $event)">
     <FilesPanel v-if="kind === 'files'" :session="session" :context="context" :current="current" :download="download" :beside="beside === true" @open="(pane, how) => emit('file', pane, how)" />
+    <HistoryPanel v-else-if="kind === 'commits'" :session="session" :context="context" :current="current" :beside="beside === true" @open="(pane, how) => emit('file', pane, how)" />
     <JobsList v-else-if="kind === 'jobs'" :session="session" :context="context" />
     <BrowserTabsList v-else-if="kind === 'browser'" :session="session" :context="context" />
     <MachinesList v-else-if="kind === 'machines'" :session="session" :context="context" />

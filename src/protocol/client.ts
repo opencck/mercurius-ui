@@ -10,7 +10,7 @@
 import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
 import { decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
-import { decodeGitDeed, decodeGitDiff, decodeRepos, decodeStatus, type GitDeed, type GitDiff, type GitRepos, type GitStatus } from './git.js';
+import { decodeCommit, decodeGitDeed, decodeGitDiff, decodeLog, decodeOldFile, decodeRepos, decodeStatus, type GitCommit, type GitDeed, type GitDiff, type GitLog, type GitLogWish, type GitOldFile, type GitRepos, type GitStatus } from './git.js';
 import { decodeFolders, decodeFound, decodeSourceFile, decodeSources, type SourceFile, type SourceFolder, type SourceFound, type SourceRow } from './explorer.js';
 import { decodeDisplays, decodeMachines, decodeWatchNext, decodeWatchOpen, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen } from './machines.js';
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
@@ -574,9 +574,26 @@ export class AppClient {
     return this.typed('git.status', { source, repo }, decodeStatus);
   }
 
-  /** The changes of one file; `base` — `head`, `index`, `staged` or the number of a snapshot. */
-  async gitDiff(source: string, repo: string, path: string, base: string, consent = false): Promise<GitDiff> {
-    return this.typed('git.diff', { source, repo, path, base, ...(consent ? { consent: true } : {}) }, decodeGitDiff);
+  /**
+   * The changes of one file; `base` — `head`, `index`, `staged`, the number of a snapshot, a hash (the file of now against
+   * that commit) or `parent` (what the commit `revision` changed); `from` — the name the file had on the old side.
+   */
+  async gitDiff(source: string, repo: string, path: string, base: string, consent = false, o: { revision?: string; from?: string } = {}): Promise<GitDiff> {
+    return this.typed('git.diff', { source, repo, path, base, ...o, ...(consent ? { consent: true } : {}) }, decodeGitDiff);
+  }
+
+  /** A page of commits (`explorer.history` in the features). */
+  async gitLog(source: string, repo: string, o: GitLogWish): Promise<GitLog> {
+    return this.typed('git.log', { source, repo, skip: o.skip, by: o.by, ...(o.path === '' ? {} : { path: o.path }), ...(o.from === '' ? {} : { from: o.from }), ...(o.query === '' ? {} : { query: o.query }) }, decodeLog);
+  }
+
+  async gitCommit(source: string, repo: string, revision: string): Promise<GitCommit> {
+    return this.typed('git.commit', { source, repo, revision }, decodeCommit);
+  }
+
+  /** A file as it was in a commit. */
+  async gitFile(source: string, repo: string, path: string, revision: string, consent = false): Promise<GitOldFile> {
+    return this.typed('git.file', { source, repo, path, revision, ...(consent ? { consent: true } : {}) }, decodeOldFile);
   }
 
   async gitCreate(source: string): Promise<GitDeed> {

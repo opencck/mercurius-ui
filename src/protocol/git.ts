@@ -20,6 +20,26 @@ export type GitStatus = {
 export type GitDiff = { consent: boolean; state: 'same' | 'added' | 'deleted' | 'modified'; patch: string; binary: boolean; cut: boolean };
 export type GitDeed = { state: 'done' | 'not_here' | 'asks'; commits: number; remotes: number };
 
+export type GitRef = { kind: 'head' | 'branch' | 'remote' | 'tag'; name: string };
+export type GitCommitRow = {
+  hash: string; parents: string[]; author: string; mail: string; /** seconds */ at: number; refs: GitRef[]; subject: string;
+  /** in the history of a file: its name in that commit */
+  path: string | null;
+};
+/** `from` — the commit the list begins with; the next pages are asked for with it */
+export type GitLog = { from: string; more: boolean; items: GitCommitRow[] };
+export type GitCommitFile = { path: string; state: GitFileState; from: string | null; /** lines; null — not a text */ added: number | null; removed: number | null };
+export type GitCommit = GitCommitRow & { message: string; cut: boolean; more: boolean; files: GitCommitFile[] };
+/** a file as it was; `text` null — not a text, or too long */
+export type GitOldFile = { consent: boolean; size: number; text: string | null };
+export type GitLogWish = { path: string; from: string; skip: number; query: string; by: 'text' | 'author' };
+
+const REFS: readonly string[] = ['head', 'branch', 'remote', 'tag'];
+const MAX_COMMITS = 100;
+const MAX_MESSAGE = 20_000;
+/** a whole hash: nothing else names a commit in a request or in a pane */
+export const isHash = (v: unknown): v is string => typeof v === 'string' && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(v);
+
 const STATES: readonly string[] = ['modified', 'added', 'deleted', 'renamed', 'copied', 'untracked', 'conflict'];
 const KINDS: readonly string[] = ['repository', 'submodule', 'created'];
 const MAX_REPOS = 50;
@@ -75,4 +95,32 @@ export function decodeGitDiff(v: unknown): GitDiff | null {
 
 export function decodeGitDeed(v: unknown): GitDeed | null {
   return isObj(v) && (v.state === 'done' || v.state === 'not_here' || v.state === 'asks') ? { state: v.state, commits: count(v.commits), remotes: count(v.remotes) } : null;
+}
+
+function rowOf(v: unknown): GitCommitRow | null {
+  return !isObj(v) || !isHash(v.hash) ? null : {
+    hash: v.hash, parents: (Array.isArray(v.parents) ? v.parents.slice(0, 100) : []).filter(isHash), author: text(v.author), mail: text(v.mail), at: count(v.at), subject: text(v.subject, 300),
+    path: isSourcePath(v.path) ? v.path : null,
+    refs: (Array.isArray(v.refs) ? v.refs.slice(0, 20) : []).flatMap((r: unknown) => (isObj(r) && typeof r.kind === 'string' && REFS.includes(r.kind) && text(r.name) !== '' ? [{ kind: r.kind as GitRef['kind'], name: text(r.name) }] : [])),
+  };
+}
+
+export function decodeLog(v: unknown): GitLog | null {
+  return !isObj(v) || !Array.isArray(v.items) || (v.from !== '' && !isHash(v.from)) ? null
+    : { from: v.from, more: v.more === true, items: v.items.slice(0, MAX_COMMITS).flatMap(i => rowOf(i) ?? []) };
+}
+
+export function decodeCommit(v: unknown): GitCommit | null {
+  const row = rowOf(v);
+  return row === null || !isObj(v) ? null : {
+    ...row, message: text(v.message, MAX_MESSAGE), cut: v.cut === true, more: v.more === true,
+    files: (Array.isArray(v.files) ? v.files.slice(0, MAX_ITEMS) : []).flatMap((f: unknown) => {
+      const state = isObj(f) ? stateOf(f.state) : null;
+      return !isObj(f) || state === null || !isSourcePath(f.path) ? [] : [{ path: f.path, state, from: isSourcePath(f.from) ? f.from : null, added: int(f.added, 0), removed: int(f.removed, 0) }];
+    }),
+  };
+}
+
+export function decodeOldFile(v: unknown): GitOldFile | null {
+  return !isObj(v) ? null : v.consent === true ? { consent: true, size: 0, text: null } : { consent: false, size: count(v.size), text: str(v.text, MAX_PATCH) };
 }

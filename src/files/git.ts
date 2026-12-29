@@ -57,6 +57,12 @@ function read(item: GitItem): FileState {
   return { letter: LETTERS[state], tone, state, item, staged: index === null || state === 'conflict' ? null : work === null ? 'all' : 'part' };
 }
 
+/** a file of a commit: there is no index to tell of */
+export function lookOfState(state: GitFileState, path: string, from: string | null): RowLook {
+  const file = read({ path, index: null, work: state, from });
+  return { file, tone: file.tone };
+}
+
 const inside = (repo: string, path: string): boolean => repo === '' || path === repo || path.startsWith(repo + '/');
 /** A path of a repository from the one of the source; null — it is not in it. */
 export const pathInRepo = (repo: string, path: string): string | null => (!inside(repo, path) || path === repo ? null : repo === '' ? path : path.slice(repo.length + 1));

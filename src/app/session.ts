@@ -6,7 +6,7 @@
 import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-models.js';
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type GitDeed, type GitDiff, type GitRepos, type GitStatus, type SourceFile, type SourceFolder, type SourceFound, type SourceRow, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
+  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type GitDeed, type GitCommit, GitDiff, GitLog, GitLogWish, GitOldFile, type GitRepos, type GitStatus, type SourceFile, type SourceFolder, type SourceFound, type SourceRow, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectMade, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type Withdrawn, type SidebarNodes, type State, type RunSteps, type StepDetail,
   type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen, type BrowserTabAction, type BrowserTabRow,
 } from '../protocol/index.js';
@@ -218,7 +218,10 @@ export interface Session {
   /** git of a source (`explorer.git` in the features): its repositories, the state of one, the changes of a file. */
   gitRepos(source: string): Promise<GitRepos | { error: string }>;
   gitStatus(source: string, repo: string): Promise<GitStatus | { error: string }>;
-  gitDiff(source: string, repo: string, path: string, base: string, consent?: boolean): Promise<GitDiff | { error: string }>;
+  gitDiff(source: string, repo: string, path: string, base: string, consent?: boolean, o?: { revision?: string; from?: string }): Promise<GitDiff | { error: string }>;
+  gitLog(source: string, repo: string, o: GitLogWish): Promise<GitLog | { error: string }>;
+  gitCommit(source: string, repo: string, revision: string): Promise<GitCommit | { error: string }>;
+  gitFile(source: string, repo: string, path: string, revision: string, consent?: boolean): Promise<GitOldFile | { error: string }>;
   gitCreate(source: string): Promise<GitDeed | { error: string }>;
   gitDrop(source: string, agreed?: boolean): Promise<GitDeed | { error: string }>;
   machines(context: string): Promise<{ context: string; items: MachineRow[] } | { error: string }>;
@@ -1010,7 +1013,10 @@ export function createSession(options: SessionOptions): Session {
     explorerFind: (source, query) => client.explorerFind(source, query).catch((e: unknown) => ({ error: messageOf(e) })),
     gitRepos: source => client.gitRepos(source).catch((e: unknown) => ({ error: messageOf(e) })),
     gitStatus: (source, repo) => client.gitStatus(source, repo).catch((e: unknown) => ({ error: messageOf(e) })),
-    gitDiff: (source, repo, path, base, consent) => client.gitDiff(source, repo, path, base, consent).catch((e: unknown) => ({ error: messageOf(e) })),
+    gitDiff: (source, repo, path, base, consent, o) => client.gitDiff(source, repo, path, base, consent, o).catch((e: unknown) => ({ error: messageOf(e) })),
+    gitLog: (source, repo, o) => client.gitLog(source, repo, o).catch((e: unknown) => ({ error: messageOf(e) })),
+    gitCommit: (source, repo, revision) => client.gitCommit(source, repo, revision).catch((e: unknown) => ({ error: messageOf(e) })),
+    gitFile: (source, repo, path, revision, consent) => client.gitFile(source, repo, path, revision, consent).catch((e: unknown) => ({ error: messageOf(e) })),
     gitCreate: source => client.gitCreate(source).catch((e: unknown) => ({ error: messageOf(e) })),
     gitDrop: (source, agreed) => client.gitDrop(source, agreed).catch((e: unknown) => ({ error: messageOf(e) })),
     machines: context => client.machines(context).catch((e: unknown) => ({ error: messageOf(e) })),

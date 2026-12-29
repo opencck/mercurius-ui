@@ -7,7 +7,7 @@ import { mayDeleteProject, sidebarOf } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import type { ProjectFiles, ProjectInfo } from '../protocol/index.js';
 import { own } from '../state/index.js';
-import FilesPanel from '../files/FilesPanel.vue';
+import ExplorerSide from '../files/ExplorerSide.vue';
 import ProjectDeeds from './ProjectDeeds.vue';
 import SidebarRow from './SidebarRow.vue';
 import './words.js';
@@ -110,7 +110,7 @@ const size = (n: number): string => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${
 
         <section v-if="explorer" data-project-explorer>
           <h3 class="mb-1 text-xs text-dimmed">{{ t('files') }}</h3>
-          <FilesPanel class="h-96 rounded border border-default" :session="session" :context="'project:' + project" @open="(pane, how) => emit('file', pane, how !== 'preview')" />
+          <ExplorerSide class="h-96 rounded border border-default" :session="session" :context="'project:' + project" @open="(pane, how) => emit('file', pane, how !== 'preview')" />
         </section>
         <section v-else data-project-files>
           <h3 class="mb-1 flex items-center gap-2 text-xs text-dimmed">

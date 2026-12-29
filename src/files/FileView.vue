@@ -6,14 +6,15 @@ import { isAudio, isAudioType, isImage, isImageType, isVideoType, MAX_TEXT, text
 import { factsOf } from '../app/parts.js';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
-import { chatOfSource, type FilePane } from '../panes/panes.js';
-import { contextOfSource, type FileRef, type SourceFile } from '../protocol/index.js';
+import { chatOfSource, paneOfFile, type FilePane } from '../panes/panes.js';
+import { contextOfSource, isHash, type FileRef, type SourceFile } from '../protocol/index.js';
 import { fill } from '../chat/words.js';
 import { observeLayoutRect } from '../app/feed.js';
 import ChangesView from './ChangesView.vue';
 import { fits, marksOf, parsePatch, partAt, removedBlock, type Changes } from './changes.js';
 import { linesOf } from '@opencck/mercurius-editor';
 import CodeView from './CodeView.vue';
+import { takeCompared, type Compared } from './compare.js';
 import FileIcon from './FileIcon.vue';
 import { pathInRepo, shareGit, type GitPlace } from './git.js';
 import { setLook, useLook } from './look.js';
@@ -38,6 +39,7 @@ const props = defineProps<{
   /** the file was asked for with the keyboard: it takes the focus */
   focus?: boolean;
 }>();
+const emit = defineEmits<{ open: [pane: string, how: 'preview' | 'stay' | 'beside'] }>();
 
 type Shown = { kind: 'reading' | 'ask' | 'card' } | { kind: 'failed'; error: string } | { kind: 'text'; text: string } | { kind: 'image' | 'audio' | 'video'; url: string };
 const shown = shallowRef<Shown>({ kind: 'reading' });
@@ -173,6 +175,9 @@ onBeforeUnmount(() => leave?.());
 const repo = computed(() => git.value?.repoOf(props.file.path));
 const state = computed(() => git.value?.stateOf(props.file.path));
 const base = ref('head');
+/** the commit the file is compared with, asked for in its history */
+const compared = ref<Compared | null>(null);
+const isSnapshot = (v: string): boolean => /^\d+$/.test(v) && !isHash(v);
 const changes = shallowRef<Changes | null>(null);
 /** instead of the changes: why there are none to draw */
 const note = ref('');
@@ -191,13 +196,13 @@ async function readChanges(): Promise<void> {
   const mine = ++diffTurn;
   const at = repo.value;
   const path = at === undefined ? null : pathInRepo(at.path, props.file.path);
-  const snapshot = /^\d+$/.test(base.value);
-  // a file git does not track has no old version, but in a snapshot it may have one
-  if (at?.status == null || path === null || shown.value.kind === 'ask' || shown.value.kind === 'reading' || (!snapshot && (state.value === undefined || state.value.state === 'untracked'))) {
+  const older = isSnapshot(base.value) || isHash(base.value);
+  // a file git does not track has no old version, but in a snapshot or a commit it may have one
+  if (at?.status == null || path === null || shown.value.kind === 'ask' || shown.value.kind === 'reading' || (!older && (state.value === undefined || state.value.state === 'untracked'))) {
     [changes.value, note.value, asks.value, patch] = [null, '', false, ''];
     return;
   }
-  const got = await props.session.gitDiff(props.file.source, at.path, path, base.value, agreed.value);
+  const got = await props.session.gitDiff(props.file.source, at.path, path, base.value, agreed.value, ...(isHash(base.value) && compared.value !== null && compared.value.from !== path ? [{ from: compared.value.from }] : []));
   if (mine !== diffTurn) {
     return;
   }
@@ -224,13 +229,19 @@ async function readChanges(): Promise<void> {
 watch(() => props.file.source + '\n' + props.file.path, () => {
   [base.value, chosen.value, opensChanged.value, changes.value, note.value, asks.value, patch] = ['head', null, null, null, '', false, ''];
   revealed.value = new Set();
+  compared.value = null;
   git.value?.fill();
 });
+watch(() => takeCompared(props.session, props.file.source, props.file.path), (to) => {
+  if (to !== null) {
+    [compared.value, base.value, chosen.value] = [to, to.hash, 'changes'];
+  }
+}, { immediate: true });
 watch([() => repo.value?.status, () => props.file.path], ([status]) => {
   if (status != null && opensChanged.value === null) {
     opensChanged.value = state.value !== undefined && state.value.state !== 'untracked';
   }
-  if (status != null && /^\d+$/.test(base.value) && !status.snapshots.some(s => String(s.id) === base.value)) {
+  if (status != null && isSnapshot(base.value) && !status.snapshots.some(s => String(s.id) === base.value)) {
     base.value = 'head';
   }
 }, { immediate: true, flush: 'post' });
@@ -242,10 +253,11 @@ const under = computed(() => {
   return changes.value !== null && lines !== null && fits(changes.value, lines) ? lines : null;
 });
 const drawsChanges = computed(() => mode.value === 'changes' && changes.value !== null && shown.value.kind !== 'ask');
-const tools = computed(() => repo.value?.status != null && shown.value.kind !== 'ask' && ((state.value !== undefined && state.value.state !== 'untracked') || repo.value.status.snapshots.length > 0));
+const tools = computed(() => repo.value?.status != null && shown.value.kind !== 'ask' && ((state.value !== undefined && state.value.state !== 'untracked') || repo.value.status.snapshots.length > 0 || compared.value !== null));
 const bases = computed(() => [
   { value: 'head', label: t('git.base.head') }, { value: 'index', label: t('git.base.index') },
   ...(state.value?.staged == null ? [] : [{ value: 'staged', label: t('git.base.staged') }]),
+  ...(compared.value === null ? [] : [{ value: compared.value.hash, label: fill('git.base.commit', { hash: compared.value.hash.slice(0, 8) }) }]),
   ...(repo.value?.status?.snapshots ?? []).map(s => ({
     value: String(s.id), label: fill('git.base.snapshot', { time: new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' }).format(new Date(s.at * 1000)) }) + (s.reason === '' ? '' : ' · ' + plainText(s.reason).slice(0, 60)),
   })),
@@ -314,6 +326,7 @@ async function copyPath(): Promise<void> {
 const saved = computed<FileRef>(() => ({ name: plainName(props.file.path), size: known.value?.size ?? 0, mime: null, file: props.file.path }));
 const facts = computed(() => (known.value === null ? '' : factsOf(saved.value, t('console.units')).filter(Boolean).join(' · ')));
 const saves = computed(() => props.download != null && known.value !== null && (!known.value.secret || agreed.value));
+const hasHistory = computed(() => props.session.has('explorer.history') && repo.value !== undefined && repo.value.path !== props.file.path && state.value?.state !== 'untracked');
 const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => plainName(p)));
 </script>
 
@@ -326,6 +339,7 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
       </button>
       <span v-if="copied" class="shrink-0" role="status">{{ t('files.copied') }}</span>
       <span class="hidden shrink-0 sm:inline">{{ facts }}</span>
+      <UButton v-if="hasHistory" size="xs" color="neutral" variant="ghost" icon="i-lucide-history" :aria-label="t('commits.ofFile')" :title="t('commits.ofFile')" data-file-history @click="emit('open', paneOfFile({ view: 'history', source: file.source, path: file.path }), 'stay')" />
       <UButton v-if="saves" size="xs" color="neutral" variant="ghost" icon="i-lucide-download" :aria-label="t('download')" :title="t('download')" data-file-download @click="download!(chatOfSource(file.source, agreed), saved)" />
     </div>
     <div v-if="tools" class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-default px-2 py-1 text-xs" data-git-tools>

@@ -8,10 +8,10 @@ import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import { filePaneOf } from '../panes/panes.js';
 import type { FileRef } from '../protocol/index.js';
+import ExplorerSide from './ExplorerSide.vue';
 import FileIcon from './FileIcon.vue';
-import FilesPanel from './FilesPanel.vue';
-import FileView from './FileView.vue';
-import { plainName } from './names.js';
+import FilePaneView from './FilePaneView.vue';
+import { plainText, titleOfFile } from './names.js';
 import { createFileTabs, type FileTabs } from './tabs.js';
 import './words.js';
 
@@ -32,6 +32,14 @@ const both = computed(() => width.value >= BOTH);
 const tabs = computed(() => tabsOf(props.session, props.context));
 const file = computed(() => filePaneOf(tabs.value.active.value));
 const focus = ref(false);
+const nameOf = (pane: string): string => {
+  const f = filePaneOf(pane);
+  return f === null ? '' : titleOfFile(f);
+};
+const hintOf = (pane: string): string => {
+  const f = filePaneOf(pane);
+  return f === null ? '' : f.view === 'commit' ? f.hash : plainText(f.path);
+};
 
 function open(pane: string, stay: boolean): void {
   focus.value = stay;
@@ -82,18 +90,18 @@ function tabsOf(session: Session, context: string): FileTabs {
         <UIcon name="i-lucide-folder-tree" />{{ t('files.title') }}
       </button>
       <span v-for="p in tabs.panes.value" :key="p" class="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5" :class="tabs.active.value === p ? 'bg-elevated font-medium' : 'text-muted'" :data-explorer-tab="p">
-        <button type="button" role="tab" :aria-selected="tabs.active.value === p" class="flex items-center gap-1" :class="{ italic: tabs.preview.value === p }" :title="filePaneOf(p)?.path" @click="tabs.show(p)" @dblclick="tabs.keep(p)">
-          <FileIcon :path="filePaneOf(p)?.path ?? ''" />{{ plainName(filePaneOf(p)?.path ?? '') }}
+        <button type="button" role="tab" :aria-selected="tabs.active.value === p" class="flex items-center gap-1" :class="{ italic: tabs.preview.value === p }" :title="hintOf(p)" @click="tabs.show(p)" @dblclick="tabs.keep(p)">
+          <UIcon v-if="filePaneOf(p)?.view === 'commit'" name="i-lucide-git-commit-horizontal" /><FileIcon v-else :path="filePaneOf(p)?.path ?? ''" />{{ nameOf(p) }}
         </button>
         <button type="button" class="px-0.5 text-dimmed hover:text-default" :aria-label="t('text.close')" :title="t('text.close')" data-explorer-close @click="tabs.close(p)">×</button>
       </span>
     </div>
     <div class="flex min-h-0 flex-1">
-      <FilesPanel
+      <ExplorerSide
         v-show="both || file === null" :class="both ? 'w-64 shrink-0 border-e border-default' : 'w-full'" :session="session" :context="context" :current="tabs.active.value" :download="download"
         @open="(pane, how) => open(pane, how !== 'preview')"
       />
-      <FileView v-if="file !== null" class="min-w-0 flex-1" :session="session" :file="file" :images="images" :download="download" :focus="focus" />
+      <FilePaneView v-if="file !== null" class="min-w-0 flex-1" :session="session" :file="file" :images="images" :download="download" :focus="focus" :current="tabs.active.value" @open="(pane, how) => open(pane, how !== 'preview')" />
       <p v-else-if="both" class="m-auto p-6 text-sm text-muted">{{ t('files.pick') }}</p>
     </div>
   </div>

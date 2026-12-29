@@ -45,3 +45,11 @@
   --me-dim: var(--c-dim, var(--ui-text-dimmed)); --me-line: var(--c-line, var(--ui-border)); --me-accent: var(--ui-primary); --me-added: var(--c-ok, var(--ui-success));
   --me-modified: var(--ui-primary); --me-deleted: var(--c-error, var(--ui-error));
 }
+
+/* a commit in the list: rows out of sight are not drawn */
+.m-commit { position: relative; display: flex; align-items: flex-start; gap: 4px; padding: 4px 8px 4px 12px; cursor: default; content-visibility: auto; contain-intrinsic-size: auto 44px; color: var(--c-text, var(--ui-text)); }
+.m-commit:hover { background: var(--c-muted-bg, var(--ui-bg-muted)); }
+.m-commit-on { background: var(--c-raised-bg, var(--ui-bg-elevated)); }
+.m-commit [data-commit-open] { flex: 1; cursor: default; }
+.m-commit-ref { display: inline-flex; flex: none; max-width: 11em; align-items: center; gap: 2px; border: 1px solid var(--c-line, var(--ui-border)); border-radius: 4px; padding-inline: 4px; font-size: 11px; line-height: 15px; color: var(--c-quiet, var(--ui-text-muted)); }
+.m-commit-ref-head { border-color: currentcolor; color: var(--ui-primary); }

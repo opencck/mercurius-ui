@@ -214,7 +214,7 @@ onUnmounted(() => {
 
 const here = computed(() => {
   const f = filePaneOf(props.current);
-  return f !== null && f.source === source.value ? f.path : null;
+  return f !== null && f.view !== 'commit' && f.source === source.value ? f.path : null;
 });
 watch([here, tree], ([path, t]) => {
   if (path !== null && t !== null) {
@@ -290,6 +290,8 @@ function menu(path: string): MenuSections {
   const files: MenuItem[] = entry.kind === 'folder' ? [] : [
     { label: t('files.open'), icon: 'i-lucide-file', run: () => open(path, 'stay') },
     ...(props.beside ? [{ label: t('files.openBeside'), icon: 'i-lucide-columns-2', run: () => open(path, 'beside') }] : []),
+    ...(props.session.has('explorer.history') && git.value?.repoOf(path) !== undefined && git.value.stateOf(path)?.state !== 'untracked' && !git.value.ignored(path)
+      ? [{ label: t('commits.ofFile'), icon: 'i-lucide-history', run: () => emit('open', paneOfFile({ view: 'history', source: at, path }), 'stay') }] : []),
     // a place of secrets is saved from its tab, after the question there
     ...(save != null && !entry.secret ? [{ label: t('download'), icon: 'i-lucide-download', run: () => save(chatOfSource(at), { name: plainName(path), size: entry.size ?? 0, mime: null, file: path }) }] : []),
   ];
