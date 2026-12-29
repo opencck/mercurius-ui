@@ -10,7 +10,7 @@ import vueParser from 'vue-eslint-parser';
 import storybook from 'eslint-plugin-storybook';
 
 export default defineConfig(
-  { ignores: ['node_modules/', 'storybook-static/', 'auto-imports.d.ts', 'components.d.ts', '!.storybook'] },
+  { ignores: ['node_modules/', 'storybook-static/', 'references/', 'auto-imports.d.ts', 'components.d.ts', '!.storybook'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   ...vue.configs['flat/recommended'],

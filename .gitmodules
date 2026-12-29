@@ -1,0 +1,3 @@
+[submodule "references/file-icons-atom"]
+	path = references/file-icons-atom
+	url = https://github.com/file-icons/atom.git
