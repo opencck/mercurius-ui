@@ -6,7 +6,7 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import UModal from '@nuxt/ui/components/Modal.vue';
 import { DockviewVue, type DockviewTheme, type DockviewApi, type DockviewReadyEvent, type IDockviewPanel } from 'dockview-vue';
 import 'dockview-vue/dist/styles/dockview.css';
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { DEED_ICONS, deedsOf, mayManage, mayPress, type Deed, chatSettings } from '../app/chat-deeds.js';
 import type { MenuSections } from '../app/context-menu.js';
 import { createDrafts, type Drafts } from '../app/drafts.js';
@@ -47,6 +47,7 @@ import ConsoleTab from './ConsoleTab.vue';
 import ProjectMenu from './ProjectMenu.vue';
 import { CONSOLE_COMPONENT, fromDockview, keepActive, paneId, preset, readEnvelope, sameTiling, takes, toDockview, withPane, withZooms, withoutChats, zoomStep, type Envelope, type Preset } from './layout.js';
 import { followGroups, relayout } from './tiling';
+import { lastWrites } from './writes.js';
 import './words.js';
 
 // The console view: the chats of one project as consoles tiled with dockview — split, resized, dragged, grouped in
@@ -137,6 +138,15 @@ let settling = 0;
 const SETTLE = 600;
 /** a read of the layout is on its way: what is opened meanwhile waits for it, or applying the read would drop it */
 let reading = false;
+/** a read or a write the server did not take is tried again, each time later, and not without end */
+const TRY_AGAIN = 2000;
+const TRIES = 5;
+let readTimer: ReturnType<typeof setTimeout> | null = null;
+let writeTimer: ReturnType<typeof setTimeout> | null = null;
+let readTries = 0;
+let writeTries = 0;
+/** the view is left: nothing is read or tried again */
+let left = false;
 let queued: { chat: string; direction: 'right' | 'below' | 'within' }[] = [];
 
 // the list of projects is read here too: a device that opens on this view has not been through the chat view
@@ -370,17 +380,33 @@ async function load(): Promise<void> {
     return;
   }
   reading = true;
+  // what was written as a view was left goes first: read before it, the layout would come back as it was
+  const before = lastWrites.get(props.session);
+  if (before !== undefined) {
+    await Promise.race([before, new Promise(resolve => setTimeout(resolve, TRY_AGAIN))]);
+  }
   const got = await props.session.layout(at, winId).finally(() => {
     reading = false;
   });
-  if (at !== projectId.value) {
+  if (at !== projectId.value || left) {
     queued = [];
     return;
   }
   if (got === null) {
-    apply(fallback());
+    if (readTries === 0) {
+      apply(fallback());
+    }
+    if (readTries < TRIES) {
+      clearTimeout(readTimer ?? undefined);
+      readTimer = setTimeout(() => {
+        if (!ready && !reading) {
+          void load();
+        }
+      }, TRY_AGAIN * 2 ** readTries++);
+    }
     return;
   }
+  readTries = 0;
   writtenVersion = got.version;
   dropped.value = got.dropped.length > 0;
   const read = readEnvelope(got.layout);
@@ -401,6 +427,39 @@ function fallback(): Envelope {
   return own.length > 0 && !(props.win?.main ?? true) ? preset(own.length > 1 ? 'columns' : 'one', own) : preset('one', starting.value.slice(0, 1));
 }
 
+/** Sends a layout to the server; the last one of the session is known to whoever reads next, this view or the one after it. */
+function send(at: number | null, next: Envelope): Promise<number | null> {
+  const sent = props.session.putLayout(at, next, winId);
+  lastWrites.set(props.session, sent.catch(() => null));
+  return sent;
+}
+/** Writes what stands on the screen, if the server has not got it. */
+function rewrite(): void {
+  const now = api.value !== null ? current(api.value) : env.value;
+  if (now !== null && saveTimer === null) {
+    write(projectId.value, now);
+  }
+}
+/** Writes a change that waits for its moment: the view, the project or the page is being left. */
+function flush(at: number | null): void {
+  if (saveTimer === null) {
+    return;
+  }
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  const dock = api.value;
+  if (!ready || dock === null) {
+    return;
+  }
+  const last = current(dock);
+  const json = JSON.stringify(last);
+  if (json !== lastJson) {
+    lastJson = json;
+    void send(at, last);
+  }
+}
+const onHide = (): void => flush(projectId.value);
+
 /** Writes the layout of the project, if it changed since it was last read or written. */
 function write(at: number | null, next: Envelope): void {
   const json = JSON.stringify(next);
@@ -409,10 +468,18 @@ function write(at: number | null, next: Envelope): void {
   }
   lastJson = json;
   writing += 1;
-  void props.session.putLayout(at, next as unknown as Record<string, unknown>, winId).then((v) => {
+  void send(at, next).then((v) => {
     writing -= 1;
     if (v !== null) {
       writtenVersion = v;
+      writeTries = 0;
+    } else if (lastJson === json && at === projectId.value && !left) {
+      // not taken: it is not kept, and is written again
+      lastJson = '';
+      if (writeTries < TRIES) {
+        clearTimeout(writeTimer ?? undefined);
+        writeTimer = setTimeout(rewrite, TRY_AGAIN * 2 ** writeTries++);
+      }
     }
     // a notice held back while the write was on its way: another device wrote after this one
     if (writing === 0 && at === projectId.value) {
@@ -529,7 +596,8 @@ function onReady(e: DockviewReadyEvent): void {
   e.api.onDidLayoutChange(() => {
     readOpened();
     const now = Date.now() < settling && ready && env.value !== null ? current(e.api) : null;
-    if (now !== null && sameTiling(now.tree, env.value!.tree, false) && now.panes.length === env.value!.panes.length) {
+    if (now !== null && sameTiling(now.tree, env.value!.tree, false) && now.panes.length === env.value!.panes.length
+      && now.panes.every(p => env.value!.panes.some(o => o.id === p.id && o.chat === p.chat && o.zoom === p.zoom))) {
       lastJson = JSON.stringify(now);
     } else {
       save();
@@ -604,17 +672,12 @@ watch(projectId, (now, before) => {
     place.set({ shown: now === null ? null : { kind: 'project', id: now }, project: now });
   }
   // a change not yet written belongs to the project left: it is written there now, not lost
-  if (saveTimer !== null) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-    const dock = api.value;
-    if (ready && before !== undefined && dock !== null) {
-      const left = current(dock);
-      if (JSON.stringify(left) !== lastJson) {
-        void props.session.putLayout(before, left, winId);
-      }
-    }
+  if (before !== undefined) {
+    flush(before);
   }
+  clearTimeout(readTimer ?? undefined);
+  clearTimeout(writeTimer ?? undefined);
+  [readTries, writeTries] = [0, 0];
   // the tiles of the old project are not the layout of the new one
   missed = null;
   ready = false;
@@ -627,7 +690,11 @@ watch(projectId, (now, before) => {
 // the link is back after a failed read: read again
 watch(() => agent.value.connection === 'online', (online) => {
   if (online && !ready) {
+    readTries = 0;
     void load();
+  } else if (online) {
+    writeTries = 0;
+    rewrite();
   }
 });
 // the window knows its tabs: it reads its layout now
@@ -695,10 +762,11 @@ function dropNarrow(gone: (chat: string) => boolean): void {
 
 function openChat(chat: string, direction: 'right' | 'below' | 'within' = 'right', by?: string): void {
   paletteOpen.value = false;
+  // not read yet: it joins the layout once that is here
+  if (!ready && !queued.some(q => q.chat === chat)) {
+    queued.push({ chat, direction });
+  }
   if (reading) {
-    if (!queued.some(q => q.chat === chat)) {
-      queued.push({ chat, direction });
-    }
     return;
   }
   if (narrow.value) {
@@ -1055,20 +1123,26 @@ const stopTake = props.win?.onTake((chat) => {
 onMounted(() => {
   window.addEventListener('dragend', onDragEnd, true);
   window.addEventListener('keydown', onKey);
+  window.addEventListener('pagehide', onHide);
   media = window.matchMedia(NARROW);
   media.addEventListener('change', onMedia);
   // not passive: the wheel with Ctrl must not zoom the page
   screen.value?.addEventListener('wheel', onWheel, { passive: false });
 });
+// the tiling still stands here: what waits to be written is written, not lost
+onBeforeUnmount(() => {
+  flush(projectId.value);
+  left = true;
+  clearTimeout(readTimer ?? undefined);
+  clearTimeout(writeTimer ?? undefined);
+});
 onUnmounted(() => {
   window.removeEventListener('dragend', onDragEnd, true);
+  window.removeEventListener('pagehide', onHide);
   stopTaken?.();
   stopTake?.();
   window.removeEventListener('keydown', onKey);
   media?.removeEventListener('change', onMedia);
-  if (saveTimer !== null) {
-    clearTimeout(saveTimer);
-  }
 });
 
 const presetItems = computed(() => [[

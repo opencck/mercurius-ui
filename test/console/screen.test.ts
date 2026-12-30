@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDrafts } from '../../src/app/drafts.js';
 import { createInputHistory } from '../../src/app/history.js';
 import { canGoBack, goBack } from '../../src/app/guards.js';
@@ -41,6 +41,10 @@ async function open(view: ReturnType<typeof screen>, id: string): Promise<void> 
   document.body.querySelector<HTMLElement>(`[data-chats-item="${id}"]`)!.click();
   await flushPromises();
 }
+
+/** What the panes of the layout written last show. */
+const chatsWritten = (session: ReturnType<typeof fakeSession>): string[] | undefined =>
+  (session.calls.putLayout.mock.calls.at(-1)?.[1] as { panes: { chat: string }[] } | undefined)?.panes.map(p => p.chat);
 
 /** Opens a panel through the menu of panels. */
 async function openPanel(view: ReturnType<typeof screen>, kind: string): Promise<void> {
@@ -137,6 +141,55 @@ describe('the tab of a console in the tiling', () => {
     expect(view.find('input').exists()).toBe(false);
     await view.setProps({ title: 'Renamed' });
     expect(view.text()).toContain('Renamed');
+  });
+});
+
+// spec: brief/client-app.md#раскладка-панелей (main repository)
+describe('the layout of a wide screen', () => {
+  const kinds = ['files', 'commits', 'jobs', 'daemons', 'subagents', 'machines', 'browser', 'skills', 'mcp'];
+  const features = ['explorer', 'explorer.history', 'jobs', 'daemons', 'subagents', 'machines', 'browser.tabs'];
+  /** a server that keeps the layouts of the projects */
+  function keeping() {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' }), chat('ws:c3', { title: 'Site', project: 3 })], pages: {}, features });
+    const kept = new Map<number | null, Record<string, unknown>>();
+    session.calls.layout.mockImplementation(project => Promise.resolve({ layout: kept.get(project) ?? {}, version: 1, dropped: [] }));
+    session.calls.putLayout.mockImplementation((project, layout) => {
+      kept.set(project, layout);
+      return Promise.resolve(1);
+    });
+    return { session, kept };
+  }
+  const shown = (kept: Map<number | null, Record<string, unknown>>, project: number | null) => ((kept.get(project)?.panes ?? []) as { chat: string }[]).map(p => p.chat);
+  beforeEach(() => {
+    window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+  });
+
+  it('is written when the view is left at once, and shows every kind of panel again', async () => {
+    const { session, kept } = keeping();
+    const view = screen(session, { project: 3 });
+    await flushPromises();
+    for (const kind of kinds) {
+      await openPanel(view, kind);
+    }
+    expect(session.calls.putLayout, 'a moment did not pass yet').not.toHaveBeenCalled();
+    view.unmount();
+    await flushPromises();
+    const all = ['ws:c3', ...kinds.map(k => k + ':project:3')];
+    expect(shown(kept, 3)).toEqual(all);
+    const again = screen(session, { project: 3 });
+    await flushPromises();
+    expect(again.findAll('[data-pane]').map(p => p.attributes('data-pane')).sort()).toEqual(all.slice(1).sort());
+    again.unmount();
+  });
+
+  it('is written when the page goes', async () => {
+    const { session, kept } = keeping();
+    const view = screen(session, { project: 3 });
+    await flushPromises();
+    await openPanel(view, 'commits');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(shown(kept, 3)).toEqual(['ws:c3', 'commits:project:3']);
+    view.unmount();
   });
 });
 
@@ -309,6 +362,41 @@ describe('the console view on a narrow screen', () => {
     const written = session.calls.putLayout.mock.calls.at(-1)?.[1] as { panes: { chat: string }[] } | undefined;
     expect(written?.panes.map(p => p.chat)).toEqual(['ws:c1', 'jobs:member:5']);
     view.unmount();
+  });
+
+  // spec: brief/client-app.md#раскладка-панелей (main repository)
+  it('writes the layout again after a refusal, and does not take it for kept', async () => {
+    vi.useFakeTimers();
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {}, features: ['jobs'] });
+    session.calls.layout.mockResolvedValue({ layout: preset('one', ['ws:c1']) as unknown as Record<string, unknown>, version: 1, dropped: [] });
+    session.calls.putLayout.mockResolvedValueOnce(null);
+    const view = screen(session);
+    await flushPromises();
+    await openPanel(view, 'jobs');
+    expect(session.calls.putLayout).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(session.calls.putLayout).toHaveBeenCalledTimes(2);
+    expect(chatsWritten(session)).toEqual(['ws:c1', 'jobs:member:5']);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(session.calls.putLayout, 'kept: no more of it').toHaveBeenCalledTimes(2);
+    view.unmount();
+    vi.useRealTimers();
+  });
+
+  it('reads the layout again after a refusal: what was arranged comes back, with what was opened meanwhile', async () => {
+    vi.useFakeTimers();
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' }), chat('ws:c2', { title: 'Plans' })], pages: {}, features: ['jobs', 'daemons'] });
+    session.calls.layout.mockResolvedValue({ layout: preset('columns', ['ws:c2', 'jobs:member:5']) as unknown as Record<string, unknown>, version: 1, dropped: [] });
+    session.calls.layout.mockResolvedValueOnce(null);
+    const view = screen(session);
+    await flushPromises();
+    expect(view.find('[data-jobs]').exists()).toBe(false);
+    await openPanel(view, 'daemons');
+    expect(session.calls.putLayout).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(chatsWritten(session)).toEqual(['ws:c2', 'jobs:member:5', 'daemons:member:5']);
+    view.unmount();
+    vi.useRealTimers();
   });
 
   it('opens the jobs of the project in a project', async () => {
