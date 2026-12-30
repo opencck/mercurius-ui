@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { computed } from 'vue';
 import { createImages } from '../src/app/images.js';
 import type { Session } from '../src/app/session.js';
+import ContextMenu from '../src/components/ContextMenu.vue';
 import ExplorerColumn from '../src/files/ExplorerColumn.vue';
 import HistoryPanel from '../src/files/HistoryPanel.vue';
 import type { GitItem, GitStatus } from '../src/protocol/index.js';
@@ -123,7 +124,7 @@ export const Git: StoryObj = {
 let written = 0;
 export const Editing: StoryObj = {
   render: () => ({
-    components: { ExplorerColumn },
+    components: { ExplorerColumn, ContextMenu },
     setup: () => ({
       session: {
         ...answers,
@@ -134,6 +135,6 @@ export const Editing: StoryObj = {
       images: createImages(() => Promise.resolve('/x'), () => Promise.resolve(new Blob([NEW], { type: 'text/plain' }))),
       wanted: { pane: 'file:text:sandbox:project:3:/src/files/FileTree.vue', stay: true },
     }),
-    template: '<div class="m-console h-screen"><ExplorerColumn :session="session" context="project:3" :images="images" :wanted="wanted" /></div>',
+    template: '<div class="m-console h-screen"><ExplorerColumn :session="session" context="project:3" :images="images" :wanted="wanted" /><ContextMenu /></div>',
   }),
 };
