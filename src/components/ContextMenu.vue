@@ -20,6 +20,8 @@ const edit = useCarrierEdit();
 const open = ref<Open | null>(null);
 const box = ref<HTMLElement | null>(null);
 let stopSpelling: (() => void) | null = null;
+/** what had the focus before the menu took it */
+let back: Element | null = null;
 
 const env = () => ({
   edit,
@@ -45,6 +47,7 @@ function onContextMenu(e: MouseEvent): void {
   if (edit === null) {
     e.preventDefault();
   }
+  back = document.activeElement;
   const field = target?.closest<HTMLElement>('input, textarea, [contenteditable]') ?? null;
   open.value = { x: e.clientX, y: e.clientY, sections, target: target!, field };
   void nextTick(place);
@@ -78,6 +81,9 @@ function onKey(e: KeyboardEvent): void {
   if (e.key === 'Escape') {
     e.preventDefault();
     close();
+    if (back instanceof HTMLElement) {
+      back.focus({ preventScroll: true });
+    }
     return;
   }
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') {

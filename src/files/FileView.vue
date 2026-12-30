@@ -54,6 +54,8 @@ const known = shallowRef<SourceFile | null>(null);
 const agreed = ref(false);
 const full = ref(false);
 const copied = ref(false);
+/** the browser did not give the clipboard to the menu: the keys paste without asking */
+const refused = ref(false);
 /** why the file on screen could not be read again; '' — it could */
 const stale = ref('');
 const code = ref<{ focus(): void; goTo(line: number): unknown } | null>(null);
@@ -432,6 +434,10 @@ watch([() => props.focus === true, code, drawn], ([focus, editor, over]) => {
     (over ?? editor)?.focus();
   }
 }, { flush: 'post' });
+function onRefused(): void {
+  refused.value = true;
+  setTimeout(() => (refused.value = false), 6000);
+}
 async function copyPath(): Promise<void> {
   copied.value = await copyText(props.file.path);
   setTimeout(() => (copied.value = false), 1500);
@@ -490,6 +496,7 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
       </button>
       <UIcon v-if="file.source.startsWith('machine:')" name="i-lucide-laptop" class="size-3.5 shrink-0" role="img" :title="t('files.onMachine')" :aria-label="t('files.onMachine')" data-file-machine />
       <span v-if="copied" class="shrink-0" role="status">{{ t('files.copied') }}</span>
+      <span v-if="refused" class="min-w-0 truncate text-warning" role="status" :title="t('files.pasteRefused')" data-file-refused>{{ t('files.pasteRefused') }}</span>
       <span class="hidden shrink-0 sm:inline">{{ facts }}</span>
       <span v-if="edit !== undefined" class="shrink-0 text-warning" role="status" data-file-unsaved>● {{ t('files.unsaved') }}</span>
       <UButton v-if="edit !== undefined" size="xs" color="neutral" variant="ghost" icon="i-lucide-undo-2" :aria-label="t('files.discard')" :title="t('files.discard')" data-file-discard @click="discarding = true" />
@@ -534,7 +541,7 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
     <p v-if="stale !== '' && !gone && !edit?.gone" class="shrink-0 px-2 py-0.5 text-xs text-warning" role="alert" data-file-stale>{{ stale }}</p>
     <div class="flex min-h-0 flex-1 flex-col">
       <ChangesView v-if="drawsChanges" ref="drawn" class="min-h-0 flex-1" :path="file.path" :changes="changes!" :lines="under" :split="view === 'split'" :gone="gone && under !== null" />
-      <CodeView v-else-if="typed !== null && (edit !== undefined || !gone)" ref="code" class="min-h-0 flex-1" :lines="typed" :editable="takesTyping" :path="file.path" :marks="marks" :asides="asides" :blocks="oldLines" @mark="reveal" @aside="openAuthor" @change="onChange" />
+      <CodeView v-else-if="typed !== null && (edit !== undefined || !gone)" ref="code" class="min-h-0 flex-1" :lines="typed" :editable="takesTyping" :path="file.path" :marks="marks" :asides="asides" :blocks="oldLines" @mark="reveal" @aside="openAuthor" @change="onChange" @refused="onRefused" />
       <div v-else-if="shown.kind === 'image'" class="flex min-h-0 flex-1 overflow-auto p-2">
         <button type="button" class="m-auto flex" :class="full ? '!cursor-zoom-out' : 'max-h-full max-w-full !cursor-zoom-in'" :title="t('viewer.fit')" :aria-pressed="full" data-file-image @click="full = !full">
           <img :src="shown.url" :alt="plainName(file.path)" :class="full ? 'max-w-none' : 'max-h-full max-w-full object-contain'" draggable="false">

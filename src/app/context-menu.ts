@@ -59,6 +59,10 @@ export function useMenu(el: Ref<Element | null>, menu: (target: MenuTarget) => M
 }
 
 function editableOf(el: Element | null): HTMLElement | null {
+  // the hidden field of the text editor only takes the keyboard: the text has a menu of its own (files/CodeView.vue)
+  if (el?.hasAttribute('data-me-field') === true) {
+    return null;
+  }
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
     return el.disabled || el.readOnly ? null : el;
   }

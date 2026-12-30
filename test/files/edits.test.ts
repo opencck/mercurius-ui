@@ -189,6 +189,14 @@ describe('a file being edited', () => {
     v.unmount();
   });
 
+  it('says to paste with the keys when the browser keeps the clipboard to itself', async () => {
+    const v = await view(session());
+    v.findComponent(CodeView).vm.$emit('refused');
+    await nextTick();
+    expect(v.get('[data-file-refused]').text()).toContain('Ctrl+V');
+    v.unmount();
+  });
+
   it('begins with the typing itself, in the text that is looked at: no button is pressed and the caret stays', async () => {
     const s = session();
     const v = await view(s);
