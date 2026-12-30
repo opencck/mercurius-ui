@@ -45,6 +45,10 @@ const target = computed(() => {
   const path = n.kind === 'move' ? text.replace(/^\/+|\/+$/g, '') : text.includes('/') ? '' : joinPath(n.kind === 'rename' ? parentOf(n.at) : n.at, text);
   return text !== '' && isSourcePath(path) ? path : null;
 });
+const nameError = computed(() => {
+  const n = naming.value;
+  return n === null ? '' : n.error !== '' ? n.error : n.text.trim() !== '' && target.value === null ? t(n.kind === 'move' ? 'files.pathBad' : 'files.nameBad') : '';
+});
 
 async function name(): Promise<void> {
   const n = naming.value;
@@ -135,7 +139,7 @@ function onFocus(e: FocusEvent): void {
     <template #body>
       <form class="space-y-2" @submit.prevent="name">
         <UInput :model-value="naming.text" class="w-full" maxlength="1000" autofocus :placeholder="t(naming.kind === 'move' ? 'files.newPath' : 'files.name')" :aria-label="t(naming.kind === 'move' ? 'files.newPath' : 'files.name')" data-file-name @update:model-value="setText" @focus="onFocus" />
-        <p v-if="naming.error !== ''" class="text-sm text-error" role="alert" data-file-name-error>{{ naming.error }}</p>
+        <p v-if="nameError !== ''" class="text-sm text-error" role="alert" data-file-name-error>{{ nameError }}</p>
         <button type="submit" class="hidden" />
       </form>
     </template>

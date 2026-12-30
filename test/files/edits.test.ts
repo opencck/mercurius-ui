@@ -22,10 +22,22 @@ const PATH = 'a.md';
 const PANE = `file:text:${SOURCE}:/${PATH}`;
 const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
 const bytes = (s: string): Uint8Array => new TextEncoder().encode(s);
+// the sum of a text is counted off the thread: how long that takes is not a number of steps
+const sums = new Set<Promise<unknown>>();
+const digest = crypto.subtle.digest.bind(crypto.subtle);
+vi.spyOn(crypto.subtle, 'digest').mockImplementation((...of) => {
+  const sum = digest(...of);
+  sums.add(sum);
+  void sum.finally(() => sums.delete(sum));
+  return sum;
+});
 const settle = async (): Promise<void> => {
-  for (let i = 0; i < 12; i++) {
-    await flushPromises();
-  }
+  do {
+    await Promise.all(sums);
+    for (let i = 0; i < 12; i++) {
+      await flushPromises();
+    }
+  } while (sums.size > 0);
 };
 
 let disk = 'one\r\ntwo\r\n';
@@ -348,7 +360,9 @@ describe('files and folders from the tree', () => {
     await settle();
     await setName('a/b');
     expect(document.querySelector<HTMLButtonElement>('[data-file-name-ok]')!.disabled).toBe(true);
+    expect(document.querySelector('[data-file-name-error]')?.textContent, 'and it says why').toContain('cannot be a name');
     await setName('new.ts');
+    expect(document.querySelector('[data-file-name-error]')).toBeNull();
     await press('[data-file-name-ok]');
     expect(s.calls.explorerMake).toHaveBeenCalledWith(SOURCE, 'src/new.ts', 'file', false);
     expect(v.emitted('open')!.at(-1)).toEqual([`file:text:${SOURCE}:/src/new.ts`, 'stay']);

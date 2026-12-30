@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
 import JobsList from '../../src/jobs/JobsList.vue';
+import PanelFrame from '../../src/panes/PanelFrame.vue';
 import { decodeJobContexts, decodeJobs, decodeNotice, type JobRow } from '../../src/protocol/index.js';
 import { noticeReceived } from '../../src/state/index.js';
 import { fakeSession } from '../chat/fake-session.js';
@@ -62,6 +63,19 @@ describe('the jobs of the app', () => {
     expect(session.calls.jobs.mock.calls.length).toBe(before + 1);
     expect(session.calls.jobContexts).toHaveBeenCalled();
     expect(w.find('[data-jobs-empty]').exists()).toBe(true);
+  });
+
+  it('chooses the context of a panel by its name too: the mark alone is too small a target', async () => {
+    const session = fakeSession({ chats: [] });
+    session.calls.jobContexts.mockResolvedValue([{ id: 'member:5', title: 'Личное' }, { id: 'project:3', title: 'Отклики' }]);
+    const w = mount(PanelFrame, { props: { session, kind: 'files', context: 'member:5', title: 'Файлы' }, global, attachTo: document.body });
+    await flushPromises();
+    expect(w.get('[data-context-select="files"]').text()).toBe('Файлы');
+    await w.get('[data-panel-title]').trigger('click');
+    await flushPromises();
+    document.body.querySelector<HTMLElement>('[data-context-item="project:3"]')!.click();
+    await flushPromises();
+    expect(w.emitted('context')?.[0]).toEqual(['project:3']);
   });
 
   it('chooses the context with the button of the console: the own context by its mark alone', async () => {

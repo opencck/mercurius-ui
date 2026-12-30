@@ -38,5 +38,5 @@ function pick(id: string): void {
 </script>
 
 <template>
-  <ContextButton v-model:open="picking" :name="name" :label="label" :now="now" :expected="expected" :items="items" :current="context" @pick="pick" />
+  <ContextButton v-model:open="picking" :name="name" :label="label" :now="now" :expected="expected" :items="items" :current="context" @pick="pick"><slot /></ContextButton>
 </template>
