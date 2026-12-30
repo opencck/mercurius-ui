@@ -19,9 +19,9 @@ const only = (id: string): boolean => (props.kind === 'skills' ? !id.startsWith(
     <div class="min-h-0 flex-1 overflow-x-hidden" :class="kind === 'files' || kind === 'commits' ? 'm-console' : 'overflow-y-auto p-2'">
       <slot />
     </div>
-    <div class="flex shrink-0 flex-wrap items-center gap-x-3 border-t border-default px-3 py-0.5 text-[0.92em] text-muted" data-panel-status>
+    <div class="m-pane-foot border-t border-default" data-panel-status>
       <PaneContext :session="session" :context="context" :name="kind" :label="t('jobs.context')" :only="only" @context="emit('context', $event)">
-        <span class="ml-2 truncate text-muted" data-panel-title>{{ title }}</span>
+        <span class="ms-1 truncate text-muted" data-panel-title>{{ title }}</span>
       </PaneContext>
     </div>
   </div>

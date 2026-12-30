@@ -571,7 +571,7 @@ function onKey(e: KeyboardEvent): void {
       <CameraCapture v-if="shooting" v-model:open="shooting" @taken="(file, extra) => attachments.add(file, extra)" />
     </div>
     <p v-else class="shrink-0 border-y border-accented px-3 py-1 text-muted">{{ t('readOnly') }}</p>
-    <div class="flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-0.5 text-[0.92em] text-muted" data-console-status>
+    <div class="m-pane-foot" data-console-status>
       <!-- the mark of the context stands for the project: its name is written only where the server tells no context -->
       <span v-if="project !== null && !(session.has('context') && info?.conversationContext != null)" class="truncate">{{ projectName(agent, project) }}</span>
       <ContextSelect :session="session" :chat="chat" :info="info" :expected="item?.project == null ? 'personal' : 'project:' + item.project" @changed="reloadInfo" />

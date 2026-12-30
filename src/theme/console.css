@@ -156,6 +156,27 @@
 .dark .m-shimmer { --m-gold: var(--c-system, #e4c35f); }
 .m-shimmer.m-still { animation: none; color: var(--m-gold); background: none; }
 
+/* The line at the bottom of every pane, a console and a panel alike: panes side by side end at one height. One row is
+   24 px (32 under a finger), the line above it is not counted; what does not fit goes to the next row. */
+.m-pane-foot {
+  --m-foot: 24px;
+  box-sizing: content-box;
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 18px;
+  padding: calc((var(--m-foot) - 18px) / 2) 12px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-text-muted);
+}
+/* its buttons are as high as the row */
+.m-pane-foot-tools { min-height: var(--m-foot); padding-block: 0; }
+@media (pointer: coarse) { .m-pane-foot { --m-foot: 32px; } }
+
 /* the input of a console grows with its lines, up to ten */
 .m-console-input {
   field-sizing: content;

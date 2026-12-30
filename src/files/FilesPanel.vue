@@ -501,7 +501,7 @@ useMenu(root, (target) => {
     <p v-if="more" class="shrink-0 px-3 py-0.5 text-xs text-warning" role="status">{{ t('git.more') }}</p>
     <p v-if="failedDeed !== '' || (git !== null && git.error.value !== '')" class="shrink-0 px-3 py-0.5 text-xs text-error" role="alert" data-git-error>{{ failedDeed || git?.error.value }}</p>
     <GitActs v-if="mayAct && repo !== undefined && source !== null" ref="acts" :key="source + '\n' + repo.path" :session="session" :source="source" :repo="repo" :open="onlyChanged" @done="git?.refresh()" />
-    <div v-if="git !== null && git.known.value && (repo !== undefined || git.make.value)" class="flex min-h-7 shrink-0 flex-wrap items-center gap-x-2 border-t border-default px-2 text-xs text-muted" data-git-bar>
+    <div v-if="git !== null && git.known.value && (repo !== undefined || git.make.value)" class="m-pane-foot m-pane-foot-tools border-t border-default" data-git-bar>
       <template v-if="repo !== undefined">
         <span class="flex min-w-24 flex-1 items-center gap-1" :title="t('git.repo') + ': ' + (repo.path === '' ? '/' : plainText(repo.path))">
           <UIcon name="i-lucide-git-branch" class="size-3.5 shrink-0" /><span class="truncate"><template v-if="repo.path !== ''">{{ plainName(repo.path) }} · </template>{{ branch }}</span>

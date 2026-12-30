@@ -90,6 +90,7 @@ describe('a console pane', () => {
     session.calls.chatInfo.mockResolvedValue(told('project:8', 8, 'News'));
     const own = pane(session);
     await flushPromises();
+    expect(own.get('[data-console-status]').classes(), 'as high as the line under a panel').toContain('m-pane-foot');
     expect(own.get('[data-console-status]').text()).not.toContain('News');
     expect(own.get('[data-context-select]').attributes('title')).toContain('News');
 

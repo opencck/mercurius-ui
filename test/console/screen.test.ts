@@ -426,6 +426,8 @@ describe('the console view on a narrow screen', () => {
     // the switch of the context stands below the list, as the line under the input of a console
     const frame = view.get('[data-panel-frame="jobs"]');
     expect(frame.element.lastElementChild?.hasAttribute('data-panel-status')).toBe(true);
+    // one look, so one height, of the line under a panel and under a console (console.test.ts)
+    expect(frame.get('[data-panel-status]').classes()).toContain('m-pane-foot');
     expect(frame.find('[data-panel-status] [data-context-button]').exists() || frame.find('[data-panel-status] button').exists()).toBe(true);
     await view.get('[data-console-panels]').trigger('click');
     await flushPromises();
