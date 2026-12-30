@@ -182,6 +182,22 @@ describe('the layout of a wide screen', () => {
     again.unmount();
   });
 
+  it('is not written empty when the view, its tiling or its project goes', async () => {
+    vi.useFakeTimers();
+    const { session, kept } = keeping();
+    const view = screen(session, { project: 3 });
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(2000);
+    await openPanel(view, 'commits');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(shown(kept, 3)).toEqual(['ws:c3', 'commits:project:3']);
+    session.calls.putLayout.mockClear();
+    view.unmount();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(session.calls.putLayout).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
   it('is written when the page goes', async () => {
     const { session, kept } = keeping();
     const view = screen(session, { project: 3 });
