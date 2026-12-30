@@ -168,9 +168,13 @@ async function drop(): Promise<void> {
 // spec: brief/client-app.md#действия-git-и-удалённые-репозитории (main repository)
 const mayAct = computed(() => props.session.has('explorer.act') && git.value?.act.value === true && online.value);
 const acts = ref<InstanceType<typeof GitActs> | null>(null);
+const changedWords = computed(() => {
+  const status = repo.value?.status ?? null;
+  return status === null ? '' : fill('git.count', { n: status.items.length + (status.more ? '+' : '') }) + (readAt.value === '' ? '' : ' · ' + fill('git.readAt', { time: readAt.value }));
+});
 const barActions = computed((): RowAction[] => [
   ...(!mayAct.value ? [] : [
-    { id: 'remotes', label: t('git.remotes'), icon: 'i-lucide-server' }, { id: 'author', label: t('git.author'), icon: 'i-lucide-user-pen' },
+    { id: 'author', label: t('git.author'), icon: 'i-lucide-user-pen' },
   ]),
   ...(mayDrop.value ? [{ id: 'drop', label: t('git.drop'), icon: 'i-lucide-trash-2', danger: true }] : []),
 ]);
@@ -497,14 +501,14 @@ useMenu(root, (target) => {
     <p v-if="more" class="shrink-0 px-3 py-0.5 text-xs text-warning" role="status">{{ t('git.more') }}</p>
     <p v-if="failedDeed !== '' || (git !== null && git.error.value !== '')" class="shrink-0 px-3 py-0.5 text-xs text-error" role="alert" data-git-error>{{ failedDeed || git?.error.value }}</p>
     <GitActs v-if="mayAct && repo !== undefined && source !== null" ref="acts" :key="source + '\n' + repo.path" :session="session" :source="source" :repo="repo" :open="onlyChanged" @done="git?.refresh()" />
-    <GitButtons v-if="mayAct && repo !== undefined" class="border-t border-default" :repo="repo" :busy="acts?.busy" @act="act" />
-    <div v-if="git !== null && git.known.value && (repo !== undefined || git.make.value)" class="flex min-h-7 shrink-0 items-center gap-2 border-t border-default px-2 text-xs text-muted" data-git-bar>
+    <div v-if="git !== null && git.known.value && (repo !== undefined || git.make.value)" class="flex min-h-7 shrink-0 flex-wrap items-center gap-x-2 border-t border-default px-2 text-xs text-muted" data-git-bar>
       <template v-if="repo !== undefined">
-        <span class="flex min-w-0 items-center gap-1" :title="t('git.repo') + ': ' + (repo.path === '' ? '/' : plainText(repo.path))">
+        <span class="flex min-w-24 flex-1 items-center gap-1" :title="t('git.repo') + ': ' + (repo.path === '' ? '/' : plainText(repo.path))">
           <UIcon name="i-lucide-git-branch" class="size-3.5 shrink-0" /><span class="truncate"><template v-if="repo.path !== ''">{{ plainName(repo.path) }} · </template>{{ branch }}</span>
         </span>
-        <span v-if="repo.status !== null && repo.status.ahead + repo.status.behind > 0" class="shrink-0 tabular-nums" :title="fill('git.ahead', { ahead: repo.status.ahead, behind: repo.status.behind })">↑{{ repo.status.ahead }} ↓{{ repo.status.behind }}</span>
-        <span v-if="repo.status !== null" class="ms-auto shrink-0 tabular-nums" :title="readAt === '' ? undefined : fill('git.readAt', { time: readAt })">{{ fill('git.count', { n: repo.status.items.length + (repo.status.more ? '+' : '') }) }}</span>
+        <span v-if="!mayAct && repo.status !== null && repo.status.ahead + repo.status.behind > 0" class="shrink-0 tabular-nums" :title="fill('git.ahead', { ahead: repo.status.ahead, behind: repo.status.behind })">↑{{ repo.status.ahead }} ↓{{ repo.status.behind }}</span>
+        <span v-if="repo.status !== null" class="flex shrink-0 items-center gap-0.5 tabular-nums" role="img" :title="changedWords" :aria-label="changedWords" data-git-count><UIcon name="i-lucide-file-diff" class="size-3.5" />{{ repo.status.items.length + (repo.status.more ? '+' : '') }}</span>
+        <GitButtons v-if="mayAct" :repo="repo" :busy="acts?.busy" :bare="acts?.bare" @act="act" />
         <RowMenu v-if="barActions.length > 0" :label="t('git.actions')" :actions="barActions" @act="act" />
       </template>
       <template v-else>

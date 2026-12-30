@@ -20,7 +20,7 @@ const settle = async (): Promise<void> => {
   }
 };
 
-async function panel(states: Record<string, GitStatus>, o: { act?: boolean; source?: string } = {}) {
+async function panel(states: Record<string, GitStatus>, o: { act?: boolean; source?: string; remotes?: GitRemote[] | null } = {}) {
   const s = fakeSession({});
   const main = s.state.value.agents.main!;
   s.state.value = { ...s.state.value, agents: { ...s.state.value.agents, main: { ...main, connection: 'online', features: [...main.features, 'explorer', 'explorer.git', 'explorer.act'] } } };
@@ -28,6 +28,7 @@ async function panel(states: Record<string, GitStatus>, o: { act?: boolean; sour
   s.calls.explorerSources.mockResolvedValue([{ id: source, kind: source.startsWith('machine') ? 'machine' : 'sandbox', online: true, name: 'one' }]);
   s.calls.gitRepos.mockResolvedValue({ items: Object.keys(states).map(path => ({ path, kind: 'repository' as const, branch: 'master', head: HEAD })), off: false, make: false, act: o.act ?? true });
   s.calls.gitStatus.mockImplementation((_s: string, repo: string) => Promise.resolve(states[repo]!));
+  s.calls.gitRemotes.mockResolvedValue(o.remotes === null ? { error: 'no link' } : { items: o.remotes ?? [remote('work', 'https://example.org/w.git')], own: true });
   const view = mount(FilesPanel, { props: { session: s, context: 'project:3' }, global: { plugins: [ui] }, attachTo: document.body });
   await settle();
   return { s, view, source };
@@ -130,9 +131,34 @@ describe('deeds of git in the panel of files', () => {
     expect(s.calls.gitAct).toHaveBeenLastCalledWith(source, '', 'push', { name: 'work', url: 'https://example.org/w.git', branch: 'master', head: HEAD, agreed: true });
   });
 
+  it('dims the exchange while there is no remote repository, says why, and leaves the way to add one', async () => {
+    const { s, view } = await panel({ '': status([]) }, { remotes: [] });
+    const sign = (id: string) => view.get(`[data-git-do="${id}"]`);
+    expect(['fetch', 'pull', 'push', 'remotes'].map(id => sign(id).attributes('aria-disabled'))).toEqual(['true', 'true', 'true', undefined]);
+    expect(sign('push').attributes('title')).toBe('Push. First add a remote repository');
+    expect(sign('push').text(), 'there is nowhere the commits wait to go').toBe('');
+    await sign('fetch').trigger('click');
+    await settle();
+    expect(s.calls.gitAct).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-git-remotes]')).toBeNull();
+    await sign('remotes').trigger('click');
+    await settle();
+    s.calls.gitRemotes.mockResolvedValue({ items: [remote('origin', 'https://example.org/o.git')], own: true });
+    [...document.querySelectorAll<HTMLElement>('[role=dialog] button')].find(b => b.textContent?.trim() === 'Close')!.click();
+    await settle();
+    expect(sign('fetch').attributes('aria-disabled')).toBeUndefined();
+    const unknown = await panel({ '': status([]) }, { remotes: null });
+    expect(unknown.view.get('[data-git-do="fetch"]').attributes('aria-disabled')).toBeUndefined();
+  });
+
   it('has the exchange with remote repositories in sight, not in a menu alone', async () => {
     const { s, view } = await panel({ '': status([]) });
-    expect(view.findAll('[data-git-do]').map(b => b.text())).toEqual(['fetch', 'pull', 'push1', 'remotes']);
+    // signs alone in the line of the branch: what each does is told when it is pointed at, what waits is a number
+    const signs = view.findAll('[data-git-bar] [data-git-do]');
+    expect(signs.map(b => b.text())).toEqual(['', '', '1', '']);
+    expect(signs.map(b => b.attributes('title'))).toEqual(['Fetch', 'Pull', 'Push: 1', 'Remote repositories']);
+    expect(signs.map(b => b.attributes('aria-label'))).toEqual(signs.map(b => b.attributes('title')));
+    expect(view.get('[data-git-bar]').text(), 'the number stands at the sign alone').not.toContain('↑');
     s.calls.gitRemotes.mockResolvedValue({ items: [remote('work', 'https://example.org/w.git')], own: true });
     await view.get('[data-git-do="fetch"]').trigger('click');
     await settle();
@@ -146,7 +172,7 @@ describe('deeds of git in the panel of files', () => {
   });
 
   it('opens the remote repositories where there is nowhere to go, and chooses the access by its name', async () => {
-    const { s, view, source } = await panel({ '': status([]) });
+    const { s, view, source } = await panel({ '': status([]) }, { remotes: [] });
     (view.vm as unknown as { act: (id: string) => void }).act('fetch');
     await settle();
     expect(document.body.textContent).toContain('There are no remote repositories yet');

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import UButton from '@nuxt/ui/components/Button.vue';
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Session } from '../app/session.js';
 import ConfirmDialog from '../chat/ConfirmDialog.vue';
 import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
-import type { GitActed, GitOp, GitRemote } from '../protocol/index.js';
+import type { GitActed, GitOp, GitRemote, GitRemotes as RemotesTold } from '../protocol/index.js';
 import type { RepoOnScreen } from './git.js';
 import GitAuthorDialog from './GitAuthorDialog.vue';
 import GitRemotes from './GitRemotes.vue';
@@ -152,9 +152,28 @@ async function confirm(): Promise<void> {
   at.after?.();
 }
 
+/** how many addresses there are to go to; null — not known: then nothing is taken away */
+const reach = ref<number | null>(null);
+const bare = computed(() => reach.value === 0);
+async function look(): Promise<RemotesTold | { error: string }> {
+  const got = await props.session.gitRemotes(props.source, props.repo.path);
+  reach.value = 'error' in got ? null : got.items.filter(r => r.usable).length;
+  return got;
+}
+onMounted(look);
+// one may be added past this panel, by the agent or in a terminal: looked for again with the state, while there is none
+watch(() => props.repo.status, () => {
+  if (bare.value && dialog.value === null) {
+    void look();
+  }
+});
+function remotesClosed(): void {
+  dialog.value = null;
+  void look();
+}
 /** The addresses the app goes to; the one the branch follows is the first. */
 async function remotes(): Promise<GitRemote[] | null> {
-  const got = await props.session.gitRemotes(props.source, props.repo.path);
+  const got = await look();
   if (gone) {
     return null;
   }
@@ -222,7 +241,7 @@ function start(id: string): void {
     dialog.value = id;
   }
 }
-defineExpose({ put, askRestore, start, busy });
+defineExpose({ put, askRestore, start, busy, bare });
 </script>
 
 <script lang="ts">
@@ -256,7 +275,7 @@ const drafts = new Map<string, string>();
       </label>
       <p class="mt-1 break-all font-mono text-xs text-muted" data-git-push-url>{{ plainText(target?.url ?? '') }}</p>
     </ConfirmDialog>
-    <GitRemotes v-if="dialog === 'remotes'" :session="session" :source="source" :repo="repo.path" @close="dialog = null" />
+    <GitRemotes v-if="dialog === 'remotes'" :session="session" :source="source" :repo="repo.path" @close="remotesClosed" />
     <GitAuthorDialog v-if="dialog === 'author'" :session="session" @saved="authorSaved" @close="dialog = null" />
   </div>
 </template>

@@ -66,7 +66,8 @@ describe('git in the panel of files', () => {
     expect(view.get('[data-tree-row="src"] .m-tree-name').classes()).toContain('m-git-modified');
     expect(view.find('[data-tree-row="gone.txt"]').exists()).toBe(false);
     expect(view.get('[data-git-bar]').text()).toContain('master');
-    expect(view.get('[data-git-bar]').text()).toContain('changed: 3');
+    expect(view.get('[data-git-count]').text()).toBe('3');
+    expect(view.get('[data-git-count]').attributes('title')).toContain('changed: 3');
     expect(s.calls.gitStatus).toHaveBeenCalledTimes(1);
 
     await view.get('[data-files-mode="changed"]').trigger('click');

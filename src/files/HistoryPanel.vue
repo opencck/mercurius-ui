@@ -258,9 +258,9 @@ const ICONS: Record<GitRef['kind'], string> = { head: 'i-lucide-git-branch', bra
         <option value="author">{{ t('commits.by.author') }}</option>
       </select>
       <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :aria-label="t('files.refresh')" :title="t('files.refresh')" data-history-refresh @click="again" />
+      <GitButtons v-if="actsOn !== undefined && source !== null" :repo="actsOn" :busy="acts?.busy" :bare="acts?.bare" @act="acts?.start($event)" />
     </div>
     <template v-if="actsOn !== undefined && source !== null">
-      <GitButtons :repo="actsOn" :busy="acts?.busy" @act="acts?.start($event)" />
       <GitActs ref="acts" :key="source + '\n' + actsOn.path" :session="session" :source="source" :repo="actsOn" :open="false" @done="acted" />
     </template>
     <div v-if="canBranches && branches.items.length > 0" class="flex shrink-0 flex-wrap items-center gap-1 px-2 pb-1 text-xs">
