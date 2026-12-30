@@ -224,5 +224,40 @@ export function withoutChats(env: Envelope, gone: (chat: string) => boolean): En
   return { ...env, panes: env.panes.filter(p => left.has(p.id)), tree: { ...env.tree, root: normalize(cut(env.tree.root)) ?? emptyRoot() } };
 }
 
+/** shares a split may differ by and still be the same: two windows of other sizes round to other thousandths */
+const NEAR = 15;
+
+/** Whether two tilings hold the same panes in the same places; `sizes` — of the same sizes too. The tab on screen is not a part of it. */
+export function sameTiling(a: LayoutTree, b: LayoutTree, sizes = true): boolean {
+  const same = (x: LayoutNode, y: LayoutNode, root: boolean): boolean => (root || !sizes || Math.abs(x.size - y.size) <= NEAR)
+    && (x.type === 'leaf' ? y.type === 'leaf' && x.views.length === y.views.length && x.views.every((v, i) => v === y.views[i])
+      : y.type === 'branch' && x.children.length === y.children.length && x.children.every((c, i) => same(c, y.children[i]!, false)));
+  // a group alone stands in a split of one part or by itself
+  const top = (n: LayoutNode): LayoutNode => (n.type === 'branch' && n.children.length === 1 ? n.children[0]! : n);
+  const [x, y] = [top(a.root), top(b.root)];
+  return (a.orientation === b.orientation || x.type === 'leaf') && same(x, y, true);
+}
+
+/**
+ * What a layout another device wrote changes on this one: nothing, what stands in the panes, or the tiling itself. Which
+ * tab is on screen is the matter of each device: two of them following each other in it would never come to rest.
+ */
+export function takes(mine: Envelope, theirs: Envelope): 'nothing' | 'panes' | 'tiling' {
+  if (!sameTiling(mine.tree, theirs.tree)) {
+    return 'tiling';
+  }
+  const now = new Map(mine.panes.map(p => [p.id, p]));
+  return theirs.panes.every(p => now.get(p.id)?.chat === p.chat && now.get(p.id)?.zoom === p.zoom) ? 'nothing' : 'panes';
+}
+
+/** The layout with the tabs on screen as they are in `mine`, where it still has them. */
+export function keepActive(env: Envelope, mine: Envelope): Envelope {
+  const on = new Set<string>();
+  const read = (n: LayoutNode): void => (n.type === 'leaf' ? void (n.active !== null && on.add(n.active)) : n.children.forEach(read));
+  read(mine.tree.root);
+  const put = (n: LayoutNode): LayoutNode => (n.type === 'leaf' ? { ...n, active: n.views.find(v => on.has(v)) ?? n.active } : { ...n, children: n.children.map(put) });
+  return { ...env, tree: { ...env.tree, root: put(env.tree.root) } };
+}
+
 /** The chats of the panes of a layout, in the order of the panes. */
 export const chatsOf = (env: Envelope): string[] => env.panes.map(p => p.chat);

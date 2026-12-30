@@ -164,11 +164,11 @@ export interface AppWindow {
   took(chat: string, from: string): void;
   /** A tab of this window is closed: the window goes when it was its last one (not the first window). */
   release(chat: string): void;
-  /** A tab starts to be dragged: the data another window reads. */
-  dragStart(e: DragEvent, chat: string): void;
+  /** A tab starts to be dragged: the data another window reads. `loose` — it is no tab of this window yet (a file of the tree). */
+  dragStart(e: DragEvent, chat: string, loose?: boolean): void;
   /** A dragged tab was let go: out of every window — a new window there (the desktop). */
   dragEnd(chat: string): void;
-  /** What a drag carries, if it is a tab of another window of the app. */
+  /** What a drag carries, if it is a tab of another window of the app, or what is dragged here and is no tab yet. */
   dropped(data: DataTransfer | null): { chat: string; from: string } | null;
   /** Whether a drag over this window carries a tab of the app. */
   carriesTab(data: DataTransfer | null): boolean;
@@ -389,16 +389,17 @@ export function createAppWindow(options: {
     host.open(to, null, target.place);
   }
 
-  let dragged: string | null = null;
-  function dragStart(e: DragEvent, chat: string): void {
-    dragged = chat;
+  let dragged: { chat: string; loose: boolean } | null = null;
+  function dragStart(e: DragEvent, chat: string, loose = false): void {
+    dragged = { chat, loose };
     e.dataTransfer?.setData(TAB_TYPE, JSON.stringify({ chat, from: id }));
   }
 
   function dragEnd(chat: string): void {
-    if (dragged !== chat) {
+    if (dragged?.chat !== chat) {
       return;
     }
+    const { loose } = dragged;
     dragged = null;
     if (!host.dragOut || !enabled.value) {
       return;
@@ -406,7 +407,7 @@ export function createAppWindow(options: {
     const taken = answered('taken:' + chat);
     void (async () => {
       const [wasTaken, pointer] = await Promise.all([taken, host.pointer()]);
-      if (!wasTaken && pointer !== null && !pointer.over && self.value.chats.includes(chat)) {
+      if (!wasTaken && pointer !== null && !pointer.over && (loose || self.value.chats.includes(chat))) {
         await give(chat, null, pointer.at);
       }
     })();
@@ -422,7 +423,7 @@ export function createAppWindow(options: {
     }
     try {
       const v = JSON.parse(data.getData(TAB_TYPE) || 'null') as { chat?: unknown; from?: unknown } | null;
-      return v !== null && typeof v.chat === 'string' && v.chat !== '' && v.chat.length <= MAX_PANE && validWindowId(v.from) && v.from !== id
+      return v !== null && typeof v.chat === 'string' && v.chat !== '' && v.chat.length <= MAX_PANE && validWindowId(v.from) && (v.from !== id || (dragged?.loose === true && dragged.chat === v.chat))
         ? { chat: v.chat, from: v.from } : null;
     } catch {
       return null;
@@ -431,7 +432,9 @@ export function createAppWindow(options: {
 
   function took(chat: string, from: string): void {
     take(chat);
-    channel.post({ kind: 'taken', chat, from, to: id });
+    if (from !== id) {
+      channel.post({ kind: 'taken', chat, from, to: id });
+    }
   }
 
   // the windows read again when another window or device changed them; this one adopts its own tabs as kept there,

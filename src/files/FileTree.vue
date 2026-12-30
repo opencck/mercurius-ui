@@ -8,7 +8,7 @@ import { t } from '../i18n.js';
 import FileIcon from './FileIcon.vue';
 import type { FileState, RowLook } from './git.js';
 import { plainName } from './names.js';
-import { rowsOfTree, type Folder, type TreeRow } from './tree.js';
+import { parentOf, rowsOfTree, type Folder, type TreeRow } from './tree.js';
 import './files.css';
 import './words.js';
 
@@ -23,6 +23,10 @@ const props = defineProps<{
   label: string;
   /** what git says of a row; nothing — it says nothing */
   look?: ((row: TreeRow) => RowLook | undefined) | undefined;
+  /** a row may be dragged; nothing — none of them */
+  mayDrag?: ((path: string) => boolean) | undefined;
+  /** what is dragged now may be let go in a folder ('' — the root) */
+  accepts?: ((folder: string) => boolean) | undefined;
 }>();
 const emit = defineEmits<{
   toggle: [path: string, open: boolean];
@@ -34,6 +38,9 @@ const emit = defineEmits<{
   /** F2 and Delete on the chosen row */
   rename: [path: string];
   drop: [path: string];
+  drag: [path: string, e: DragEvent];
+  /** what is dragged was let go in a folder */
+  dropped: [folder: string];
 }>();
 defineSlots<{ end?: (p: { row: TreeRow }) => unknown }>();
 
@@ -42,6 +49,8 @@ const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 const ROW = COARSE ? 34 : 24;
 const INDENT = 14;
 const OVERSCAN = 10;
+/** ms a dragged row waits over a closed folder before it opens */
+const OPEN_AFTER = 700;
 
 /** several trees stand on a screen: the rows of each have ids of their own */
 const id = useId();
@@ -50,7 +59,14 @@ const top = ref(0);
 const height = ref(0);
 const rows = computed(() => rowsOfTree(props.folders, props.open));
 const from = computed(() => Math.max(0, Math.min(rows.value.length, Math.floor(top.value / ROW)) - OVERSCAN));
-const shown = computed(() => rows.value.slice(from.value, Math.ceil((top.value + height.value) / ROW) + OVERSCAN).map((row, i) => ({ row, at: from.value + i, look: props.look?.(row) })));
+/** the row being dragged stays in the page while the tree scrolls: with it gone the end of the drag would not be told */
+const dragged = ref<string | null>(null);
+const shown = computed(() => {
+  const to = Math.ceil((top.value + height.value) / ROW) + OVERSCAN;
+  const held = dragged.value === null ? -1 : rows.value.findIndex(r => 'name' in r && r.path === dragged.value);
+  const list = rows.value.slice(from.value, to).map((row, i) => ({ row, at: from.value + i }));
+  return (held !== -1 && (held < from.value || held >= to) ? [...list, { row: rows.value[held]!, at: held }] : list).map(s => ({ ...s, look: props.look?.(s.row) }));
+});
 const at = computed(() => (props.selected === null ? -1 : rows.value.findIndex(r => 'name' in r && r.path === props.selected)));
 
 let stop: (() => void) | undefined;
@@ -185,6 +201,69 @@ function onMenu(row: TreeRow, e: MouseEvent): void {
   }
 }
 
+// --- rows dragged
+// spec: brief/client-app.md#правка-файлов (main repository)
+/** the folder what is dragged would go into; null — nothing is, or it may not */
+const over = ref<string | null>(null);
+let opening: { path: string; timer: ReturnType<typeof setTimeout> } | null = null;
+function endOver(): void {
+  over.value = null;
+  if (opening !== null) {
+    clearTimeout(opening.timer);
+    opening = null;
+  }
+}
+onBeforeUnmount(endOver);
+function onDragStart(row: TreeRow, e: DragEvent): void {
+  if (!real(row)) {
+    return;
+  }
+  dragged.value = row.path;
+  window.addEventListener('dragend', () => {
+    dragged.value = null;
+    endOver();
+  }, { once: true, capture: true });
+  emit('drag', row.path, e);
+}
+function onDragOver(e: DragEvent): void {
+  const i = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-tree-at]')?.dataset.treeAt : undefined;
+  const row = i === undefined ? undefined : rows.value[Number(i)];
+  // a file stands for the folder it lies in, a note — for the one it is of, the empty place — for the root
+  const folder = row === undefined ? '' : real(row) && row.kind !== 'folder' ? parentOf(row.path) : row.path;
+  const closed = row?.kind === 'folder' && !row.open ? row.path : null;
+  if (opening !== null && opening.path !== closed) {
+    clearTimeout(opening.timer);
+    opening = null;
+  }
+  if (props.accepts?.(folder) !== true) {
+    over.value = null;
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.dataTransfer !== null) {
+    e.dataTransfer.dropEffect = 'move';
+  }
+  over.value = folder;
+  if (closed !== null && opening === null) {
+    opening = { path: closed, timer: setTimeout(() => emit('toggle', closed, true), OPEN_AFTER) };
+  }
+}
+function onDragLeave(e: DragEvent): void {
+  if (!(e.relatedTarget instanceof Node) || box.value?.contains(e.relatedTarget) !== true) {
+    endOver();
+  }
+}
+function onDrop(e: DragEvent): void {
+  const folder = over.value;
+  endOver();
+  if (folder !== null && props.accepts?.(folder) === true) {
+    e.preventDefault();
+    e.stopPropagation();
+    emit('dropped', folder);
+  }
+}
+
 /** The state of a file in words: the letter and the colour alone say it to nobody who does not know them. */
 function told(f: FileState): string {
   const from = f.item.from === null ? '' : ' · ' + fill('git.from', { name: plainName(f.item.from) });
@@ -197,13 +276,14 @@ defineExpose({ focus: () => box.value?.focus({ preventScroll: true }) });
 <template>
   <div
     ref="box" class="m-tree" role="tree" tabindex="0" :aria-label="label" :aria-activedescendant="at >= 0 ? `${id}-${at}` : undefined" data-file-tree
-    @scroll.passive="top = box!.scrollTop" @keydown="onKey"
+    :class="{ 'm-tree-into': over === '' }" @scroll.passive="top = box!.scrollTop" @keydown="onKey" @dragenter="onDragOver" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop"
   >
     <div class="m-tree-sheet" :style="{ height: rows.length * ROW + 'px' }">
       <div
-        v-for="s in shown" :id="`${id}-${s.at}`" :key="s.row.key" class="m-tree-row" role="treeitem" :aria-level="s.row.depth + 1" :aria-selected="s.at === at"
-        :aria-expanded="s.row.kind === 'folder' ? s.row.open : undefined" :style="{ top: s.at * ROW + 'px', height: ROW + 'px', paddingInlineStart: 6 + s.row.depth * INDENT + 'px' }"
-        :data-tree-row="'name' in s.row ? s.row.path : undefined" :data-tree-note="'name' in s.row ? undefined : s.row.kind" :title="'name' in s.row && s.row.entry.secret ? t('files.secret') : undefined"
+        v-for="s in shown" :id="`${id}-${s.at}`" :key="s.row.key" class="m-tree-row" role="treeitem" :aria-level="s.row.depth + 1" :aria-selected="s.at === at" :data-tree-at="s.at" :class="{ 'm-tree-into': over !== null && over !== '' && s.row.kind === 'folder' && s.row.path === over }"
+        :draggable="!COARSE && 'name' in s.row && mayDrag?.(s.row.path) === true" :aria-expanded="s.row.kind === 'folder' ? s.row.open : undefined"
+        :style="{ top: s.at * ROW + 'px', height: ROW + 'px', paddingInlineStart: 6 + s.row.depth * INDENT + 'px' }" :data-tree-row="'name' in s.row ? s.row.path : undefined"
+        :data-tree-note="'name' in s.row ? undefined : s.row.kind" :title="'name' in s.row && s.row.entry.secret ? t('files.secret') : undefined" @dragstart="onDragStart(s.row, $event)"
         @click="press(s.row)" @contextmenu="onMenu(s.row, $event)"
       >
         <template v-if="'name' in s.row">

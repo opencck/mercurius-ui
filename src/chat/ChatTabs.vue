@@ -96,6 +96,9 @@ function onDrop(e: DragEvent, before: string | null): void {
     chat = null;
   }
   const from = props.win.dropped(e.dataTransfer);
+  if (from !== null && isOwnPane(from.chat)) {
+    return;
+  }
   if (from !== null) {
     props.win.took(from.chat, from.from);
     chat = from.chat;

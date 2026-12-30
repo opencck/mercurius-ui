@@ -18,7 +18,7 @@ import CodeView from './CodeView.vue';
 import { takeCompared, type Compared } from './compare.js';
 import ConfirmDialog from '../chat/ConfirmDialog.vue';
 import { asidesOf, commitAt } from './authors.js';
-import { beganOf, editsOf, sumOf, type Began } from './edits.js';
+import { beganOf, editsOf, sameLines, sumOf, type Began } from './edits.js';
 import FileIcon from './FileIcon.vue';
 import { pathInRepo, shareGit, type GitPlace } from './git.js';
 import { setLook, useLook } from './look.js';
@@ -160,15 +160,26 @@ const cannot = ref(false);
 const discarding = ref(false);
 const { rows: sources } = useSources(props.session, () => contextOfSource(props.file.source) ?? '');
 const mayEdit = computed(() => props.session.has('explorer.edit') && sources.value.find(s => s.id === props.file.source)?.edit === true);
+/** a tap shows a text and must not bring up the keyboard: there it is the button that starts the editing */
+const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+/** the lines of what was read. The same text read again is the same lines: the caret and the steps back stay */
+const text = shallowRef<readonly string[] | null>(null);
+watch(shown, (now) => {
+  const next = now.kind === 'text' ? linesOf(now.text) : null;
+  text.value = next === null ? null : [began.value?.lines, text.value].find(l => l != null && sameLines(l, next)) ?? next;
+  if (began.value !== null && began.value.lines !== text.value) {
+    began.value = null;
+  }
+}, { flush: 'sync' });
 let sums = 0;
-watch([() => shown.value, () => editing.value || edit.value !== undefined] as const, async ([now, on]) => {
+watch([shown, () => editing.value || edit.value !== undefined || mayEdit.value] as const, async ([now, on]) => {
   const mine = ++sums;
   if (now.kind !== 'text' || !on) {
     return;
   }
   const [got, sum] = [await beganOf(now.bytes, agreed.value), await sumOf(now.bytes)];
   if (mine === sums) {
-    began.value = got;
+    began.value = got === null ? null : { ...got, lines: [text.value].find(l => l !== null && sameLines(l, got.lines)) ?? got.lines };
     cannot.value = got === null;
     if (sum !== null) {
       edits.value.seen(props.file.source, props.file.path, sum);
@@ -184,19 +195,26 @@ function startEdit(): void {
   // the tab stays: the next file does not take it
   emit('open', paneOfFile({ view: 'text', source: props.file.source, path: props.file.path }), 'stay');
 }
-/** the lines on the screen while the file is edited; null — it is only looked at */
+/** the lines on the screen: what was typed, else what was read; null — there is no text */
 const typed = computed(() => (shown.value.kind === 'ask' || shown.value.kind === 'reading' ? null
-  : edit.value?.now ?? (editing.value && shown.value.kind === 'text' ? began.value?.lines ?? null : null)));
+  : edit.value?.now ?? (shown.value.kind === 'text' ? began.value?.lines ?? text.value : null)));
+/** what is typed goes into the text: no button is to be pressed first */
+const takesTyping = computed(() => edit.value !== undefined || (began.value !== null && (editing.value || (mayEdit.value && !COARSE))));
 // the caret goes into the text as soon as it may be typed in
-watch(() => editing.value && typed.value !== null, (on) => {
+watch(() => editing.value && takesTyping.value, (on) => {
   if (on) {
     code.value?.focus();
   }
 }, { flush: 'post' });
 function onChange(now: readonly string[]): void {
   const from = edit.value ?? began.value;
-  if (from !== null) {
-    edits.value.change(props.file.source, props.file.path, now, from);
+  if (from === null) {
+    return;
+  }
+  edits.value.change(props.file.source, props.file.path, now, from);
+  if (!editing.value) {
+    [editing.value, chosen.value] = [true, 'file'];
+    emit('open', paneOfFile({ view: 'text', source: props.file.source, path: props.file.path }), 'stay');
   }
 }
 async function save(over = false): Promise<void> {
@@ -238,7 +256,7 @@ watch(() => props.file.source + '\n' + props.file.path, () => {
   void read();
 }, { immediate: true });
 // spec: brief/client-app.md#события-панелей (main repository) — the server tells when files of the context changed
-watch(() => [props.session.agent.value.panels['files:' + (contextOfSource(props.file.source) ?? '')], props.session.agent.value.connection === 'online'] as const, ([, online]) => {
+watch([() => props.session.agent.value.panels['files:' + (contextOfSource(props.file.source) ?? '')], () => props.session.agent.value.connection === 'online'] as const, ([, online]) => {
   if (online) {
     readAgain();
     git.value?.refresh();
@@ -280,7 +298,6 @@ let patch = '';
 /** chosen by the person; null — by what git said of the file first */
 const chosen = ref<'file' | 'changes' | null>(null);
 const opensChanged = ref<boolean | null>(null);
-const text = computed(() => (shown.value.kind === 'text' ? linesOf(shown.value.text) : null));
 /** git says it is away, and so it could not be read */
 const gone = computed(() => state.value?.state === 'deleted' && (shown.value.kind === 'failed' || stale.value !== ''));
 const mode = computed(() => chosen.value ?? (edit.value !== undefined ? 'file' : opensChanged.value === true && (gone.value || shown.value.kind === 'text') ? 'changes' : 'file'));
@@ -517,8 +534,7 @@ const folders = computed(() => props.file.path.split('/').slice(0, -1).map(p => 
     <p v-if="stale !== '' && !gone && !edit?.gone" class="shrink-0 px-2 py-0.5 text-xs text-warning" role="alert" data-file-stale>{{ stale }}</p>
     <div class="flex min-h-0 flex-1 flex-col">
       <ChangesView v-if="drawsChanges" ref="drawn" class="min-h-0 flex-1" :path="file.path" :changes="changes!" :lines="under" :split="view === 'split'" :gone="gone && under !== null" />
-      <CodeView v-else-if="typed !== null" ref="code" class="min-h-0 flex-1" :lines="typed" editable :path="file.path" :marks="marks" :blocks="oldLines" @mark="reveal" @change="onChange" />
-      <CodeView v-else-if="shown.kind === 'text' && !gone" ref="code" class="min-h-0 flex-1" :text="shown.text" :path="file.path" :marks="marks" :asides="asides" :blocks="oldLines" @mark="reveal" @aside="openAuthor" />
+      <CodeView v-else-if="typed !== null && (edit !== undefined || !gone)" ref="code" class="min-h-0 flex-1" :lines="typed" :editable="takesTyping" :path="file.path" :marks="marks" :asides="asides" :blocks="oldLines" @mark="reveal" @aside="openAuthor" @change="onChange" />
       <div v-else-if="shown.kind === 'image'" class="flex min-h-0 flex-1 overflow-auto p-2">
         <button type="button" class="m-auto flex" :class="full ? '!cursor-zoom-out' : 'max-h-full max-w-full !cursor-zoom-in'" :title="t('viewer.fit')" :aria-pressed="full" data-file-image @click="full = !full">
           <img :src="shown.url" :alt="plainName(file.path)" :class="full ? 'max-w-none' : 'max-h-full max-w-full object-contain'" draggable="false">

@@ -23,7 +23,7 @@ import '../subagents/words.js';
 // A panel of the console that is no chat, by its pane `<kind>:<context>`: the list of its kind in the frame with the
 // switch of the context below; or a file of a source. A file shown in a way of a later version is only named.
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   session: Session; chat: string; images?: Images | undefined; download?: ((chat: string, file: FileRef) => void) | null | undefined;
   /** the file on screen now, marked in the tree */
   current?: string | null | undefined;
@@ -31,8 +31,10 @@ const props = defineProps<{
   focus?: boolean;
   /** panes stand beside one another here */
   beside?: boolean;
-}>();
-const emit = defineEmits<{ context: [context: string]; skill: [project: number | null, name: string]; file: [pane: string, how: 'preview' | 'stay' | 'beside'] }>();
+  /** the size of what is shown, percent */
+  zoom?: number;
+}>(), { images: undefined, download: undefined, current: undefined, zoom: 100 });
+const emit = defineEmits<{ context: [context: string]; skill: [project: number | null, name: string]; file: [pane: string, how: 'preview' | 'stay' | 'beside']; drag: [pane: string, e: DragEvent] }>();
 
 const file = computed(() => filePaneOf(props.chat));
 
@@ -41,16 +43,18 @@ const context = computed(() => paneContextOf(props.chat));
 </script>
 
 <template>
-  <FilePaneView v-if="file !== null" class="m-console" :session="session" :file="file" :images="images" :download="download" :focus="focus === true" :current="current" :beside="beside === true" @open="(pane, how) => emit('file', pane, how)" />
-  <p v-else-if="!isPanel(chat)" class="p-4 text-sm text-muted" data-pane-later>{{ t('files.later') }}</p>
-  <PanelFrame v-else :session="session" :kind="kind" :context="context" :title="t(PANEL_TITLE[kind])" @context="emit('context', $event)">
-    <FilesPanel v-if="kind === 'files'" :session="session" :context="context" :current="current" :download="download" :beside="beside === true" @open="(pane, how) => emit('file', pane, how)" />
-    <HistoryPanel v-else-if="kind === 'commits'" :session="session" :context="context" :current="current" :beside="beside === true" @open="(pane, how) => emit('file', pane, how)" />
-    <JobsList v-else-if="kind === 'jobs'" :session="session" :context="context" />
-    <BrowserTabsList v-else-if="kind === 'browser'" :session="session" :context="context" />
-    <MachinesList v-else-if="kind === 'machines'" :session="session" :context="context" />
-    <SubagentsList v-else-if="kind === 'subagents'" :session="session" :context="context" />
-    <DaemonsList v-else-if="kind === 'daemons'" :session="session" :context="context" />
-    <ManagePanel v-else :session="session" :kind="kind === 'mcp' ? 'mcp' : 'skills'" :context="context" @skill="(project, name) => emit('skill', project, name)" />
-  </PanelFrame>
+  <div class="flex h-full min-h-0 min-w-0 flex-col" :data-pane="chat" :data-zoom="zoom === 100 ? undefined : zoom" :style="zoom === 100 ? undefined : { zoom: String(zoom / 100) }">
+    <FilePaneView v-if="file !== null" class="m-console min-h-0 flex-1" :session="session" :file="file" :images="images" :download="download" :focus="focus === true" :current="current" :beside="beside === true" @open="(pane, how) => emit('file', pane, how)" />
+    <p v-else-if="!isPanel(chat)" class="p-4 text-sm text-muted" data-pane-later>{{ t('files.later') }}</p>
+    <PanelFrame v-else class="min-h-0 flex-1" :session="session" :kind="kind" :context="context" :title="t(PANEL_TITLE[kind])" @context="emit('context', $event)">
+      <FilesPanel v-if="kind === 'files'" :session="session" :context="context" :current="current" :download="download" :beside="beside === true" @drag="(pane, e) => emit('drag', pane, e)" @open="(pane, how) => emit('file', pane, how)" />
+      <HistoryPanel v-else-if="kind === 'commits'" :session="session" :context="context" :current="current" :beside="beside === true" @open="(pane, how) => emit('file', pane, how)" />
+      <JobsList v-else-if="kind === 'jobs'" :session="session" :context="context" />
+      <BrowserTabsList v-else-if="kind === 'browser'" :session="session" :context="context" />
+      <MachinesList v-else-if="kind === 'machines'" :session="session" :context="context" />
+      <SubagentsList v-else-if="kind === 'subagents'" :session="session" :context="context" />
+      <DaemonsList v-else-if="kind === 'daemons'" :session="session" :context="context" />
+      <ManagePanel v-else :session="session" :kind="kind === 'mcp' ? 'mcp' : 'skills'" :context="context" @skill="(project, name) => emit('skill', project, name)" />
+    </PanelFrame>
+  </div>
 </template>

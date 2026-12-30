@@ -32,7 +32,7 @@ function start(kind: Kind, at: string): void {
 function askDrop(path: string, folder: boolean): void {
   dropping.value = { path, folder, forever: false, error: '', busy: false };
 }
-defineExpose({ start, askDrop });
+defineExpose({ start, askDrop, moveTo });
 
 const wordOf = (got: SourceEdited | { error: string }): string => ('error' in got ? got.error : t('files.did.' + got.state));
 /** where it goes; null — this is no name */
@@ -69,6 +69,19 @@ async function name(): Promise<void> {
     editsOf(props.session).moved(props.source, n.at, to);
     emit('moved', n.at, to);
   }
+}
+
+/** Moves a row at once, as it was dragged; what does not work out is told in the window of the move, with the place in it. */
+async function moveTo(from: string, to: string): Promise<boolean> {
+  const got = await props.session.explorerMove(props.source, from, to, false);
+  if ('error' in got || got.state !== 'done') {
+    const asks = !('error' in got) && got.state === 'asks';
+    naming.value = { kind: 'move', at: from, text: to, error: asks ? t('files.nameSecret') : wordOf(got), busy: false, consent: asks };
+    return false;
+  }
+  editsOf(props.session).moved(props.source, from, to);
+  emit('moved', from, to);
+  return true;
 }
 
 const dropText = computed(() => {

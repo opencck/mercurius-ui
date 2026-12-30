@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import FilesPanel from '../../src/files/FilesPanel.vue';
+import HistoryPanel from '../../src/files/HistoryPanel.vue';
 import { setLook } from '../../src/files/look.js';
 import { decodeAccesses, decodeActed, decodeRemotes, type GitItem, type GitRemote, type GitStatus } from '../../src/protocol/index.js';
 import { fakeSession } from '../chat/fake-session.js';
@@ -127,6 +128,21 @@ describe('deeds of git in the panel of files', () => {
     el('[data-confirm-ok]').click();
     await settle();
     expect(s.calls.gitAct).toHaveBeenLastCalledWith(source, '', 'push', { name: 'work', url: 'https://example.org/w.git', branch: 'master', head: HEAD, agreed: true });
+  });
+
+  it('has the exchange with remote repositories in sight, not in a menu alone', async () => {
+    const { s, view } = await panel({ '': status([]) });
+    expect(view.findAll('[data-git-do]').map(b => b.text())).toEqual(['fetch', 'pull', 'push1', 'remotes']);
+    s.calls.gitRemotes.mockResolvedValue({ items: [remote('work', 'https://example.org/w.git')], own: true });
+    await view.get('[data-git-do="fetch"]').trigger('click');
+    await settle();
+    expect(s.calls.gitAct).toHaveBeenLastCalledWith('sandbox:project:3', '', 'fetch', { name: 'work', url: 'https://example.org/w.git' });
+    const log = mount(HistoryPanel, { props: { session: s, context: 'project:3' }, global: { plugins: [ui] }, attachTo: document.body });
+    await settle();
+    await log.get('[data-git-do="pull"]').trigger('click');
+    await settle();
+    expect(s.calls.gitAct).toHaveBeenLastCalledWith('sandbox:project:3', '', 'pull', { name: 'work', url: 'https://example.org/w.git' });
+    expect((await panel({ '': status([]) }, { act: false })).view.find('[data-git-do]').exists()).toBe(false);
   });
 
   it('opens the remote repositories where there is nowhere to go, and chooses the access by its name', async () => {

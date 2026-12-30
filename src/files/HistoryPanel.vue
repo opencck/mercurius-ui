@@ -12,6 +12,8 @@ import { filePaneOf, paneOfFile } from '../panes/panes.js';
 import type { GitBranch, GitBranches, GitCommitRow, GitCompare, GitRef } from '../protocol/index.js';
 import CommitLanes from './CommitLanes.vue';
 import { compareWith } from './compare.js';
+import GitActs from './GitActs.vue';
+import GitButtons from './GitButtons.vue';
 import { pathInRepo, shareGit, type GitPlace } from './git.js';
 import { createHistory, type History, type Range } from './history.js';
 import { lanesOf } from './lanes.js';
@@ -80,6 +82,14 @@ const path = computed(() => (props.file === undefined || repo.value === null ? '
 
 /** the last commit of the repository, as its state says */
 const head = computed(() => repos.value.find(r => r.path === repo.value)?.status?.head ?? '');
+
+// spec: brief/client-app.md#действия-git-и-удалённые-репозитории (main repository)
+const acts = ref<InstanceType<typeof GitActs> | null>(null);
+const actsOn = computed(() => (props.file === undefined && props.session.has('explorer.act') && git.value?.act.value === true && props.session.agent.value.connection === 'online' ? repos.value.find(r => r.path === repo.value) : undefined));
+function acted(): void {
+  git.value?.refresh();
+  void readBranches();
+}
 
 // --- the branch the list goes down from, and the one it is compared with
 // spec: brief/client-app.md#ветки-и-сравнение (main repository)
@@ -179,7 +189,7 @@ function again(): void {
   list.value?.scrollTo?.({ top: 0 });
 }
 // spec: brief/client-app.md#события-панелей (main repository) — the server tells when files of the context changed
-watch(() => [props.session.agent.value.panels['files:' + props.context], props.session.agent.value.connection === 'online'] as const, ([, online]) => {
+watch([() => props.session.agent.value.panels['files:' + props.context], () => props.session.agent.value.connection === 'online'] as const, ([, online]) => {
   if (online) {
     git.value?.refresh();
   }
@@ -249,6 +259,10 @@ const ICONS: Record<GitRef['kind'], string> = { head: 'i-lucide-git-branch', bra
       </select>
       <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-refresh-cw" :aria-label="t('files.refresh')" :title="t('files.refresh')" data-history-refresh @click="again" />
     </div>
+    <template v-if="actsOn !== undefined && source !== null">
+      <GitButtons :repo="actsOn" :busy="acts?.busy" @act="acts?.start($event)" />
+      <GitActs ref="acts" :key="source + '\n' + actsOn.path" :session="session" :source="source" :repo="actsOn" :open="false" @done="acted" />
+    </template>
     <div v-if="canBranches && branches.items.length > 0" class="flex shrink-0 flex-wrap items-center gap-1 px-2 pb-1 text-xs">
       <select v-model="branch" class="max-w-48 min-w-0 flex-1 rounded border border-default bg-default px-1 py-1" :aria-label="t('commits.branch')" :title="t('commits.branch')" data-history-branch>
         <option value="">{{ t('commits.branch.head') }}</option>

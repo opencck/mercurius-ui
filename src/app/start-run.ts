@@ -6,7 +6,7 @@ import type { Session } from './session.js';
 import type { StartRun, Viewer } from './viewer.js';
 
 export function useStartRun(o: { session: () => Session; viewer: Viewer; start: () => StartRun | null; started: () => void }): void {
-  watch(() => [o.start(), o.session().agent.value.greeted] as const, ([start, greeted]) => {
+  watch([() => o.start(), () => o.session().agent.value.greeted] as const, ([start, greeted]) => {
     if (start !== null && greeted) {
       o.viewer.open({ kind: 'run', chat: '', run: start.run, focus: start.step });
       o.started();

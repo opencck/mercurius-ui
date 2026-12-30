@@ -24,6 +24,7 @@ import { layoutKey, own, personalChat } from '../state/index.js';
 import { useBack } from '../app/guards.js';
 import { copyText } from '../app/copy.js';
 import CloseAsk from '../files/CloseAsk.vue';
+import { overTree } from '../files/row-drag.js';
 import { editsOf, unsavedOf } from '../files/edits.js';
 import { titleOfFile } from '../files/names.js';
 import InlineTitle from '../components/InlineTitle.vue';
@@ -44,7 +45,7 @@ import PanelView from '../panes/PanelView.vue';
 import { PANEL_TITLE, filePaneOf, isOwnPane, movedPane, paneKindOf, paneOf, type PaneKind } from '../panes/panes.js';
 import ConsoleTab from './ConsoleTab.vue';
 import ProjectMenu from './ProjectMenu.vue';
-import { CONSOLE_COMPONENT, fromDockview, paneId, preset, readEnvelope, toDockview, withPane, withZooms, withoutChats, zoomStep, type Envelope, type Preset } from './layout.js';
+import { CONSOLE_COMPONENT, fromDockview, keepActive, paneId, preset, readEnvelope, sameTiling, takes, toDockview, withPane, withZooms, withoutChats, zoomStep, type Envelope, type Preset } from './layout.js';
 import { followGroups, relayout } from './tiling';
 import './words.js';
 
@@ -129,6 +130,11 @@ let writing = 0;
 let lastJson = '';
 /** saving waits for a layout read from the server: a failed read must not replace the layout kept there */
 let ready = false;
+/** the layout another device wrote is being read */
+let rereading = false;
+/** until then what dockview changes in the sizes of a layout just applied is its own measuring, not a change of the person */
+let settling = 0;
+const SETTLE = 600;
 /** a read of the layout is on its way: what is opened meanwhile waits for it, or applying the read would drop it */
 let reading = false;
 let queued: { chat: string; direction: 'right' | 'below' | 'within' }[] = [];
@@ -276,8 +282,13 @@ const screen = ref<HTMLElement | null>(null);
 /** the least time between two steps of the wheel, ms */
 const WHEEL_PACE = 60;
 let wheeled = 0;
+/** what the pane under an element shows: a console, a panel or a file */
+function paneAt(el: Element): string | undefined {
+  const at = el.closest<HTMLElement>('[data-console], [data-pane]')?.dataset;
+  return at?.console ?? at?.pane;
+}
 function onWheel(e: WheelEvent): void {
-  const chat = e.ctrlKey && e.target instanceof Element ? e.target.closest<HTMLElement>('[data-console]')?.dataset.console : undefined;
+  const chat = e.ctrlKey && e.target instanceof Element ? paneAt(e.target) : undefined;
   if (chat === undefined || e.deltaY === 0) {
     return;
   }
@@ -300,9 +311,11 @@ function readOpened(): void {
 }
 const opened = computed<ReadonlySet<string>>(() => (narrow.value ? new Set((env.value?.panes ?? []).map(p => p.chat)) : openedWide.value));
 
+const zoomsOf = (of: Envelope): Record<string, number> => Object.fromEntries(of.panes.filter(p => p.zoom !== undefined).map(p => [p.chat, p.zoom!]));
+
 function apply(next: Envelope): void {
   env.value = next;
-  zooms.value = Object.fromEntries(next.panes.filter(p => p.zoom !== undefined).map(p => [p.chat, p.zoom!]));
+  zooms.value = zoomsOf(next);
   // the chat the chat view was left on is the console on screen, if the layout has it
   const kept = place.get().shown;
   const wanted = kept?.kind === 'chat' ? kept.id : null;
@@ -321,10 +334,12 @@ function apply(next: Envelope): void {
     // a layout dockview refuses: nothing of it is shown, and nothing is written over it
     dock.clear();
   }
-  lastJson = JSON.stringify(current(dock));
   readOpened();
   relayout(dock, () => api.value === dock);
   dock.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === wanted)?.api.setActive();
+  // as it came to stand here, its tab on screen included: that is what a change of the person is told from
+  lastJson = JSON.stringify(current(dock));
+  settling = Date.now() + SETTLE;
   activeWide.value = (dock.activePanel?.params as { chat?: string } | undefined)?.chat ?? null;
 }
 
@@ -406,11 +421,82 @@ function write(at: number | null, next: Envelope): void {
   });
 }
 
-/** Reads the layout again when a device other than this one changed it. */
+/**
+ * Reads the layout again when a device other than this one changed it. What is changed here and not written yet goes
+ * first: it is written over the other one. A read that failed leaves the consoles as they are.
+ */
 function takeChange(): void {
   const known = own(agent.value.layouts, layoutKey(projectId.value, winId));
-  if (known?.stale === true && known.version !== writtenVersion) {
+  if (known?.stale !== true || known.version === writtenVersion || writing > 0 || saveTimer !== null) {
+    return;
+  }
+  if (rereading) {
+    oncemore = true;
+  } else if (ready) {
+    void reread();
+  } else if (!reading) {
     void load();
+  }
+}
+/** another device wrote while this one was changing its own */
+let missed: unknown = null;
+/** and wrote again while its layout was being read */
+let oncemore = false;
+
+async function reread(): Promise<void> {
+  const at = projectId.value;
+  [rereading, oncemore] = [true, false];
+  const got = await props.session.layout(at, winId).finally(() => {
+    rereading = false;
+  });
+  if (at !== projectId.value || !ready || got === null) {
+    return;
+  }
+  const next = readEnvelope(got.layout);
+  if (writing > 0 || saveTimer !== null) {
+    missed = got;
+    return;
+  }
+  missed = null;
+  writtenVersion = got.version;
+  dropped.value = got.dropped.length > 0;
+  if (next !== null) {
+    takeTheirs(next);
+  }
+  if (oncemore) {
+    takeChange();
+  }
+}
+
+/** Puts on the screen what another device changed, and no more than that: a panel built anew reads everything again. */
+function takeTheirs(next: Envelope): void {
+  const dock = api.value;
+  if (dock === null) {
+    const on = tab.value;
+    apply(next);
+    tab.value = next.panes.find(p => p.id === on)?.id ?? tab.value;
+    return;
+  }
+  const mine = current(dock);
+  const change = takes(mine, next);
+  if (change === 'tiling') {
+    apply(keepActive(next, mine));
+    tell();
+    return;
+  }
+  if (change === 'panes') {
+    for (const p of next.panes) {
+      const panel = dock.getPanel(p.id);
+      if (panel !== undefined && (panel.params as { chat?: string } | undefined)?.chat !== p.chat) {
+        panel.api.updateParameters({ chat: p.chat });
+        panel.api.setTitle(titleOf(p.chat));
+      }
+    }
+    zooms.value = zoomsOf(next);
+    env.value = keepActive(next, mine);
+    readOpened();
+    activeWide.value = (dock.activePanel?.params as { chat?: string } | undefined)?.chat ?? null;
+    lastJson = JSON.stringify(current(dock));
   }
 }
 
@@ -428,6 +514,12 @@ function save(): void {
     const next = current(dock);
     env.value = next;
     write(at, next);
+    // nothing of this device was to be written after all: what another one wrote is taken
+    if (writing === 0 && missed !== null) {
+      void reread();
+    } else {
+      takeChange();
+    }
   }, SAVE_AFTER);
 }
 
@@ -436,7 +528,12 @@ function onReady(e: DockviewReadyEvent): void {
   followGroups(e.api, () => api.value === e.api);
   e.api.onDidLayoutChange(() => {
     readOpened();
-    save();
+    const now = Date.now() < settling && ready && env.value !== null ? current(e.api) : null;
+    if (now !== null && sameTiling(now.tree, env.value!.tree, false) && now.panes.length === env.value!.panes.length) {
+      lastJson = JSON.stringify(now);
+    } else {
+      save();
+    }
     tellWindow();
   });
   // spec: brief/client-app.md#окна-приложения (main repository) — a console dragged to another window moves there; let
@@ -449,7 +546,7 @@ function onReady(e: DockviewReadyEvent): void {
     }
   });
   e.api.onUnhandledDragOver((over) => {
-    if (props.win !== undefined && tiled.value && over.nativeEvent instanceof DragEvent && props.win.carriesTab(over.nativeEvent.dataTransfer)) {
+    if (props.win !== undefined && tiled.value && over.nativeEvent instanceof DragEvent && props.win.carriesTab(over.nativeEvent.dataTransfer) && !overTree(over.nativeEvent.target)) {
       over.accept();
     }
   });
@@ -460,6 +557,14 @@ function onReady(e: DockviewReadyEvent): void {
     }
     const at = drop.group ?? e.api.activeGroup;
     const where = drop.position === 'center' ? undefined : drop.position;
+    const there = e.api.panels.find(p => (p.params as { chat?: string } | undefined)?.chat === got.chat);
+    // a file of the tree that has its tab already: the tab goes where the file was let go
+    if (there !== undefined && at !== undefined && got.from === props.win.id && (where !== undefined || there.group.id !== at.id) && (there.group.id !== at.id || at.panels.length > 1)) {
+      there.api.moveTo({ group: at, position: drop.position });
+    }
+    if (previewFile.value === got.chat) {
+      previewFile.value = null;
+    }
     if (!e.api.panels.some(p => (p.params as { chat?: string } | undefined)?.chat === got.chat)) {
       e.api.addPanel({
         id: paneId(),
@@ -511,6 +616,7 @@ watch(projectId, (now, before) => {
     }
   }
   // the tiles of the old project are not the layout of the new one
+  missed = null;
   ready = false;
   queued = [];
   env.value = null;
@@ -673,12 +779,15 @@ const focusFile = ref<string | null>(null);
 
 /** Puts another pane in the place of one, in the tiling or in the tabs of a narrow screen; false — there is no such pane. */
 function swapPane(from: string, to: string): boolean {
+  // the place keeps its size, whatever comes to stand in it
+  const zoom = zoomOf(from);
   if (narrow.value) {
     const now = env.value;
     if (now === null || !now.panes.some(p => p.chat === from) || now.panes.some(p => p.chat === to)) {
       return false;
     }
-    const next = { ...now, panes: now.panes.map(p => (p.chat === from ? { ...p, chat: to } : p)) };
+    zooms.value = { ...zooms.value, [to]: zoom };
+    const next = withZooms({ ...now, panes: now.panes.map(p => (p.chat === from ? { ...p, chat: to } : p)) }, zooms.value);
     env.value = next;
     write(projectId.value, next);
     return true;
@@ -688,8 +797,12 @@ function swapPane(from: string, to: string): boolean {
   if (dock === null || dock === undefined || panel === undefined || dock.panels.some(p => (p.params as { chat?: string } | undefined)?.chat === to)) {
     return false;
   }
+  zooms.value = { ...zooms.value, [to]: zoom };
   panel.api.updateParameters({ chat: to });
   panel.api.setTitle(titleOf(to));
+  if (activeWide.value === from) {
+    activeWide.value = to;
+  }
   readOpened();
   save();
   tellWindow();
@@ -904,6 +1017,13 @@ const onMedia = (e: MediaQueryListEvent): void => {
 };
 // --- the windows of the app: the consoles of this window are its tabs; one taken by another window goes from here
 let draggedChat: string | null = null;
+/** A file of the tree: a pane takes it, and let go out of every window it opens in a new one (the desktop). */
+function onFileDrag(pane: string, e: DragEvent): void {
+  if (props.win !== undefined && tiled.value) {
+    props.win.dragStart(e, pane, true);
+    draggedChat = pane;
+  }
+}
 function onDragEnd(): void {
   if (draggedChat !== null) {
     props.win?.dragEnd(draggedChat);
@@ -998,7 +1118,7 @@ const presetItems = computed(() => [[
         </template>
       </div>
       <template v-for="p in env?.panes ?? []" :key="p.id">
-        <PanelView v-if="tab === p.id && isOwnPane(p.chat)" class="min-h-0 flex-1" :session="session" :chat="p.chat" :images="images" :download="download" :current="activeFile" :focus="focusFile === p.chat" @file="openFile" @context="switchJobs(p.chat, $event)" @skill="openSkill" />
+        <PanelView v-if="tab === p.id && isOwnPane(p.chat)" class="min-h-0 flex-1" :session="session" :chat="p.chat" :zoom="zoomOf(p.chat)" :images="images" :download="download" :current="activeFile" :focus="focusFile === p.chat" @file="openFile" @context="switchJobs(p.chat, $event)" @skill="openSkill" />
         <ConsolePane
           v-else-if="tab === p.id"
           class="min-h-0 flex-1"
@@ -1021,7 +1141,7 @@ const presetItems = computed(() => [[
 
     <DockviewVue v-else class="dockview-theme-dark m-dockview min-h-0 flex-1" :theme="THEME" :disable-floating-groups="true" @ready="onReady">
       <template #panel-console="{ params, api: panel }">
-        <PanelView v-if="isOwnPane(params.chat)" :session="session" :chat="params.chat" :images="images" :download="download" :current="activeFile" :focus="focusFile === params.chat" beside @file="openFile" @context="switchJobs(params.chat, $event)" @skill="openSkill" />
+        <PanelView v-if="isOwnPane(params.chat)" :session="session" :chat="params.chat" :zoom="zoomOf(params.chat)" :images="images" :download="download" :current="activeFile" :focus="focusFile === params.chat" beside @drag="onFileDrag" @file="openFile" @context="switchJobs(params.chat, $event)" @skill="openSkill" />
         <ConsolePane
           v-else
           :session="session"

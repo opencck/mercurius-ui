@@ -42,7 +42,7 @@ async function loadFiles(): Promise<void> {
   }
 }
 
-watch(() => [props.project, agent.value.connection === 'online'], async () => {
+watch([() => props.project, () => agent.value.connection === 'online'], async () => {
   const project = props.project;
   loading.value = true;
   path.value = '';

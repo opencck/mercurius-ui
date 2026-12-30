@@ -96,11 +96,37 @@ export function decodeSourceFile(v: unknown): SourceFile | null {
   };
 }
 
+/** what goes in one `explorer.write`: bytes of the text, and of the request with what is escaped in it */
+const ONE_TEXT = 512 * 1024;
+const ONE_REQUEST = 1_000_000;
+/** a longer one goes by parts (`explorer.parts` in the features), as long as this, bytes */
+export const MAX_WRITTEN = 10 * 1024 * 1024;
+/** characters of a part: with every one of them escaped it is still below a message */
+const PART = 120_000;
+const bytesOf = (s: string): number => new TextEncoder().encode(s).length;
+export const goesInOne = (text: string): boolean => bytesOf(text) <= ONE_TEXT && bytesOf(JSON.stringify(text)) <= ONE_REQUEST;
+/** Whether the server takes the text. */
+export const mayBeWritten = (text: string, byParts: boolean): boolean => (byParts ? bytesOf(text) <= MAX_WRITTEN : goesInOne(text));
+/** A text in parts; a character of two halves is not cut. */
+export function partsOf(text: string): string[] {
+  const parts: string[] = [];
+  for (let at = 0; at < text.length;) {
+    let end = Math.min(text.length, at + PART);
+    const last = text.charCodeAt(end - 1);
+    if (end < text.length && last >= 0xd800 && last < 0xdc00) {
+      end -= 1;
+    }
+    parts.push(text.slice(at, end));
+    at = end;
+  }
+  return parts;
+}
+
 /**
- * What became of a change of a file. `asks` — a place of secrets waits for the word of the member; `changed` — another
+ * What became of a change of a file. `large` — the client of the machine takes no text by parts. `asks` — a place of secrets waits for the word of the member; `changed` — another
  * text lies there; `unkept` — nothing keeps what would be deleted, and nothing was.
  */
-const EDITED = ['done', 'asks', 'changed', 'exists', 'repository', 'unkept', 'denied', 'gone', 'failed'] as const;
+const EDITED = ['done', 'asks', 'changed', 'exists', 'repository', 'unkept', 'denied', 'gone', 'large', 'failed'] as const;
 export type SourceEdited = { state: (typeof EDITED)[number]; /** of the text that was written */ sha256: string };
 export function decodeEdited(v: unknown): SourceEdited | null {
   return !isObj(v) ? null : { state: EDITED.find(s => s === v.state) ?? 'failed', sha256: typeof v.sha256 === 'string' && /^[0-9a-f]{64}$/.test(v.sha256) ? v.sha256 : '' };

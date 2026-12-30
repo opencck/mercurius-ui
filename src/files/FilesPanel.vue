@@ -19,11 +19,13 @@ import FileIcon from './FileIcon.vue';
 import FileTree from './FileTree.vue';
 import { createExplorer, type Explorer } from './explorer.js';
 import GitActs from './GitActs.vue';
+import GitButtons from './GitButtons.vue';
 import { pathInRepo, shareGit, type GitPlace, type RepoOnScreen, type RowLook } from './git.js';
 import { setLook, useLook } from './look.js';
+import { mayGoInto, rowDrag, startRowDrag } from './row-drag.js';
 import { chooseSource, useSources } from './source.js';
 import { pathForText, plainName, plainText } from './names.js';
-import { parentOf, type Folder, type TreeRow } from './tree.js';
+import { joinPath, parentOf, type Folder, type TreeRow } from './tree.js';
 import { useWatched } from './watching.js';
 import './files.css';
 import './words.js';
@@ -41,7 +43,7 @@ const props = defineProps<{
   /** a file can stand beside what is on screen */
   beside?: boolean;
 }>();
-const emit = defineEmits<{ open: [pane: string, how: 'preview' | 'stay' | 'beside'] }>();
+const emit = defineEmits<{ open: [pane: string, how: 'preview' | 'stay' | 'beside']; /** a file begins to be dragged: a pane may take it */ drag: [pane: string, e: DragEvent] }>();
 
 /** the search waits for a pause in typing, ms */
 const FIND_AFTER = 250;
@@ -139,6 +141,7 @@ function askDrop(): void {
 watch(source, () => {
   dropping.value = null;
   failedDeed.value = '';
+  carried.value = null;
   closed.value = new Set();
 });
 async function drop(): Promise<void> {
@@ -167,8 +170,6 @@ const mayAct = computed(() => props.session.has('explorer.act') && git.value?.ac
 const acts = ref<InstanceType<typeof GitActs> | null>(null);
 const barActions = computed((): RowAction[] => [
   ...(!mayAct.value ? [] : [
-    { id: 'fetch', label: t('git.fetch'), icon: 'i-lucide-cloud-download' }, { id: 'pull', label: t('git.pull'), icon: 'i-lucide-arrow-down-to-line' },
-    ...(repo.value?.branch !== '' && repo.value?.head !== '' ? [{ id: 'push', label: t('git.push'), icon: 'i-lucide-arrow-up-from-line' }] : []),
     { id: 'remotes', label: t('git.remotes'), icon: 'i-lucide-server' }, { id: 'author', label: t('git.author'), icon: 'i-lucide-user-pen' },
   ]),
   ...(mayDrop.value ? [{ id: 'drop', label: t('git.drop'), icon: 'i-lucide-trash-2', danger: true }] : []),
@@ -213,7 +214,7 @@ function deedsOf(path: string): MenuItem[] {
 // --- what the person does to files and folders
 // spec: brief/client-app.md#правка-файлов (main repository)
 const mayEdit = computed(() => props.session.has('explorer.edit') && sourceRow.value?.edit === true && sourceRow.value.why === undefined && online.value);
-const deeds = ref<{ start(kind: 'file' | 'folder' | 'rename' | 'move', at: string): void; askDrop(path: string, folder: boolean): void } | null>(null);
+const deeds = ref<{ start(kind: 'file' | 'folder' | 'rename' | 'move', at: string): void; askDrop(path: string, folder: boolean): void; moveTo(from: string, to: string): Promise<boolean> } | null>(null);
 const edits = computed(() => editsOf(props.session));
 const unsaved = (path: string): boolean => source.value !== null && edits.value.of(source.value, path) !== undefined;
 useWatched(props.session, () => (source.value === null ? null : { source: source.value, paths: ['', ...(tree.value?.open.value ?? [])] }));
@@ -259,6 +260,39 @@ function onMoved(from: string, to: string): void {
   }
 }
 
+// --- a row dragged: into a folder of this tree, or a file — to a pane
+/** what was moved last by a drag: it can be taken back while it is told */
+const carried = ref<{ from: string; to: string } | null>(null);
+let carriedTimer: ReturnType<typeof setTimeout> | undefined;
+const CARRIED_SHOWN = 15_000;
+const mayDrag = (path: string): boolean => git.value?.stateOf(path)?.state !== 'deleted' && (mayEdit.value || entryOf(path)?.kind !== 'folder');
+function onDrag(path: string, e: DragEvent): void {
+  if (source.value !== null) {
+    startRowDrag(e, { source: source.value, path });
+    if (entryOf(path)?.kind !== 'folder') {
+      emit('drag', paneOfFile({ view: 'text', source: source.value, path }), e);
+    }
+  }
+}
+const accepts = (folder: string): boolean => mayEdit.value && mayGoInto(source.value, folder);
+async function carry(from: string, to: string): Promise<boolean> {
+  clearTimeout(carriedTimer);
+  carried.value = null;
+  return await deeds.value?.moveTo(from, to) === true;
+}
+async function onDropped(folder: string): Promise<void> {
+  const from = rowDrag.value?.path;
+  if (from === undefined || !accepts(folder)) {
+    return;
+  }
+  const to = joinPath(folder, nameOfPath(from));
+  const at = source.value;
+  if (await carry(from, to) && source.value === at) {
+    carried.value = { from, to };
+    carriedTimer = setTimeout(() => (carried.value = null), CARRIED_SHOWN);
+  }
+}
+
 const creating = ref(false);
 async function create(): Promise<void> {
   if (source.value !== null && !creating.value) {
@@ -299,6 +333,7 @@ onUnmounted(() => {
   window.removeEventListener('focus', refresh);
   tree.value?.dispose();
   clearTimeout(timer);
+  clearTimeout(carriedTimer);
 });
 
 const here = computed(() => {
@@ -438,8 +473,8 @@ useMenu(root, (target) => {
     </div>
     <p v-else-if="nothing" class="flex-1 px-3 py-1 text-sm text-muted" data-git-nothing>{{ t('git.none') }}</p>
     <FileTree
-      v-else-if="tree !== null" class="min-h-0 flex-1" :folders="folders" :open="opened" :look="lookOf" :selected="selected" :label="t('files.title')"
-      @toggle="toggle" @select="selected = $event" @retry="tree.retry" @open="(path, stay) => open(path, stay ? 'stay' : 'preview')" @rename="onEditKey($event, 'rename')" @drop="onEditKey($event, 'drop')"
+      v-else-if="tree !== null" class="min-h-0 flex-1" :folders="folders" :open="opened" :look="lookOf" :selected="selected" :label="t('files.title')" :may-drag="mayDrag" :accepts="accepts"
+      @drag="onDrag" @dropped="onDropped" @toggle="toggle" @select="selected = $event" @retry="tree.retry" @open="(path, stay) => open(path, stay ? 'stay' : 'preview')" @rename="onEditKey($event, 'rename')" @drop="onEditKey($event, 'drop')"
     >
       <template #end="{ row }">
         <span v-if="'entry' in row && row.kind !== 'folder' && unsaved(row.path)" class="shrink-0 text-warning" role="img" :title="t('files.unsaved')" :aria-label="t('files.unsaved')" data-row-unsaved>●</span>
@@ -455,9 +490,14 @@ useMenu(root, (target) => {
       </template>
     </FileTree>
     <p v-else-if="failed === ''" class="flex-1 px-3 py-1 text-sm text-muted">{{ t('loading') }}</p>
+    <p v-if="carried !== null" class="flex shrink-0 items-center gap-2 px-3 py-0.5 text-xs text-muted" role="status" data-files-carried>
+      <span class="min-w-0 truncate" :title="plainText(carried.to)">{{ fill('files.carried', { name: plainName(nameOfPath(carried.to)), folder: '/' + plainText(parentOf(carried.to)) }) }}</span>
+      <button type="button" class="shrink-0 text-primary hover:underline" data-files-back @click="carry(carried.to, carried.from)">{{ t('files.carryBack') }}</button>
+    </p>
     <p v-if="more" class="shrink-0 px-3 py-0.5 text-xs text-warning" role="status">{{ t('git.more') }}</p>
     <p v-if="failedDeed !== '' || (git !== null && git.error.value !== '')" class="shrink-0 px-3 py-0.5 text-xs text-error" role="alert" data-git-error>{{ failedDeed || git?.error.value }}</p>
     <GitActs v-if="mayAct && repo !== undefined && source !== null" ref="acts" :key="source + '\n' + repo.path" :session="session" :source="source" :repo="repo" :open="onlyChanged" @done="git?.refresh()" />
+    <GitButtons v-if="mayAct && repo !== undefined" class="border-t border-default" :repo="repo" :busy="acts?.busy" @act="act" />
     <div v-if="git !== null && git.known.value && (repo !== undefined || git.make.value)" class="flex min-h-7 shrink-0 items-center gap-2 border-t border-default px-2 text-xs text-muted" data-git-bar>
       <template v-if="repo !== undefined">
         <span class="flex min-w-0 items-center gap-1" :title="t('git.repo') + ': ' + (repo.path === '' ? '/' : plainText(repo.path))">
@@ -465,7 +505,6 @@ useMenu(root, (target) => {
         </span>
         <span v-if="repo.status !== null && repo.status.ahead + repo.status.behind > 0" class="shrink-0 tabular-nums" :title="fill('git.ahead', { ahead: repo.status.ahead, behind: repo.status.behind })">↑{{ repo.status.ahead }} ↓{{ repo.status.behind }}</span>
         <span v-if="repo.status !== null" class="ms-auto shrink-0 tabular-nums" :title="readAt === '' ? undefined : fill('git.readAt', { time: readAt })">{{ fill('git.count', { n: repo.status.items.length + (repo.status.more ? '+' : '') }) }}</span>
-        <UIcon v-if="acts?.busy != null" name="i-lucide-loader-circle" class="size-3.5 shrink-0 animate-spin" />
         <RowMenu v-if="barActions.length > 0" :label="t('git.actions')" :actions="barActions" @act="act" />
       </template>
       <template v-else>

@@ -60,7 +60,7 @@ export function useSources(session: Session, context: () => string): Sources {
     void read();
   }, { immediate: true, flush: 'sync' });
   // spec: brief/client-app.md#события-панелей (main repository)
-  watch(() => [session.agent.value.panels['machines:' + context()], session.agent.value.connection === 'online'] as const, ([, online]) => {
+  watch([() => session.agent.value.panels['machines:' + context()], () => session.agent.value.connection === 'online'] as const, ([, online]) => {
     if (online) {
       void read();
     }

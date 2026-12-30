@@ -57,6 +57,82 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+describe('rows of the tree dragged', () => {
+  const drag = (v: { element: Element }, type: string, data = new DataTransfer()): DragEvent => {
+    const e = new Event(type, { bubbles: true, cancelable: true }) as DragEvent;
+    Object.defineProperty(e, 'dataTransfer', { value: data });
+    v.element.dispatchEvent(e);
+    return e;
+  };
+  async function tree(s = session()) {
+    s.calls.explorerMove.mockResolvedValue({ state: 'done', sha256: '' });
+    const v = mount(FilesPanel, { props: { session: s, context: 'project:3' }, global, attachTo: document.body });
+    await settle();
+    const row = (path: string) => v.get(`[data-tree-row="${path}"]`);
+    return { s, v, row };
+  }
+
+  it('go into a folder, and can be taken back', async () => {
+    const { s, v, row } = await tree();
+    expect(row('a.md').attributes('draggable')).toBe('true');
+    drag(row('a.md'), 'dragstart');
+    expect(v.emitted('drag')?.[0]?.[0], 'a pane may take the file as well').toBe(PANE);
+    expect(drag(row('.env'), 'dragover').defaultPrevented, 'it lies there already').toBe(false);
+    expect(drag(row('src'), 'dragover').defaultPrevented).toBe(true);
+    await nextTick();
+    expect(row('src').classes()).toContain('m-tree-into');
+    drag(row('src'), 'drop');
+    window.dispatchEvent(new Event('dragend'));
+    await settle();
+    expect(s.calls.explorerMove).toHaveBeenLastCalledWith(SOURCE, 'a.md', 'src/a.md', false);
+    await v.get('[data-files-back]').trigger('click');
+    await settle();
+    expect(s.calls.explorerMove).toHaveBeenLastCalledWith(SOURCE, 'src/a.md', 'a.md', false);
+    expect(v.find('[data-files-back]').exists()).toBe(false);
+    v.unmount();
+  });
+
+  it('do not go into themselves, from another tree or without the right', async () => {
+    const { s, v, row } = await tree();
+    await row('src').trigger('click');
+    await settle();
+    drag(row('src'), 'dragstart');
+    expect(v.emitted('drag'), 'a folder is no pane').toBeUndefined();
+    expect(drag(row('src'), 'dragover').defaultPrevented).toBe(false);
+    expect(drag(row('src/App.php'), 'dragover').defaultPrevented).toBe(false);
+    window.dispatchEvent(new Event('dragend'));
+    expect(drag(row('src'), 'dragover').defaultPrevented, 'something from elsewhere').toBe(false);
+    drag(row('src/App.php'), 'dragstart');
+    expect(drag(v.get('[data-file-tree]'), 'dragover').defaultPrevented, 'the empty place is the root').toBe(true);
+    drag(v.get('[data-file-tree]'), 'drop');
+    window.dispatchEvent(new Event('dragend'));
+    await settle();
+    expect(s.calls.explorerMove).toHaveBeenLastCalledWith(SOURCE, 'src/App.php', 'App.php', false);
+    v.unmount();
+    const other = session();
+    other.calls.explorerSources.mockResolvedValue([{ id: SOURCE, kind: 'sandbox', online: true }]);
+    const plain = await tree(other);
+    expect([plain.row('src').attributes('draggable'), plain.row('a.md').attributes('draggable')]).toEqual(['false', 'true']);
+    drag(plain.row('a.md'), 'dragstart');
+    expect(drag(plain.row('src'), 'dragover').defaultPrevented).toBe(false);
+    window.dispatchEvent(new Event('dragend'));
+    plain.v.unmount();
+  });
+
+  it('tell in the window of the move why it did not work out', async () => {
+    const { s, v, row } = await tree();
+    s.calls.explorerMove.mockResolvedValueOnce({ state: 'exists', sha256: '' });
+    drag(row('a.md'), 'dragstart');
+    drag(row('src'), 'dragover');
+    drag(row('src'), 'drop');
+    window.dispatchEvent(new Event('dragend'));
+    await settle();
+    expect(document.querySelector('[data-file-name-error]')?.textContent).toContain('already');
+    expect(document.querySelector<HTMLInputElement>('[data-file-name] input, input[data-file-name]')?.value).toBe('src/a.md');
+    v.unmount();
+  });
+});
+
 describe('what is saved over', () => {
   it('keeps the line breaks and the byte order mark, and refuses a text it cannot put together again', async () => {
     const got = await beganOf(bytes('\ufeffa\r\nb'), false);
@@ -75,7 +151,6 @@ describe('a file being edited', () => {
   it('saves with the sum it began with and in the breaks it had', async () => {
     const s = session();
     const v = await view(s);
-    expect(v.findComponent(CodeView).props('editable')).toBe(false);
     await v.get('[data-file-edit]').trigger('click');
     await settle();
     expect(v.emitted('open')).toEqual([[PANE, 'stay']]);
@@ -99,6 +174,22 @@ describe('a file being edited', () => {
     expect(hasUnsaved.value).toBe(false);
     expect(v.findComponent(CodeView).props('lines')).toEqual(['one', 'two!', '']);
     expect(seen.filter(l => JSON.stringify(l) !== JSON.stringify(['one', 'two!', '']))).toEqual([]);
+    v.unmount();
+  });
+
+  it('begins with the typing itself, in the text that is looked at: no button is pressed and the caret stays', async () => {
+    const s = session();
+    const v = await view(s);
+    const looked = v.findComponent(CodeView);
+    const element = looked.element as Element;
+    // the sum of the text is counted meanwhile, off the thread
+    await vi.waitFor(() => expect(looked.props('editable')).toBe(true));
+    expect(v.get('[data-file-edit]').attributes('aria-pressed')).toBe('false');
+    looked.vm.$emit('change', ['one', 'two!', '']);
+    await settle();
+    expect(v.find('[data-file-unsaved]').exists()).toBe(true);
+    expect(v.emitted('open')).toHaveLength(1);
+    expect(v.findComponent(CodeView).element, 'the same editor goes on').toBe(element);
     v.unmount();
   });
 

@@ -38,8 +38,10 @@ export const isVideoType = (type: string): boolean => VIDEO.test(type);
 /** The most bytes of a type a carrier may hand to the page; 0 — it shows none of this type. */
 export const mediaBound = (type: string): number => (isImageType(type) ? MAX_IMAGE : isVideoType(type) ? MAX_VIDEO : isAudioType(type) ? MAX_AUDIO : 0);
 
-/** a text longer than this is saved, not shown */
-export const MAX_TEXT = 512 * 1024;
+/** the tab of a file shows a text up to this, bytes; it draws only the lines in sight */
+export const MAX_TEXT = 10 * 1024 * 1024;
+/** the file of a message is drawn whole: a longer one is saved, not shown */
+export const MAX_SHOWN = 512 * 1024;
 const SNIFFED = 8192;
 const TEXT_MIME = /^(text\/.+|application\/(json|xml|yaml|x-yaml|toml|javascript|typescript|sql|x-sh|x-httpd-php|[a-z.-]+\+(json|xml)))(;.*)?$/;
 const TEXT_NAME = /\.(txt|text|log|csv|tsv|env|cfg|conf|properties|gitignore|lock|rst|srt|vtt)$/i;
@@ -144,7 +146,7 @@ ${file}`) === false,
     async text(chat, file) {
       try {
         const blob = await fetchImage(await ticket(chat, file), 'text');
-        return blob === null || blob.size > MAX_TEXT ? null : textOf(new Uint8Array(await blob.arrayBuffer()));
+        return blob === null || blob.size > MAX_SHOWN ? null : textOf(new Uint8Array(await blob.arrayBuffer()));
       } catch {
         return null;
       }

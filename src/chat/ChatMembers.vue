@@ -36,7 +36,7 @@ async function load(): Promise<void> {
   loading.value = false;
 }
 
-watch(() => [props.open, props.chat.id], () => {
+watch([() => props.open, () => props.chat.id], () => {
   if (props.open) {
     void load();
   }

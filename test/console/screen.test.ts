@@ -87,6 +87,29 @@ describe('the files of a project in the consoles', () => {
     view.unmount();
   });
 
+  it('are made larger by the keys and the wheel as a console, each pane by itself', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1', { title: 'Notes' })], pages: {}, features: ['explorer'] });
+    const view = screen(session);
+    await flushPromises();
+    await openPanel(view, 'files');
+    const zoom = (): string | undefined => view.get('[data-pane]').attributes('data-zoom');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Equal', key: '+', ctrlKey: true, cancelable: true }));
+    await flushPromises();
+    expect(zoom()).toBe('110');
+    expect((view.get('[data-pane]').element as HTMLElement).style.zoom).toBe('1.1');
+    const wheel = new WheelEvent('wheel', { deltaY: -10, bubbles: true, cancelable: true });
+    // the test environment gives a wheel event no modifiers
+    Object.defineProperty(wheel, 'ctrlKey', { value: true });
+    Object.defineProperty(wheel, 'timeStamp', { value: 1e6 });
+    view.get('[data-tree-row="a.md"]').element.dispatchEvent(wheel);
+    await flushPromises();
+    expect(zoom()).toBe('125');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit0', key: '0', ctrlKey: true, cancelable: true }));
+    await flushPromises();
+    expect(zoom()).toBeUndefined();
+    view.unmount();
+  });
+
   it('is not offered by a server without it', async () => {
     const view = screen();
     await flushPromises();

@@ -6,8 +6,10 @@ import { formatOf, linesOf } from '@opencck/mercurius-editor';
 import { shallowRef, type ShallowRef } from 'vue';
 import { holdUnsaved } from '../app/guards.js';
 import type { Session } from '../app/session.js';
+import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
 import { filePaneOf } from '../panes/panes.js';
+import { mayBeWritten } from '../protocol/explorer.js';
 import './words.js';
 
 export type Format = { eol: '\n' | '\r\n' | '\r'; bom: boolean };
@@ -42,12 +44,8 @@ export interface Edits {
   moved(source: string, from: string, to: string): void;
 }
 
-/** the bounds of the server: the text, and the whole request with what is escaped in it, bytes */
-const MAX_BYTES = 512 * 1024;
-const MAX_REQUEST = 1_000_000;
-const sizeOf = (s: string): number => new TextEncoder().encode(s).length;
 const keyOf = (source: string, path: string): string => source + '\n' + path;
-const sameLines = (a: readonly string[], b: readonly string[]): boolean => a === b || (a.length === b.length && a.every((l, i) => l === b[i]));
+export const sameLines = (a: readonly string[], b: readonly string[]): boolean => a === b || (a.length === b.length && a.every((l, i) => l === b[i]));
 export const textFrom = (lines: readonly string[], f: Format): string => (f.bom ? '\ufeff' : '') + lines.join(f.eol);
 
 /** null — this page may not count sums: it did not come over a safe connection */
@@ -113,8 +111,9 @@ function createEdits(session: Session): Edits {
       }
       const written = was.now;
       const text = textFrom(written, was.format);
-      if (sizeOf(text) > MAX_BYTES || sizeOf(JSON.stringify(text)) > MAX_REQUEST) {
-        set(key, { ...was, error: t('files.tooBig') });
+      const byParts = session.has('explorer.parts');
+      if (!mayBeWritten(text, byParts)) {
+        set(key, { ...was, error: fill('files.tooBig', { size: byParts ? '10 MB' : '512 KB' }) });
         return null;
       }
       set(key, { ...was, saving: true, error: '' });

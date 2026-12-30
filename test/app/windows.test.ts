@@ -141,6 +141,28 @@ describe('windows of the app', () => {
     expect(hostMain.close).not.toHaveBeenCalled();
   });
 
+  it('takes a file of its own tree that is no tab yet, and opens a new window with it when let go outside', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', ['ws:a'], { view: 'console' })]);
+    const hostMain = host('main', { pointer: vi.fn(() => Promise.resolve({ at: { x: 2400, y: 300 }, over: false })) });
+    const main = createAppWindow({ session: s, host: hostMain, view: 'console', channel: bus()({}), storage: memoryStorage() });
+    made = [main];
+    const file = 'file:text:sandbox:project:3:/a.md';
+    const data = new Map<string, string>();
+    const transfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '' } as unknown as DataTransfer;
+    main.dragStart({ dataTransfer: transfer } as unknown as DragEvent, file, true);
+    expect(main.dropped(transfer)).toEqual({ chat: file, from: 'main' });
+    main.dragEnd(file);
+    expect(main.dropped(transfer), 'only while it is dragged').toBeNull();
+    await settle(1000);
+    expect(s.agent.value.windows.items.find(w => w.id !== 'main')).toMatchObject({ view: 'console', chats: [file] });
+    expect(main.self.value.chats).toEqual(['ws:a']);
+    main.dragStart({ dataTransfer: transfer } as unknown as DragEvent, file, true);
+    main.took(file, 'main');
+    await settle(1000);
+    expect(main.self.value.chats).toEqual(['ws:a', file]);
+  });
+
   it('keeps a tab let go over a window of the app, and a drop taken by another window is not doubled', async () => {
     vi.useFakeTimers();
     const s = session([rec('main', ['ws:a', 'ws:b']), rec('w2', ['ws:x'])]);

@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { fromDockview, normalize, preset, readEnvelope, SCALE, toDockview, type DockJson, type Envelope } from '../../src/console/layout.js';
+import { fromDockview, keepActive, normalize, preset, readEnvelope, sameTiling, SCALE, takes, toDockview, withPane, type Branch, type DockJson, type Envelope, type Leaf } from '../../src/console/layout.js';
 import { withZooms, zoomStep } from '../../src/console/layout.js';
 
 const dock: DockJson = {
@@ -124,5 +124,37 @@ describe('the zoom of a console', () => {
       expect(readEnvelope(raw)?.panes[0]?.zoom, String(bad)).toBeUndefined();
     }
     expect(withZooms(zoomed, {}).panes.every(p => p.zoom === undefined), 'a reset takes it away').toBe(true);
+  });
+});
+
+describe('a layout another device wrote', () => {
+  const leaf = (id: string, views: string[], active: string, size: number): Leaf => ({ type: 'leaf', id, views, active, size });
+  const of = (active: string, sizes: [number, number] = [500, 500], chat = 'files:member:1', group = 'g1'): Envelope => ({
+    schema: 1, panes: [{ id: 'p1', chat }, { id: 'p2', chat: 'commits:member:1' }, { id: 'p3', chat: 'ws:c1' }],
+    tree: { orientation: 'HORIZONTAL', root: { type: 'branch', size: 1000, children: [leaf(group, ['p1', 'p2'], active, sizes[0]), leaf('g2', ['p3'], 'p3', sizes[1])] } },
+  });
+
+  it('changes nothing here when only the tab on its screen, a name of a group or a pixel is another', () => {
+    expect(takes(of('p1'), of('p2'))).toBe('nothing');
+    expect(takes(of('p1'), of('p1', [496, 504], undefined, 'other'))).toBe('nothing');
+  });
+
+  it('changes what stands in the panes without the tiling, or the tiling', () => {
+    expect(takes(of('p1'), of('p2', undefined, 'files:project:3'))).toBe('panes');
+    expect(takes(of('p1'), withZooms(of('p1'), { 'ws:c1': 125 }))).toBe('panes');
+    expect(takes(of('p1'), of('p1', [300, 700]))).toBe('tiling');
+    expect(takes(of('p1'), withPane(of('p1'), 'ws:c2'))).toBe('tiling');
+  });
+
+  it('keeps the tabs this device looks at', () => {
+    const kept = keepActive(withPane(of('p1'), 'ws:c2'), of('p2'));
+    const first = (kept.tree.root as Branch).children[0] as Leaf;
+    expect(first.active).toBe('p2');
+    expect(((kept.tree.root as Branch).children[2] as Leaf).active).toBe(kept.panes.at(-1)!.id);
+  });
+
+  it('is told from the same tiling measured in another window', () => {
+    expect(sameTiling(of('p1').tree, of('p1', [300, 700]).tree)).toBe(false);
+    expect(sameTiling(of('p1').tree, of('p1', [300, 700]).tree, false)).toBe(true);
   });
 });

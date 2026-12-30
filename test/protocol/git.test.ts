@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { goesInOne, mayBeWritten, partsOf } from '../../src/protocol/explorer.js';
 import { decodeGitDeed, decodeGitDiff, decodeRepos, decodeStatus, decodeLog } from '../../src/protocol/index.js';
+
+describe('a long text on its way to a file', () => {
+  it('goes by parts that are messages each, and no character is cut', () => {
+    const text = 'a' + '😀'.repeat(200_000) + '\u0001'.repeat(300_000);
+    const parts = partsOf(text);
+    expect(parts.join('')).toBe(text);
+    for (const p of parts) {
+      expect(p).not.toMatch(/[\ud800-\udbff]$|^[\udc00-\udfff]/);
+      expect(JSON.stringify(p).length).toBeLessThan(900_000);
+    }
+    expect(partsOf('')).toEqual([]);
+    expect([goesInOne('a'.repeat(512 * 1024)), goesInOne('a'.repeat(512 * 1024 + 1)), goesInOne('\u0001'.repeat(200_000))]).toEqual([true, false, false]);
+    expect([mayBeWritten('a'.repeat(600_000), false), mayBeWritten('a'.repeat(600_000), true), mayBeWritten('a'.repeat(10 * 1024 * 1024 + 1), true)]).toEqual([false, true, false]);
+  });
+});
 
 describe('git of a source from the server', () => {
   it('keeps the repositories that are what they should be', () => {

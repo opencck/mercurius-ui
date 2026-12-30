@@ -33,7 +33,7 @@ const failed = computed(() => {
 /** undefined — being read, null — cannot be shown */
 const text = ref<string | null | undefined>(undefined);
 const full = ref(false);
-watch(() => [props.chat, props.file.file, kind.value] as const, async ([chat, file, what]) => {
+watch([() => props.chat, () => props.file.file, kind] as const, async ([chat, file, what]) => {
   full.value = false;
   text.value = undefined;
   if (what === 'text') {

@@ -156,7 +156,8 @@ function onDragOver(e: DragEvent): void {
 function onDrop(e: DragEvent): void {
   dropZone.value = false;
   const got = props.win?.dropped(e.dataTransfer) ?? null;
-  if (got === null) {
+  // a panel or a file is a pane of the consoles: a view of chats has no place for it
+  if (got === null || isOwnPane(got.chat)) {
     return;
   }
   e.preventDefault();
@@ -198,7 +199,7 @@ useBack(() => narrowOpen.value, () => {
 // the chat a link or a notification named opens when the list has it; the carrier forgets it (`started`), so the same
 // chat can be named again later
 let handled: string | null = null;
-watch(() => [agent.value.chats, personal.value, props.start ?? null] as const, ([chats, mine, start]) => {
+watch([() => agent.value.chats, personal, () => props.start ?? null] as const, ([chats, mine, start]) => {
   if (start === null) {
     handled = null;
     return;

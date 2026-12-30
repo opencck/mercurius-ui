@@ -11,7 +11,7 @@ import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAct
 import { decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
 import { decodeAccesses, decodeActed, decodeAuthor, decodeBlame, decodeBranches, decodeCommit, decodeCompare, decodeGitDeed, decodeGitDiff, decodeLog, decodeOldFile, decodeRemotes, decodeRepos, decodeStatus, type GitAccesses, type GitActed, type GitAuthor, type GitBlame, type GitBranches, type GitCompare, type GitOp, type GitRemotes, type GitCommit, type GitDeed, type GitDiff, type GitLog, type GitLogWish, type GitOldFile, type GitRepos, type GitStatus } from './git.js';
-import { decodeEdited, decodeFolders, decodeFound, decodeSourceFile, decodeSources, type SourceEdited, type SourceFile, type SourceFolder, type SourceFound, type SourceRow } from './explorer.js';
+import { decodeEdited, decodeFolders, decodeFound, decodeSourceFile, decodeSources, goesInOne, partsOf, type SourceEdited, type SourceFile, type SourceFolder, type SourceFound, type SourceRow } from './explorer.js';
 import { decodeDisplays, decodeMachines, decodeWatchNext, decodeWatchOpen, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen } from './machines.js';
 import { decodeDaemonAct, decodeDaemonLog, decodeDaemons, type DaemonAction, type DaemonRow } from './daemons.js';
 import {
@@ -570,6 +570,13 @@ export class AppClient {
 
   /** Writes a text over the one whose SHA-256 is given (`explorer.edit` in the features); '' — a new file. */
   async explorerWrite(source: string, path: string, text: string, sha256: string, consent = false): Promise<SourceEdited> {
+    if (!goesInOne(text)) {
+      const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      for (const [n, part] of partsOf(text).entries()) {
+        await this.typed('explorer.part', { id, n, text: part }, () => ({}), EDIT_TIMEOUT);
+      }
+      return this.typed('explorer.write', { source, path, parts: id, sha256, ...(consent ? { consent: true } : {}) }, decodeEdited, EDIT_TIMEOUT);
+    }
     return this.typed('explorer.write', { source, path, text, sha256, ...(consent ? { consent: true } : {}) }, decodeEdited, EDIT_TIMEOUT);
   }
 
