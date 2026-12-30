@@ -48,7 +48,7 @@ const FIND_AFTER = 250;
 const FIND_FROM = 2;
 
 const { rows: sources, source, row: sourceRow, error: failed, read: readSources } = useSources(props.session, () => props.context);
-const sourceName = (s: SourceRow): string => (s.kind === 'sandbox' ? t('files.sandbox') : plainText(s.name ?? '')) + (s.why === undefined ? '' : ' — ' + t('files.why.' + s.why));
+const sourceName = (s: SourceRow): string => (s.kind === 'sandbox' ? t('files.sandbox') : plainText(s.name ?? '') + (s.holder === undefined ? '' : ` — ${plainText(s.holder)}`)) + (s.why === undefined ? '' : ' — ' + t('files.why.' + s.why));
 const tree = shallowRef<Explorer | null>(null);
 const selected = ref<string | null>(null);
 const query = ref('');

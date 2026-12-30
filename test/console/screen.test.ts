@@ -156,6 +156,25 @@ describe('the console view on a narrow screen', () => {
     view.unmount();
   });
 
+  // spec: brief/client-app.md#вид-консоль (main repository) — меню чатов
+  it('opens the private chat in a project too, but starts and arranges a project with its own chats', async () => {
+    const session = fakeSession({
+      projects: [{ id: 3, name: 'Site', goal: '', status: 'active', access: 'own' }],
+      chats: [chat('ws:c1', { title: 'Notes', project: 3 })],
+      pages: {},
+    });
+    const view = screen(session, { project: 3 });
+    await flushPromises();
+    expect(view.findAll('[data-console-tab-chat]').map(x => x.attributes('data-console-tab-chat'))).toEqual(['ws:c1']);
+    await open(view, 'ws:p5');
+    await flushPromises();
+    const tab = view.get('[role="tab"][aria-selected="true"]');
+    expect(tab.attributes('data-console-tab-chat')).toBe('ws:p5');
+    expect(tab.find('[data-console-tab-mark]').exists(), 'marked as the private chat').toBe(true);
+    expect(session.calls.putLayout.mock.calls.at(-1)?.[0], 'kept with the project').toBe(3);
+    view.unmount();
+  });
+
   it('opens a place of a messenger from the menu, with its mark on the tab', async () => {
     const session = fakeSession({
       projects: [{ id: 3, name: 'Site', goal: '', status: 'active', access: 'own' }],

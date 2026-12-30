@@ -40,6 +40,7 @@ describe('sources of files', () => {
   it('are told of a machine with its name and why it is not read', () => {
     expect(decodeSources({ items: [FOLDER, { ...GONE, why: 'offline', extra: 1 }, { ...MACHINE, why: 'else' }, { ...MACHINE, id: 'machine:x:project:3' }, { ...MACHINE, id: FOLDER.id }, { ...FOLDER, id: MACHINE.id }] }))
       .toEqual([FOLDER, GONE, MACHINE]);
+    expect(decodeSources({ items: [{ ...MACHINE, holder: 'Ann (#2)' }, { ...MACHINE, holder: 7 }, { ...FOLDER, holder: 'x' }] })).toEqual([{ ...MACHINE, holder: 'Ann (#2)' }, MACHINE, FOLDER]);
     expect(contextOfSource(MACHINE.id)).toBe('project:3');
     const pane = { view: 'text' as const, source: MACHINE.id, path: 'src/a.ts' };
     expect(filePaneOf(paneOfFile(pane))).toEqual(pane);
@@ -48,11 +49,11 @@ describe('sources of files', () => {
   });
 
   it('are chosen once for the files and the commits, and kept', async () => {
-    const s = session(() => [FOLDER, MACHINE]);
+    const s = session(() => [FOLDER, MACHINE, { ...MACHINE, id: 'machine:8:project:3', holder: 'Ann (#2)' }]);
     const files = mount(FilesPanel, { props: { session: s, context: 'project:3' }, global, attachTo: document.body });
     const commits = mount(HistoryPanel, { props: { session: s, context: 'project:3' }, global, attachTo: document.body });
     await flushPromises();
-    expect(files.findAll('[data-files-source] option').map(o => o.text())).toEqual(['Workspace', 'desk']);
+    expect(files.findAll('[data-files-source] option').map(o => o.text())).toEqual(['Workspace', 'desk', 'desk — Ann (#2)']);
     expect(s.calls.explorerList.mock.calls.at(-1)![0]).toBe(FOLDER.id);
     s.calls.gitRepos.mockClear();
 

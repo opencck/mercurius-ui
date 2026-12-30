@@ -8,6 +8,8 @@ export type SourceRow = {
   id: string; kind: 'sandbox' | 'machine'; online: boolean;
   /** of a machine */
   name?: string;
+  /** whose the machine is, when it is not the member's own */
+  holder?: string;
   /** why a machine is not read now: it is not on the line, or its client does not know how */
   why?: 'offline' | 'old';
   /** the member may change what lies there */
@@ -53,7 +55,7 @@ export function decodeSources(v: unknown): SourceRow[] | null {
     if (!isObj(s) || typeof s.id !== 'string' || !SOURCE.test(s.id) || (s.kind !== 'sandbox' && s.kind !== 'machine') || !s.id.startsWith(s.kind + ':')) {
       return [];
     }
-    return [{ id: s.id, kind: s.kind, online: s.online === true, ...(s.kind === 'machine' ? { name: str(s.name, 100) ?? '' } : {}), ...(s.why === 'offline' || s.why === 'old' ? { why: s.why } : {}), ...(s.edit === true ? { edit: true } : {}) }];
+    return [{ id: s.id, kind: s.kind, online: s.online === true, ...(s.kind === 'machine' ? { name: str(s.name, 100) ?? '', ...(typeof s.holder === 'string' && s.holder !== '' ? { holder: str(s.holder, 100) ?? '' } : {}) } : {}), ...(s.why === 'offline' || s.why === 'old' ? { why: s.why } : {}), ...(s.edit === true ? { edit: true } : {}) }];
   });
 }
 

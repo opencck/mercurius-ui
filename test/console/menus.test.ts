@@ -182,8 +182,8 @@ describe('the menu of the chats of a project', () => {
     expect(view.get('[data-console-chats-unread]').text()).toBe('5');
     await view.get('[data-console-chats]').trigger('click');
     await flushPromises();
-    expect([...document.body.querySelectorAll('[data-chats-section]')].map(s => s.textContent)).toEqual(['Shared', 'Consoles']);
-    expect(ids('chats'), 'a pinned chat is here too, an archived one and one of another project are not').toEqual(['slack:C1', 'ws:c3', 'telegram:-1', 'ws:c2', 'ws:c1']);
+    expect([...document.body.querySelectorAll('[data-chats-section]')].map(s => s.textContent)).toEqual(['Personal', 'Shared', 'Consoles']);
+    expect(ids('chats'), 'a pinned chat is here too, an archived one and one of another project are not').toEqual(['ws:p5', 'slack:C1', 'ws:c3', 'telegram:-1', 'ws:c2', 'ws:c1']);
     expect(ids('chats').filter(id => $(`[data-chats-item="${id}"] [data-pick-dot]`) !== null)).toEqual(['slack:C1', 'ws:c1']);
     await type('[data-chats-search]', 'telegram');
     expect(ids('chats'), 'found by the messenger').toEqual(['telegram:-1']);

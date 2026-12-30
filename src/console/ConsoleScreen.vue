@@ -141,9 +141,9 @@ watch(() => agent.value.connection === 'online', (online) => {
 }, { immediate: true });
 const projectChats = computed(() => chatsOfProject(agent.value, projectId.value));
 // The private chat with the agent is the main one — notices and the agent's own messages come there — and it is not a
-// chat of the list: the menu of chats opens its console again, as of any other chat.
+// chat of the list: the menu of chats opens its console in any project, so a card there is answered without leaving it.
 // spec: brief/client-app.md#вид-консоль (main repository) — меню чатов
-const personal = computed(() => (projectId.value !== null || agent.value.member === null ? null : personalChat(agent.value.member.id)));
+const personal = computed(() => (agent.value.member === null ? null : personalChat(agent.value.member.id)));
 /** what a console shows beside its title: nothing for a chat of the app, the mark of what the chat is bound to otherwise */
 const markOn = (chat: string): ChatMark | null => {
   if (chat === personal.value) {
@@ -153,11 +153,13 @@ const markOn = (chat: string): ChatMark | null => {
   const mark = item === undefined ? null : markOf(item);
   return mark === 'private' ? null : mark;
 };
-/** the chats a console of this project may show: its chats, and the private chat without a project */
+/** the chats a console of this project may show: the private chat and its own chats */
 const chats = computed(() => {
   const list = projectChats.value.map(c => c.id);
   return personal.value !== null ? [personal.value, ...list] : list;
 });
+/** the chats a layout starts with: a project with its own ones, the private chat comes there when it is asked for */
+const starting = computed(() => (projectId.value === null ? chats.value : projectChats.value.map(c => c.id)));
 const titleOf = (chat: string): string => {
   const kind = paneKindOf(chat);
   if (kind !== null) {
@@ -381,7 +383,7 @@ async function load(): Promise<void> {
 /** A layout to start with: a window given its tabs shows them, else the first chat of the project. */
 function fallback(): Envelope {
   const own = props.win?.self.value.chats ?? [];
-  return own.length > 0 && !(props.win?.main ?? true) ? preset(own.length > 1 ? 'columns' : 'one', own) : preset('one', chats.value.slice(0, 1));
+  return own.length > 0 && !(props.win?.main ?? true) ? preset(own.length > 1 ? 'columns' : 'one', own) : preset('one', starting.value.slice(0, 1));
 }
 
 /** Writes the layout of the project, if it changed since it was last read or written. */
@@ -774,7 +776,7 @@ async function newConsole(direction: 'right' | 'below' = 'right'): Promise<void>
 
 function usePreset(kind: Preset | 'reset'): void {
   paletteOpen.value = false;
-  const next = preset(kind === 'reset' ? 'one' : kind, chats.value);
+  const next = preset(kind === 'reset' ? 'one' : kind, starting.value);
   const before = lastJson;
   apply(next);
   // the chosen layout is written, though applying it set what was last written
