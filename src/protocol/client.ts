@@ -8,7 +8,7 @@
 //      live frames parked while the replay is asked, both dispatched only past the watermark, a changed epoch or a
 //      window the server cannot give is a snapshot; here the replay is asked per followed chat after `app.hello`
 import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
-import { decodeBrowserShot, decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
+import { decodeBrowserCopy, decodeBrowserFrame, decodeBrowserPath, decodeBrowserShot, decodeBrowserTabAct, decodeBrowserTabs, type BrowserAnswer, type BrowserAt, type BrowserEvent, type BrowserFrame, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
 import { decodeAccesses, decodeActed, decodeAuthor, decodeBlame, decodeBranches, decodeCommit, decodeCompare, decodeGitDeed, decodeGitDiff, decodeLog, decodeOldFile, decodeRemotes, decodeRepos, decodeStatus, type GitAccesses, type GitActed, type GitAuthor, type GitBlame, type GitBranches, type GitCompare, type GitOp, type GitRemotes, type GitCommit, type GitDeed, type GitDiff, type GitLog, type GitLogWish, type GitOldFile, type GitRepos, type GitStatus } from './git.js';
 import { decodeEdited, decodeFolders, decodeFound, decodeSourceFile, decodeSources, goesInOne, partsOf, type SourceEdited, type SourceFile, type SourceFolder, type SourceFound, type SourceRow } from './explorer.js';
@@ -525,6 +525,41 @@ export class AppClient {
 
   async browserTabAct(context: string, id: string, action: BrowserTabAction): Promise<{ ok: boolean; text: string }> {
     return this.typed('browser.tab', { context, id, action }, decodeBrowserTabAct);
+  }
+
+  /** The next frame of a tab; the server holds the call up to `wait` seconds. spec: brief/internet.md#управление-вкладкой (main repository) */
+  async browserFrame(at: BrowserAt, panel: string, control: boolean, after: number, hash: string, wait: number): Promise<BrowserFrame> {
+    return this.typed('browser.frame', { ...at, panel, control, after, hash, wait }, decodeBrowserFrame);
+  }
+
+  async browserInput(at: BrowserAt, events: BrowserEvent[]): Promise<{ ok: boolean; text: string }> {
+    return this.typed('browser.input', { ...at, events }, decodeBrowserTabAct);
+  }
+
+  async browserGo(at: BrowserAt, op: 'back' | 'forward' | 'reload' | 'open', url?: string): Promise<{ ok: boolean; text: string }> {
+    return this.typed('browser.go', { ...at, op, ...(url === undefined ? {} : { url }) }, decodeBrowserTabAct);
+  }
+
+  async browserWindow(at: BrowserAt, op: 'close' | 'switch', n: number): Promise<{ ok: boolean; text: string }> {
+    return this.typed('browser.window', { ...at, op, n }, decodeBrowserTabAct);
+  }
+
+  async browserAnswer(at: BrowserAt, ask: string, answer: BrowserAnswer): Promise<{ ok: boolean; text: string }> {
+    return this.typed('browser.answer', { ...at, ask, ...answer }, decodeBrowserTabAct);
+  }
+
+  async browserCopy(at: BrowserAt, cut: boolean): Promise<{ ok: boolean; text: string; copied: string }> {
+    return this.typed('browser.copy', { ...at, cut }, decodeBrowserCopy);
+  }
+
+  /** Where the bytes of a file for the page go; `more` — another file follows. */
+  async browserUpload(at: BrowserAt, ask: string, name: string, size: number, more: boolean): Promise<string> {
+    return this.typed('browser.upload', { ...at, ask, name, size, more }, decodeBrowserPath);
+  }
+
+  /** Where a file the page downloaded is read from, once. */
+  async browserSaved(at: BrowserAt, guid: string): Promise<string> {
+    return this.typed('browser.saved', { ...at, guid }, decodeBrowserPath);
   }
 
   /** Disconnects a machine for good, forgets a disconnected one, takes its folder from a project or gives it back. */

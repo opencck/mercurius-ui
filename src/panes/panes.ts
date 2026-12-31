@@ -2,6 +2,7 @@
 // layout as a pane whose «chat» is `<kind>:<context>` — `jobs:member:5`, `mcp:project:3`; a chat id never has this
 // shape (`ws:…`).
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
+import type { BrowserAt } from '../protocol/browser.js';
 import { isSourcePath } from '../protocol/explorer.js';
 import { isHash } from '../protocol/git.js';
 import { MAX_PANE } from '../protocol/windows.js';
@@ -76,6 +77,13 @@ export const nameOfPath = (path: string): string => path.slice(path.lastIndexOf(
 
 /** Whether a pane is no chat: a panel, a file, or a file shown in a way this client does not know yet. */
 export const isOwnPane = (chat: unknown): boolean => isPanel(chat) || (typeof chat === 'string' && chat.startsWith('file:'));
+
+/** A file a tab of the browser downloaded goes the way of the files of a chat: a ticket, saving. */
+export const chatOfTab = (at: BrowserAt): string => `tab!${at.context}!${at.profile}!${at.id}`;
+export const tabOfChat = (chat: string): BrowserAt | null => {
+  const m = /^tab!([a-z]+:\d{1,10})!([^!]{1,32})!([^!]{1,80})$/.exec(chat);
+  return m === null ? null : { context: m[1]!, profile: m[2]!, id: m[3]! };
+};
 
 /** A source of files where a chat is asked for: its files go the way of the files of a chat (a ticket, saving). */
 export const chatOfSource = (source: string, consent = false): string => (consent ? 'source!' : 'source:') + source;

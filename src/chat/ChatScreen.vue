@@ -9,7 +9,7 @@ import type { Session } from '../app/session.js';
 import { useMedia } from '../app/media.js';
 import { useRunLinks } from '../app/run-links.js';
 import { useStartRun } from '../app/start-run.js';
-import { createViewer, type StartRun } from '../app/viewer.js';
+import { createViewer, type StartRun, type StartTab } from '../app/viewer.js';
 import type { AppWindow } from '../app/windows.js';
 import { t } from '../i18n.js';
 import { isOwnPane } from '../panes/panes.js';
@@ -38,7 +38,7 @@ const props = defineProps<{
   /** a chat to open once it is in the list (a link that opened the app named it); `started` says it was used */
   start?: string | null;
   /** a run a link named: it opens in the panel */
-  startRun?: StartRun | null;
+  startRun?: StartRun | StartTab | null;
   /** the window of the app this view is in: its tabs of chats (spec: brief/client-app.md#окна-приложения) */
   win?: AppWindow | undefined;
 }>();

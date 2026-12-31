@@ -28,6 +28,8 @@ export type Hello = {
   features: string[];
   /** how the addresses of runs begin in the messages of this agent; an older server names none */
   runLinks?: string[];
+  /** how the addresses of the tabs of the browser of this agent begin */
+  tabLinks?: string[];
   /** the sections of the agent this member may manage (`manage` feature); none — an older server or no right */
   manage: AgentSection[];
 };
@@ -218,7 +220,7 @@ export function decodeHello(v: unknown): Hello | null {
     || limits.text === null || limits.files === null || limits.page === null || limits.chats === null) {
     return null;
   }
-  return { protocol, epoch, member: { id: memberId, name: name ?? '' }, messengers, limits: limits as Limits, rights: { agentOwner }, features, runLinks: strings(v.runLinks, 512, 8) ?? [], manage: decodeSections(v.manage) };
+  return { protocol, epoch, member: { id: memberId, name: name ?? '' }, messengers, limits: limits as Limits, rights: { agentOwner }, features, runLinks: strings(v.runLinks, 512, 8) ?? [], tabLinks: strings(v.tabLinks, 512, 8) ?? [], manage: decodeSections(v.manage) };
 }
 
 export function decodeChat(v: unknown): ChatItem | null {

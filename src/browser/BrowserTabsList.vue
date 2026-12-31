@@ -5,17 +5,25 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
 import PaneContext from '../panes/PaneContext.vue';
-import type { BrowserStep, BrowserTabAction, BrowserTabRow } from '../protocol/index.js';
+import type { BrowserStep, BrowserTabAction, BrowserTabRow, FileRef } from '../protocol/index.js';
+import TabLive from './TabLive.vue';
 import TabPicture from './TabPicture.vue';
 import './words.js';
 
 // The tabs of the agent's browser in one context: how each page looks, whose it is (a chat, a job, a daemon), what the
 // agent does in it now, whether it waits for a person (a login handed over) and how long it stands idle. A press opens
-// the page to watch it live with what was done in it. Who manages the context may watch, close a tab or release the
-// tabs of its holder.
+// the page live, to act in it beside the agent, with what was done in it. Who manages the context may watch, close a tab
+// or release the tabs of its holder.
 // spec: brief/internet.md#просмотр-вкладки (main repository)
+// spec: brief/internet.md#управление-вкладкой (main repository)
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
-const props = withDefaults(defineProps<{ session: Session; context: string; switchable?: boolean }>(), { switchable: false });
+const props = withDefaults(defineProps<{
+  session: Session; context: string; switchable?: boolean;
+  /** the tab opened at once: a link named it */
+  start?: string | null;
+  /** saves a file a page downloaded; without it the file is only named */
+  download?: ((chat: string, file: FileRef) => void) | null | undefined;
+}>(), { switchable: false, start: null, download: null });
 const emit = defineEmits<{ context: [context: string] }>();
 
 const rows = ref<BrowserTabRow[]>([]);
@@ -49,9 +57,13 @@ onMounted(() => {
 });
 
 /** the tab watched live */
-const watched = ref<string | null>(null);
+const watched = ref<string | null>(props.start);
+/** a server that gives no control shows pictures */
+const acts = computed(() => props.session.agent.value.features.includes('browser.control'));
 const tab = computed(() => rows.value.find(r => r.id === watched.value) ?? null);
 
+/** What a step says: the deed of the agent, or who of the people acted and how. */
+const said = (s: BrowserStep): string => (s.op !== 'human' ? opName(s.op) : [s.who || t('browserTabs.person'), (s.acts ?? []).map(a => t('browserTabs.did.' + a)).filter(w => !w.startsWith('browserTabs.')).join(', ')].filter(w => w !== '').join(': '));
 const running = (row: BrowserTabRow): BrowserStep | null => row.steps.find(s => s.state === 'running') ?? null;
 const opName = (op: string): string => (t('browserTabs.op.' + op) === 'browserTabs.op.' + op ? op : t('browserTabs.op.' + op));
 const period = (s: number): string => (s < 60 ? String(s) + ' ' + t('browserTabs.sec') : s < 3600 ? String(Math.floor(s / 60)) + ' ' + t('browserTabs.min') : String(Math.floor(s / 3600)) + ' ' + t('browserTabs.hour'));
@@ -113,12 +125,16 @@ async function act(row: BrowserTabRow, action: BrowserTabAction): Promise<void> 
         <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-arrow-left" autofocus :label="t('browserTabs.back')" data-browser-back @click="watched = null" />
         <span v-if="tab" class="ms-auto flex shrink-0 items-center gap-1 text-xs text-muted"><span class="size-2 animate-pulse rounded-full bg-error" />{{ t('browserTabs.live') }}</span>
       </div>
-      <p v-if="tab === null" class="text-sm text-dimmed" role="status">{{ t('browserTabs.gone') }}</p>
+      <p v-if="tab === null" v-show="!loading" class="text-sm text-dimmed" role="status" data-browser-gone>{{ t('browserTabs.gone') }}</p>
+      <p v-else-if="!tab.watch" class="text-sm text-dimmed" role="status">{{ t('browserTabs.notYours') }}</p>
       <template v-else>
         <p class="truncate text-sm font-medium" :title="tab.title">{{ titleOf(tab) }}</p>
-        <a v-if="tab.url" :data-href="tab.url" class="truncate rounded border border-default bg-elevated px-2 py-1 font-mono text-xs text-muted" :title="tab.url" data-browser-address>{{ tab.url }}</a>
-        <TabPicture :key="tab.id" :session="session" :context="context" :tab="tab" live class="w-full" />
-        <p class="text-xs text-dimmed">{{ t('browserTabs.onlyLook') }}</p>
+        <TabLive v-if="acts" :key="tab.id" :session="session" :at="{ context, profile: tab.profile, id: tab.id }" :download="download" @gone="load()" />
+        <template v-else>
+          <a v-if="tab.url" :data-href="tab.url" class="truncate rounded border border-default bg-elevated px-2 py-1 font-mono text-xs text-muted" :title="tab.url" data-browser-address>{{ tab.url }}</a>
+          <TabPicture :key="tab.id" :session="session" :context="context" :tab="tab" live class="w-full" />
+          <p class="text-xs text-dimmed">{{ t('browserTabs.onlyLook') }}</p>
+        </template>
         <p class="truncate text-xs text-muted">{{ whose(tab) }}<template v-if="tab.profile !== 'main'"> · {{ t('browserTabs.profile') }} {{ tab.profile }}</template></p>
         <div v-if="tab.actions.length > 0" class="flex flex-wrap items-center gap-1">
           <UButton
@@ -131,7 +147,8 @@ async function act(row: BrowserTabRow, action: BrowserTabAction): Promise<void> 
         <ol class="flex flex-col gap-0.5 text-xs" data-browser-steps>
           <li v-for="(s, i) in [...tab.steps].reverse()" :key="i" class="flex min-w-0 items-center gap-1.5">
             <UIcon :name="s.state === 'running' ? 'i-lucide-loader-circle' : s.state === 'failed' ? 'i-lucide-circle-x' : 'i-lucide-circle-check'" class="shrink-0" :class="s.state === 'running' ? 'animate-spin text-primary' : s.state === 'failed' ? 'text-error' : 'text-success'" />
-            <span class="shrink-0">{{ opName(s.op) }}</span>
+            <UIcon v-if="s.op === 'human'" name="i-lucide-user" class="shrink-0 text-dimmed" />
+            <span class="min-w-0 truncate" :title="said(s)">{{ said(s) }}</span>
             <span v-if="s.host" class="min-w-0 truncate text-dimmed">{{ s.host }}</span>
             <span v-if="s.state === 'failed'" class="shrink-0 text-error">{{ t('browserTabs.failed') }}</span>
             <span class="ms-auto shrink-0 text-dimmed">{{ when(s) }}</span>
@@ -151,7 +168,7 @@ async function act(row: BrowserTabRow, action: BrowserTabAction): Promise<void> 
             <UIcon name="i-lucide-loader-circle" class="shrink-0 animate-spin" /><span class="truncate">{{ opName(running(row)!.op) }}</span>
           </p>
           <p v-else-if="row.handoff" class="flex items-center gap-1 text-xs text-warning" data-browser-tab-handoff><UIcon name="i-lucide-hand" class="shrink-0" />{{ t('browserTabs.handoff') }}</p>
-          <p v-else class="truncate text-xs text-dimmed">{{ row.steps.length > 0 ? opName(row.steps[row.steps.length - 1]!.op) + ' · ' + when(row.steps[row.steps.length - 1]!) : t('browserTabs.idle') + ': ' + row.idleMinutes + ' ' + t('browserTabs.min') }}</p>
+          <p v-else class="truncate text-xs text-dimmed">{{ row.steps.length > 0 ? said(row.steps[row.steps.length - 1]!) + ' · ' + when(row.steps[row.steps.length - 1]!) : t('browserTabs.idle') + ': ' + row.idleMinutes + ' ' + t('browserTabs.min') }}</p>
           <p class="truncate text-xs text-dimmed" :title="whose(row)">{{ whose(row) }}<template v-if="row.profile !== 'main'"> · {{ t('browserTabs.profile') }} {{ row.profile }}</template></p>
         </div>
         <UButton

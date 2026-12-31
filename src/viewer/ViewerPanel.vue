@@ -10,6 +10,7 @@ import { projectName } from '../app/sidebar.js';
 import { t } from '../i18n.js';
 import { projectOfContext } from '../panes/panes.js';
 import type { FileRef, RunSteps } from '../protocol/index.js';
+import BrowserTabsList from '../browser/BrowserTabsList.vue';
 import ExplorerColumn from '../files/ExplorerColumn.vue';
 import CodeBlock from '../render/CodeBlock.js';
 import DiffBlock from '../render/DiffBlock.js';
@@ -112,7 +113,7 @@ const runFocus = computed<string | null>(() => {
 });
 const title = computed(() => {
   const v = target.value;
-  return v === null ? '' : v.kind === 'run' && v.title !== undefined ? v.title : v.kind === 'steps' || v.kind === 'run' ? t(going.value ? 'viewer.stepsGoing' : 'viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'skill' ? v.name : v.kind === 'explorer' ? filesOf(v.context) : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
+  return v === null ? '' : v.kind === 'run' && v.title !== undefined ? v.title : v.kind === 'steps' || v.kind === 'run' ? t(going.value ? 'viewer.stepsGoing' : 'viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'skill' ? v.name : v.kind === 'explorer' ? filesOf(v.context) : v.kind === 'tab' ? t('browserTabs.title') : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
 });
 /** the files of a project are named by it */
 function filesOf(context: string): string {
@@ -225,6 +226,7 @@ function onKey(e: KeyboardEvent): void {
       <div v-else-if="target.kind === 'code'" class="p-3"><CodeBlock :text="target.text" :lang="target.lang" :limit="Infinity" /></div>
       <div v-else-if="target.kind === 'diff'" class="p-3"><DiffBlock :file="target.file" :limit="Infinity" /></div>
       <ViewerSkill v-else-if="target.kind === 'skill'" :key="String(target.project) + target.name" :session="session" :project="target.project" :name="target.name" :open-link="openLink" />
+      <BrowserTabsList v-else-if="target.kind === 'tab'" :key="target.context + target.tab" class="p-3" :session="session" :context="target.context" :start="target.tab" :download="download" />
       <ExplorerColumn v-else-if="target.kind === 'explorer'" :key="target.context" :session="session" :context="target.context" :wanted="target.wanted" :images="images" :download="download" />
       <ViewerFile v-else-if="images !== undefined" :chat="target.chat" :file="target.file" :images="images" />
     </div>

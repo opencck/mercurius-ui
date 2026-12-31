@@ -6,12 +6,12 @@
 import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-models.js';
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
-  AppClient, MAIN_WINDOW, RpcError, systemClock, type AppWindowRecord, type GitAccesses, type GitActed, type GitAuthor, type GitOp, type GitRemotes, type GitDeed, type GitBlame, GitBranches, GitCommit, GitCompare, GitDiff, GitLog, GitLogWish, GitOldFile, type GitRepos, type GitStatus, type SourceEdited, type SourceFile, type SourceFolder, type SourceFound, type SourceRow, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
+  AppClient, MAIN_WINDOW, RPC_NOT_FOUND, RpcError, systemClock, type AppWindowRecord, type GitAccesses, type GitActed, type GitAuthor, type GitOp, type GitRemotes, type GitDeed, type GitBlame, GitBranches, GitCommit, GitCompare, GitDiff, GitLog, GitLogWish, GitOldFile, type GitRepos, type GitStatus, type SourceEdited, type SourceFile, type SourceFolder, type SourceFound, type SourceRow, type ChatInfo, type ChatSettings, type ChatItem, type ChatContexts, type ChatMember, type ChatModels, type Clock, type Command, type Dial, type Layout, type Liveness,
   type MachineCode, type ManageRead, type ManageView, type ModelsBoard, type ProjectMade, type ProjectPage, type SkillPage, type Outgoing, type ProjectFiles, type ProjectInfo, type Setting, type Withdrawn, type SidebarNodes, type State, type RunSteps, type StepDetail,
-  type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen, type BrowserTabAction, type BrowserTabRow,
+  type JobAction, type JobContext, type JobRow, type JobRunRow, type DaemonAction, type DaemonRow, type SubagentAction, type SubagentRow, type MachineAction, type MachineDisplay, type MachineRow, type WatchNext, type WatchOpen, type BrowserAnswer, type BrowserAt, type BrowserEvent, type BrowserFrame, type BrowserTabAction, type BrowserTabRow,
 } from '../protocol/index.js';
 import { t } from '../i18n.js';
-import { sourceOfChat } from '../panes/panes.js';
+import { sourceOfChat, tabOfChat } from '../panes/panes.js';
 import '../files/words.js';
 import { fill } from '../chat/words.js';
 import { offlineWriter, QUEUE_FRESH, readOffline, type OfflineStore } from './offline.js';
@@ -251,6 +251,15 @@ export interface Session {
   browserTabs(context: string): Promise<{ context: string; items: BrowserTabRow[]; note: string } | { error: string }>;
   browserShot(context: string, profile: string, id: string, small: boolean): Promise<{ jpeg: string | null; url: string } | { error: string }>;
   browserTabAct(context: string, id: string, action: BrowserTabAction): Promise<{ ok: boolean; text: string } | { error: string }>;
+  // spec: brief/internet.md#управление-вкладкой (main repository) — a person acts in a tab; `gone` — there is no such tab
+  browserFrame(at: BrowserAt, panel: string, control: boolean, after: number, hash: string, wait: number): Promise<BrowserFrame | { error: string; gone: boolean }>;
+  browserInput(at: BrowserAt, events: BrowserEvent[]): Promise<BrowserDone>;
+  browserGo(at: BrowserAt, op: 'back' | 'forward' | 'reload' | 'open', url?: string): Promise<BrowserDone>;
+  browserWindow(at: BrowserAt, op: 'close' | 'switch', n: number): Promise<BrowserDone>;
+  browserAnswer(at: BrowserAt, ask: string, answer: BrowserAnswer): Promise<BrowserDone>;
+  browserCopy(at: BrowserAt, cut: boolean): Promise<BrowserDone & { copied: string }>;
+  /** the files the page asked for go to it; `sent` is told the part of them that went */
+  browserFiles(at: BrowserAt, ask: string, files: File[], sent: (part: number) => void, signal: AbortSignal): Promise<BrowserDone>;
   subagentAct(id: number, action: SubagentAction, position?: number, text?: string): Promise<{ ok: boolean; text: string } | { error: string }>;
   /** The models of the agent for the section «Модели» (`manage.models`). */
   manageModels(): Promise<ModelsBoard | { error: string }>;
@@ -302,6 +311,8 @@ export interface Session {
 const TOO_OFTEN = -32005;
 const messageOf = (e: unknown): string => (e instanceof RpcError && e.code === TOO_OFTEN ? t('error.tooOften')
   : (e instanceof RpcError || e instanceof Error ? e.message : String(e))).slice(0, 300);
+/** What a page did not get, in words. */
+const undone = (e: unknown): BrowserDone => ({ ok: false, text: messageOf(e) });
 const REFUSALS: readonly string[] = ['not_found', 'forbidden', 'path', 'folder', 'file', 'machine', 'title'];
 /** The same of the explorer and of git: the server names a reason, the person is told it in words. */
 const sourceError = (e: unknown): { error: string } => ({ error: e instanceof RpcError && REFUSALS.includes(e.message) ? t('files.error.' + e.message) : messageOf(e) });
@@ -313,6 +324,8 @@ const sourceError = (e: unknown): { error: string } => ({ error: e instanceof Rp
  * spec: brief/client-app.md#пределы-частоты-в-клиенте (main repository)
  */
 const FRESH_MS = 15000;
+
+export type BrowserDone = { ok: boolean; text: string };
 
 export function createSession(options: SessionOptions): Session {
   const state = shallowRef<ClientState>(agentAdded(emptyState(), newAgent(AGENT, options.server)));
@@ -904,6 +917,10 @@ export function createSession(options: SessionOptions): Session {
     refreshChats,
     refreshProjects,
     async fileUrl(chat, file) {
+      const tab = tabOfChat(chat);
+      if (tab !== null) {
+        return client.browserSaved(tab, file);
+      }
       const from = sourceOfChat(chat);
       if (from === null) {
         return (await client.fileUrl(chat, file)).url;
@@ -1067,6 +1084,31 @@ export function createSession(options: SessionOptions): Session {
     browserTabs: context => client.browserTabs(context).catch((e: unknown) => ({ error: messageOf(e) })),
     browserShot: (context, profile, id, small) => client.browserShot(context, profile, id, small).catch((e: unknown) => ({ error: messageOf(e) })),
     browserTabAct: (context, id, action) => client.browserTabAct(context, id, action).catch((e: unknown) => ({ error: messageOf(e) })),
+    browserFrame: (at, panel, control, after, hash, wait) => client.browserFrame(at, panel, control, after, hash, wait)
+      .catch((e: unknown) => ({ error: messageOf(e), gone: e instanceof RpcError && e.code === RPC_NOT_FOUND })),
+    browserInput: (at, events) => client.browserInput(at, events).catch(undone),
+    browserGo: (at, op, url) => client.browserGo(at, op, url).catch(undone),
+    browserWindow: (at, op, n) => client.browserWindow(at, op, n).catch(undone),
+    browserAnswer: (at, asked, answer) => client.browserAnswer(at, asked, answer).catch(undone),
+    browserCopy: (at, cut) => client.browserCopy(at, cut).catch((e: unknown) => ({ ...undone(e), copied: '' })),
+    async browserFiles(at, asked, files, sent, signal) {
+      const put = options.putFile;
+      const total = files.reduce((n, f) => n + f.size, 0);
+      let done = 0;
+      try {
+        for (const [i, f] of files.entries()) {
+          const path = await client.browserUpload(at, asked, f.name, f.size, i < files.length - 1);
+          const went = put !== undefined && !signal.aborted && await put(path, { name: f.name, size: f.size, type: 'application/octet-stream', blob: f }, n => sent(total === 0 ? 1 : (done + Math.min(n, f.size)) / total), signal);
+          if (!went) {
+            return { ok: false, text: signal.aborted ? '' : fill('notUploaded', { name: f.name }) };
+          }
+          done += f.size;
+        }
+        return { ok: true, text: '' };
+      } catch (e) {
+        return undone(e);
+      }
+    },
     subagentAct: (id, action, position, text) => client.subagentAct(id, action, position, text).catch((e: unknown) => ({ error: messageOf(e) })),
     modelCatalog: (category, query) => client.manageCatalog(category, query).catch(() => []),
     settings: () => client.settings().catch((e: unknown) => ({ error: messageOf(e) })),

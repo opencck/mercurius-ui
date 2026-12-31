@@ -18,6 +18,8 @@ export type ViewTarget =
   | { kind: 'skill'; chat: ''; project: number | null; name: string }
   /** the files of a context: the tree and the files opened from it; `wanted` — the file to open. It belongs to no chat */
   | { kind: 'explorer'; chat: ''; context: string; wanted?: { pane: string; stay: boolean } | undefined }
+  /** the tabs of the browser of a context, opened on one a link named; it belongs to no chat */
+  | { kind: 'tab'; chat: ''; context: string; tab: string }
   | { kind: 'code'; chat: string; text: string; lang: string }
   | { kind: 'diff'; chat: string; file: DiffFile }
   | { kind: 'file'; chat: string; file: FileRef };
@@ -36,6 +38,7 @@ const same = (a: ViewTarget, b: ViewTarget): boolean => a.kind === b.kind && a.c
     : a.kind === 'run' ? b.kind === 'run' && a.run === b.run && a.focus === b.focus
     : a.kind === 'skill' ? b.kind === 'skill' && a.project === b.project && a.name === b.name
     : a.kind === 'explorer' ? b.kind === 'explorer' && a.context === b.context && b.wanted === undefined
+    : a.kind === 'tab' ? b.kind === 'tab' && a.context === b.context && a.tab === b.tab
     : a.kind === 'code' ? b.kind === 'code' && a.text === b.text
       : b.kind === a.kind && 'file' in b && a.file === b.file);
 
@@ -50,6 +53,8 @@ export const partTarget = (chat: string, part: { run: number; goal: string }): V
 
 /** A run a link named: the app opens it once it is on line. */
 export type StartRun = { run: number; step: number | null };
+/** A tab of the browser a link named: `place` — `p`, the person's own, or `c<project>`. */
+export type StartTab = { place: string; tab: string };
 
 export function createViewer(): Viewer {
   const target = shallowRef<ViewTarget | null>(null);

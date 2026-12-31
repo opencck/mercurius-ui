@@ -31,7 +31,7 @@ import InlineTitle from '../components/InlineTitle.vue';
 import ChatMenu from './ChatMenu.vue';
 import { useRunLinks } from '../app/run-links.js';
 import { useStartRun } from '../app/start-run.js';
-import { createViewer, partTarget, type StartRun } from '../app/viewer.js';
+import { createViewer, partTarget, type StartRun, type StartTab } from '../app/viewer.js';
 import { windowItems } from '../app/windows-menu.js';
 import type { AppWindow } from '../app/windows.js';
 import ViewerPanel from '../viewer/ViewerPanel.vue';
@@ -70,7 +70,7 @@ const props = defineProps<{
   /** where the place shown is kept for both views; without it — on the device */
   place?: PlaceStore;
   /** a run a link named: it opens in the panel */
-  startRun?: StartRun | null;
+  startRun?: StartRun | StartTab | null;
   /** the window of the app this view is in: its own layout, consoles moved between windows */
   win?: AppWindow | undefined;
 }>();

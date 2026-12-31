@@ -21,3 +21,4 @@ export * from './windows.js';
 export * from './windows-menu.js';
 export { decodeModels, LOCAL_DICTATION, LOCAL_PREFIX, resolveChoice, useLocalDictation } from './dictation-models.js';
 export type { DictationChoice, DictationModel, DictationModelList, LocalDictation } from './dictation-models.js';
+export * from './tab-links.js';

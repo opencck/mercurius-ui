@@ -56,7 +56,7 @@ const off = computed(() => {
       <FilesPanel v-else-if="kind === 'files'" :session="session" :context="context" :current="current" :download="download" :beside="beside === true" @drag="(pane, e) => emit('drag', pane, e)" @open="(pane, how) => emit('file', pane, how)" />
       <HistoryPanel v-else-if="kind === 'commits'" :session="session" :context="context" :current="current" :beside="beside === true" @open="(pane, how) => emit('file', pane, how)" />
       <JobsList v-else-if="kind === 'jobs'" :session="session" :context="context" />
-      <BrowserTabsList v-else-if="kind === 'browser'" :session="session" :context="context" />
+      <BrowserTabsList v-else-if="kind === 'browser'" :session="session" :context="context" :download="download" />
       <MachinesList v-else-if="kind === 'machines'" :session="session" :context="context" />
       <SubagentsList v-else-if="kind === 'subagents'" :session="session" :context="context" opens @run="emit('run', $event)" />
       <DaemonsList v-else-if="kind === 'daemons'" :session="session" :context="context" />
