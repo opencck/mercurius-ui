@@ -93,11 +93,14 @@ describe('the subagents of the app', () => {
     const session = fakeSession({ chats: [] });
     session.calls.subagents.mockResolvedValue({ context: 'project:3', items: [{
       id: 12, status: 'running', stopping: false, secondsLeft: 840, report: '', actions: ['stop'],
-      parts: [{ position: 1, goal: 'Найти вакансии', state: 'running', summary: '', tokens: 0, actions: ['stop_part', 'steer'] }],
+      parts: [{ position: 1, goal: 'Найти вакансии', state: 'running', summary: '', tokens: 0, actions: ['stop_part', 'steer'], run: 8 }],
     }] });
-    const w = mount(SubagentsList, { props: { session, context: 'project:3' }, global, attachTo: document.body });
+    const w = mount(SubagentsList, { props: { session, context: 'project:3', opens: true }, global, attachTo: document.body });
     await flushPromises();
     expect(w.get('[data-subagent="12:1"]').text()).toContain('Найти вакансии');
+    // spec: brief/client-app.md#ход-субагента
+    await w.get('[data-subagent-open]').trigger('click');
+    expect(w.emitted('run')).toEqual([[{ run: 8, goal: 'Найти вакансии' }]]);
     await w.get('[data-subagent="12:1"] [data-subagent-act="steer"]').trigger('click');
     await flushPromises();
     await w.get('[data-subagent-word]').setValue('только удалёнка');

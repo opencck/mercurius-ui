@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<{
   /** the size of what is shown, percent */
   zoom?: number;
 }>(), { images: undefined, download: undefined, current: undefined, zoom: 100 });
-const emit = defineEmits<{ context: [context: string]; skill: [project: number | null, name: string]; file: [pane: string, how: 'preview' | 'stay' | 'beside']; drag: [pane: string, e: DragEvent] }>();
+const emit = defineEmits<{ context: [context: string]; skill: [project: number | null, name: string]; run: [part: { run: number; goal: string }]; file: [pane: string, how: 'preview' | 'stay' | 'beside']; drag: [pane: string, e: DragEvent] }>();
 
 const file = computed(() => filePaneOf(props.chat));
 
@@ -52,7 +52,7 @@ const context = computed(() => paneContextOf(props.chat));
       <JobsList v-else-if="kind === 'jobs'" :session="session" :context="context" />
       <BrowserTabsList v-else-if="kind === 'browser'" :session="session" :context="context" />
       <MachinesList v-else-if="kind === 'machines'" :session="session" :context="context" />
-      <SubagentsList v-else-if="kind === 'subagents'" :session="session" :context="context" />
+      <SubagentsList v-else-if="kind === 'subagents'" :session="session" :context="context" opens @run="emit('run', $event)" />
       <DaemonsList v-else-if="kind === 'daemons'" :session="session" :context="context" />
       <ManagePanel v-else :session="session" :kind="kind === 'mcp' ? 'mcp' : 'skills'" :context="context" @skill="(project, name) => emit('skill', project, name)" />
     </PanelFrame>

@@ -508,8 +508,9 @@ export function createSession(options: SessionOptions): Session {
   async function load(chat: string): Promise<void> {
     try {
       loadedAt.set(chat, now());
+      const asked = new Set(own(agent.value.conversations, chat)?.tail.map(x => x.id));
       const page = await client.history(chat);
-      apply(s => pageReceived(s, AGENT, chat, page, false));
+      apply(s => pageReceived(s, AGENT, chat, page, false, asked));
     } catch (e) {
       if (!(e instanceof RpcError && e.unanswered)) {
         fail(e);

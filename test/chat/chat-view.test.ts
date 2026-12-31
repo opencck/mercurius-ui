@@ -314,7 +314,7 @@ describe('the feed', () => {
     await view.get('[data-chat-steps-summary]').trigger('click');
     await view.get('[data-chat-step="w"]').trigger('click');
     expect(open.mock.calls.map(c => c[0])).toEqual([
-      { kind: 'steps', chat: 'ws:c1', message: 'm1', stream: null, focus: null }, { kind: 'steps', chat: 'ws:c1', message: 'm1', stream: null, focus: 'w' },
+      { kind: 'steps', chat: 'ws:c1', message: 'm1', focus: null }, { kind: 'steps', chat: 'ws:c1', message: 'm1', focus: 'w' },
     ]);
     expect(session.calls.stepDetail, 'a card reads nothing').not.toHaveBeenCalled();
   });

@@ -24,12 +24,13 @@ describe('a conversation', () => {
       e(5, { type: 'stream.delta', stream: 's', text: 'lo' }),
       e(6, { type: 'stream.step', stream: 's', step: 't1', title: 'read_file(a)', state: 'done' }),
     );
-    expect(liveStream(c)).toEqual({ id: 's', text: 'Hello', steps: [{ id: 't1', title: 'read_file(a)', state: 'done' }], done: false, message: null });
+    expect(liveStream(c)).toEqual({ id: 's', text: 'Hello', done: false, message: null });
+    expect(c.tail).toEqual([{ id: 't1', title: 'read_file(a)', state: 'done' }]);
     expect(c.status).toBe('working');
     const done = apply(c, e(7, { type: 'stream.stop', stream: 's', text: 'Hello!', message: 'm9' }), e(8, { type: 'status', status: 'idle' }));
     expect(liveStream(done)).toBeNull();
-    expect(done.messages).toEqual([{ ...msg('m9', 'Hello!', null), name: 'M' }]);
-    expect(done.streams[0]).toMatchObject({ done: true, message: 'm9', steps: [{ state: 'done' }] });
+    expect(done.messages).toEqual([{ ...msg('m9', 'Hello!', null), name: 'M', steps: [{ id: 't1', title: 'read_file(a)', state: 'done' }] }]);
+    expect(done.streams[0]).toMatchObject({ done: true, message: 'm9' });
   });
 
   it('takes the answer to a pressed button away with the next words of a person', () => {

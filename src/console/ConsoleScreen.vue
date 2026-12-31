@@ -31,7 +31,7 @@ import InlineTitle from '../components/InlineTitle.vue';
 import ChatMenu from './ChatMenu.vue';
 import { useRunLinks } from '../app/run-links.js';
 import { useStartRun } from '../app/start-run.js';
-import { createViewer, type StartRun } from '../app/viewer.js';
+import { createViewer, partTarget, type StartRun } from '../app/viewer.js';
 import { windowItems } from '../app/windows-menu.js';
 import type { AppWindow } from '../app/windows.js';
 import ViewerPanel from '../viewer/ViewerPanel.vue';
@@ -119,6 +119,7 @@ const tab = ref<string | null>(null);
 // one panel over the consoles: what is opened from any of them
 const viewer = createViewer();
 const openSkill = (project: number | null, name: string): void => viewer.open({ kind: 'skill', chat: '', project, name });
+const openPart = (part: { run: number; goal: string }): void => viewer.open(partTarget('', part));
 useStartRun({ session: () => props.session, viewer, start: () => props.startRun ?? null, started: () => emit('startedRun') });
 useRunLinks({ session: () => props.session, viewer });
 const paletteOpen = ref(false);
@@ -1192,7 +1193,7 @@ const presetItems = computed(() => [[
         </template>
       </div>
       <template v-for="p in env?.panes ?? []" :key="p.id">
-        <PanelView v-if="tab === p.id && isOwnPane(p.chat)" class="min-h-0 flex-1" :session="session" :chat="p.chat" :zoom="zoomOf(p.chat)" :images="images" :download="download" :current="activeFile" :focus="focusFile === p.chat" @file="openFile" @context="switchJobs(p.chat, $event)" @skill="openSkill" />
+        <PanelView v-if="tab === p.id && isOwnPane(p.chat)" class="min-h-0 flex-1" :session="session" :chat="p.chat" :zoom="zoomOf(p.chat)" :images="images" :download="download" :current="activeFile" :focus="focusFile === p.chat" @file="openFile" @context="switchJobs(p.chat, $event)" @skill="openSkill" @run="openPart" />
         <ConsolePane
           v-else-if="tab === p.id"
           class="min-h-0 flex-1"
@@ -1215,7 +1216,7 @@ const presetItems = computed(() => [[
 
     <DockviewVue v-else class="dockview-theme-dark m-dockview min-h-0 flex-1" :theme="THEME" :disable-floating-groups="true" @ready="onReady">
       <template #panel-console="{ params, api: panel }">
-        <PanelView v-if="isOwnPane(params.chat)" :session="session" :chat="params.chat" :zoom="zoomOf(params.chat)" :images="images" :download="download" :current="activeFile" :focus="focusFile === params.chat" beside @drag="onFileDrag" @file="openFile" @context="switchJobs(params.chat, $event)" @skill="openSkill" />
+        <PanelView v-if="isOwnPane(params.chat)" :session="session" :chat="params.chat" :zoom="zoomOf(params.chat)" :images="images" :download="download" :current="activeFile" :focus="focusFile === params.chat" beside @drag="onFileDrag" @file="openFile" @context="switchJobs(params.chat, $event)" @skill="openSkill" @run="openPart" />
         <ConsolePane
           v-else
           :session="session"

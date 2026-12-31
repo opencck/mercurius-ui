@@ -4,7 +4,8 @@
 // spec: brief/client-app.md#шаги-в-консоли (main repository)
 import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
-import type { Step } from '../state/index.js';
+import type { WorkPart } from '../protocol/index.js';
+import { isThought, type Step } from '../state/index.js';
 import './words.js';
 
 export type StepRow = { kind: 'step'; step: Step } | { kind: 'fold'; id: string; steps: Step[] };
@@ -28,7 +29,7 @@ export function stepRows(steps: Step[], live: boolean): StepRow[] {
   };
   for (const [i, step] of steps.entries()) {
     // the server says what may fold; one that tells the title alone — by how the step ended
-    if (step.state === 'done' && (step.info?.fold ?? true)) {
+    if (step.state === 'done' && !isThought(step) && (step.info?.fold ?? true)) {
       run.push(step);
       continue;
     }
@@ -37,6 +38,24 @@ export function stepRows(steps: Step[], live: boolean): StepRow[] {
     out.push({ kind: 'step', step });
   }
   close(true);
+  return out;
+}
+
+/** A thought of the agent and the actions it led to; the actions before any thought are a part without one. */
+export type StepPart = { id: string; thought: Step | null; actions: Step[] };
+
+// spec: brief/client-app.md#мысли-агента (main repository)
+export function partsOfSteps(steps: Step[]): StepPart[] {
+  const out: StepPart[] = [];
+  for (const step of steps) {
+    if (isThought(step)) {
+      out.push({ id: step.id, thought: step, actions: [] });
+    } else if (out.length === 0) {
+      out.push({ id: step.id, thought: null, actions: [step] });
+    } else {
+      out.at(-1)!.actions.push(step);
+    }
+  }
   return out;
 }
 
@@ -58,6 +77,15 @@ export function summaryOf(steps: Step[]): string {
   }).join(' · ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** A part of a delegation that can be opened. */
+export type OpenPart = { run: number; goal: string };
+
+/** How a part goes, in words; a state of a newer agent as it is. */
+export const partState = (p: WorkPart): string => (/^(waiting|running|done|limit|stopped|failed)$/.test(p.state) ? t('part.' + p.state) : p.state);
+
+/** The parts that run now and can be opened. */
+export const partsGoing = (steps: Step[]): OpenPart[] => steps.flatMap(s => (s.info?.parts ?? []).flatMap(p => (p.state === 'running' && p.run !== null ? [{ run: p.run, goal: p.goal }] : [])));
 
 /** The name and the target of a step: as the server tells them, else read out of the title; null — a title in words. */
 export const namedOf = (s: Step): { name: string; target: string } | null => (s.info !== undefined ? { name: s.info.tool, target: s.info.target } : callOf(s.title));

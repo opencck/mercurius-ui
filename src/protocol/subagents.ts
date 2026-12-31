@@ -4,7 +4,7 @@
 import { int, isObj } from './guard.js';
 
 export type SubagentAction = 'stop' | 'stop_part' | 'steer';
-export type SubagentPart = { position: number; goal: string; state: string; summary: string; tokens: number; actions: SubagentAction[] };
+export type SubagentPart = { position: number; goal: string; state: string; summary: string; tokens: number; actions: SubagentAction[]; /** the run it is opened by; null — not begun, or an older agent */ run: number | null };
 export type SubagentRow = { id: number; status: 'running' | 'done' | 'stopped'; stopping: boolean; secondsLeft: number; report: string; parts: SubagentPart[]; actions: SubagentAction[] };
 
 const ACTIONS: readonly string[] = ['stop', 'stop_part', 'steer'];
@@ -19,7 +19,7 @@ function decodePart(i: unknown): SubagentPart | null {
   if (!isObj(i) || position === null) {
     return null;
   }
-  return { position, goal: text(i.goal, 300), state: text(i.state, 20), summary: text(i.summary, 600), tokens: int(i.tokens, 0) ?? 0, actions: actions(i.actions) };
+  return { position, goal: text(i.goal, 300), state: text(i.state, 20), summary: text(i.summary, 600), tokens: int(i.tokens, 0) ?? 0, actions: actions(i.actions), run: int(i.run, 1) };
 }
 
 function decodeRow(i: unknown): SubagentRow | null {

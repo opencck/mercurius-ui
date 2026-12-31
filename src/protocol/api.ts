@@ -64,8 +64,9 @@ export type ChatItem = {
 
 /** `working` — since when the agent works in the chat, null — it does not; absent — the agent does not say */
 /** `prev` — the cursor of the newer page, in the answer of a page asked after a row; null — the page reaches the end */
-/** `waiting` — on the newest page: the messages the model has not got yet; `card` — the turn waits for a decision */
-export type HistoryPage = { items: ChatMessage[]; next: number | null; prev?: number | null; working?: string | null; waiting?: string[]; card?: boolean };
+/** `waiting` — on the newest page: the messages the model has not got yet; `card` — the turn waits for a decision;
+ * `tail` — on a page that reaches the end: the steps after the last message, those that run too (absent — an older agent) */
+export type HistoryPage = { items: ChatMessage[]; next: number | null; prev?: number | null; working?: string | null; waiting?: string[]; card?: boolean; tail?: Step[] };
 /** A message taken back: its words and its files, uploaded again as they were; `lost` — the names of files that are gone. */
 export type Withdrawn = {
   message: string; text: string; replyTo: string | null; quote: string | null;
@@ -264,7 +265,7 @@ export function decodePage(v: unknown, agentName = ''): HistoryPage | null {
   if ((v.next !== null && v.next !== undefined && next === null) || (v.prev !== null && v.prev !== undefined && prev === null)) {
     return null;
   }
-  return { items: list, next, ...(v.prev === undefined ? {} : { prev }), ...(working === undefined ? {} : { working }), ...(waiting === null ? {} : { waiting }), ...(typeof v.card === 'boolean' ? { card: v.card } : {}) };
+  return { items: list, next, ...(v.prev === undefined ? {} : { prev }), ...(working === undefined ? {} : { working }), ...(waiting === null ? {} : { waiting }), ...(typeof v.card === 'boolean' ? { card: v.card } : {}), ...(Array.isArray(v.tail) ? { tail: steps(v.tail).steps ?? [] } : {}) };
 }
 
 /** The answer to `chat.withdraw`. */

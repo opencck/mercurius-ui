@@ -31,6 +31,18 @@ describe('decodeEvent', () => {
     expect(decodeEvent(ev('answer', { callback_id: 'ws:cb1', text: 'ok', alert: false }, null))).toMatchObject({ callbackId: 'ws:cb1' });
     expect(decodeEvent(ev('note', { message: 'm7', state: 'waiting' }, 4))).toEqual({ chat: 'ws:c1', seq: 4, type: 'note', message: 'm7', state: 'waiting' });
     expect(decodeEvent(ev('note', { message: 'm7', state: 'lost' }, 4)), 'a state it does not know').toBeNull();
+    // spec: brief/client-app.md#порядок-ленты
+    expect(['taken', 'taken'].map((state, i) => decodeEvent(ev('note', { message: 'm7', state, ...(i === 1 ? { moved: true } : {}) }, 4)))).toMatchObject([{ moved: false }, { moved: true }]);
+  });
+
+  // spec: brief/client-app.md#ход-субагента
+  it('the parts of a delegation come with its step and by themselves, field by field', () => {
+    const step = { stream: 's', step: 'k1', title: 'delegate_task', state: 'running', tool: 'delegate_task', kind: 'delegate' };
+    expect(decodeEvent(ev('stream.step', { ...step, parts: [{ run: 8, goal: 'Read', state: 'running' }, 7, { run: 'x', goal: 5 }] }, 4))).toMatchObject({ info: { parts: [{ run: 8, goal: 'Read', state: 'running' }, { run: null, goal: '', state: '' }] } });
+    expect(decodeEvent(ev('step.parts', { step: 'k1', parts: [{ run: null, goal: '', state: 'waiting' }] }, 4))).toMatchObject({ type: 'step.parts', step: 'k1', parts: [{ run: null, state: 'waiting' }] });
+    expect(decodeEvent(ev('step.parts', { step: 'k1' }, 4))).toBeNull();
+    // the words of a thought and of a report, of no other step
+    expect(['thought', 'report', 'read'].map(kind => decodeEvent(ev('stream.step', { ...step, kind, text: 'words' }, 4))).map(e => (e as { info: { text?: string } }).info.text)).toEqual(['words', 'words', undefined]);
     expect(decodeEvent(ev('typing', {}, null))).toEqual({ chat: 'ws:c1', seq: null, type: 'typing' });
   });
 

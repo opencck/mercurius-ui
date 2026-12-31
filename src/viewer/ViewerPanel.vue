@@ -90,13 +90,29 @@ const steps = computed<Step[]>(() => {
   if (c === undefined) {
     return [];
   }
-  const stream = v.stream === null ? undefined : c.streams.find(s => s.id === v.stream);
-  const message = v.message ?? stream?.message ?? null;
-  return (message === null ? undefined : stepsByMessage(c).get(message)) ?? stream?.steps ?? [];
+  // what was in the tail when it was opened goes over a message as the turn goes on
+  return v.message !== null ? stepsByMessage(c).get(v.message) ?? [] : c.tail.length > 0 ? c.tail : c.messages.findLast(m => m.steps !== undefined)?.steps ?? [];
+});
+/** The steps of the run as they were read, with what the chat was told since: a step that ended, one that began. */
+const runSteps = computed<Step[]>(() => {
+  const v = target.value;
+  const read = run.value?.steps ?? [];
+  if (v?.kind !== 'run' || v.chat === '' || run.value?.going !== true) {
+    return read;
+  }
+  const live = (own(props.session.agent.value.conversations, v.chat)?.tail ?? []).filter(s => s.info?.run === v.run);
+  const told = new Map(live.map(s => [s.id, s] as const));
+  const known = new Set(read.map(s => s.id));
+  return [...read.map(s => (s.state === 'running' ? told.get(s.id) ?? s : s)), ...live.filter(s => !known.has(s.id))];
+});
+/** A link names a step by its number (an older agent made the id of it), the feed by its id. */
+const runFocus = computed<string | null>(() => {
+  const focus = target.value?.kind === 'run' ? target.value.focus : null;
+  return typeof focus === 'number' ? run.value?.steps.find(s => s.row === focus)?.id ?? 's' + String(focus) : focus;
 });
 const title = computed(() => {
   const v = target.value;
-  return v === null ? '' : v.kind === 'steps' || v.kind === 'run' ? t(going.value ? 'viewer.stepsGoing' : 'viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'skill' ? v.name : v.kind === 'explorer' ? filesOf(v.context) : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
+  return v === null ? '' : v.kind === 'run' && v.title !== undefined ? v.title : v.kind === 'steps' || v.kind === 'run' ? t(going.value ? 'viewer.stepsGoing' : 'viewer.steps') : v.kind === 'file' ? v.file.name : v.kind === 'skill' ? v.name : v.kind === 'explorer' ? filesOf(v.context) : v.kind === 'diff' ? v.file.path ?? t('viewer.changes') : v.lang === '' ? t('viewer.code') : v.lang;
 });
 /** the files of a project are named by it */
 function filesOf(context: string): string {
@@ -197,13 +213,13 @@ function onKey(e: KeyboardEvent): void {
       <UButton size="sm" color="neutral" variant="soft" icon="i-lucide-x" :title="t('viewer.close')" class="shrink-0" data-viewer-close @click="viewer.close()">{{ t('viewer.close') }}</UButton>
     </header>
     <div class="m-console min-h-0 flex-1 overscroll-contain" :class="target.kind === 'explorer' ? 'overflow-hidden' : 'overflow-auto'" data-viewer-scroll>
-      <ViewerSteps v-if="target.kind === 'steps'" :key="target.chat + (target.message ?? target.stream ?? '')" ref="stepsView" :steps="steps" :focus="target.focus" :detail-of="detailOf" />
+      <ViewerSteps v-if="target.kind === 'steps'" :key="target.chat + (target.message ?? '')" ref="stepsView" :steps="steps" :focus="target.focus" :detail-of="detailOf" :open-link="openLink" />
       <template v-else-if="target.kind === 'run'">
         <p v-if="run === undefined" class="m-quiet p-3">{{ t('loading') }}</p>
         <p v-else-if="run === null" class="m-quiet p-3" data-viewer-none>{{ t('viewer.noDetails') }}</p>
         <template v-else>
           <button v-if="opensChats && chatOfRun !== null && chatOfRun !== here" type="button" class="m-system m-press px-3 pt-3" data-viewer-chat @click="emit('open', chatOfRun)">{{ t('viewer.toChat') }}</button>
-          <ViewerSteps :key="'run' + String(target.run)" ref="stepsView" :steps="run.steps" :focus="target.focus === null ? null : 's' + String(target.focus)" :detail-of="detailOf" />
+          <ViewerSteps :key="'run' + String(target.run)" ref="stepsView" :steps="runSteps" :focus="runFocus" :detail-of="detailOf" :open-link="openLink" />
         </template>
       </template>
       <div v-else-if="target.kind === 'code'" class="p-3"><CodeBlock :text="target.text" :lang="target.lang" :limit="Infinity" /></div>

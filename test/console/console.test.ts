@@ -362,7 +362,7 @@ describe('a console pane', () => {
     expect(session.calls.stopRun, 'the first Esc is of the message').not.toHaveBeenCalled();
     expect(session.calls.send).toHaveBeenCalledWith('ws:c1', 'and the tests', {});
     expect(input.element.value).toBe('');
-    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 3, type: 'note', message: 'm1', state: 'taken' }));
+    session.set(s => eventReceived(s, 'main', { chat: 'ws:c1', seq: 3, type: 'note', message: 'm1', state: 'taken', moved: true }));
     await flushPromises();
     await input.trigger('keydown', { key: 'ArrowUp' });
     await flushPromises();

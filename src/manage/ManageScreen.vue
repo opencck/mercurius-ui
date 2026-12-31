@@ -7,7 +7,7 @@ import { useMedia } from '../app/media.js';
 import { createPlace, type PlaceStore } from '../app/place.js';
 import { personalChat, type Session } from '../app/session.js';
 import { useRunLinks } from '../app/run-links.js';
-import { createViewer } from '../app/viewer.js';
+import { createViewer, partTarget } from '../app/viewer.js';
 import MessageText from '../components/MessageText.js';
 import PickList from '../components/PickList.vue';
 import type { PickSection } from '../components/pick.js';
@@ -386,7 +386,7 @@ watch(answer, (a) => {
           :disabled="agent.connection !== 'online' || waiting" @changed="load" @run="run"
         />
         <MachinesList v-else-if="place.read === 'machines'" :session="session" :context="machinesContext" switchable @context="machinesContext = $event" />
-        <SubagentsList v-else-if="place.read === 'subagents'" :session="session" :context="subagentsContext" switchable @context="subagentsContext = $event" />
+        <SubagentsList v-else-if="place.read === 'subagents'" :session="session" :context="subagentsContext" switchable opens @context="subagentsContext = $event" @run="viewer.open(partTarget('', $event))" />
         <DaemonsList v-else-if="place.read === 'daemons'" :session="session" :context="daemonsContext" switchable @context="daemonsContext = $event" />
         <ModelsBoard v-else-if="board !== null && boarded(place)" :board="board" :disabled="agent.connection !== 'online' || waiting" :catalog="session.modelCatalog" @run="run" />
         <template v-else-if="withMachines">

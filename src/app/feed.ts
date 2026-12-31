@@ -17,17 +17,12 @@ const TOUCH = 600;
 /** milliseconds without a change of the height after which a list stands still */
 const STILL = 1500;
 
-/** The steps of each finished turn of a conversation, by the message its answer became. */
+/** The steps over each message of a conversation. */
 export function stepsByMessage(c: Conversation): Map<string, Step[]> {
   const out = new Map<string, Step[]>();
   for (const m of c.messages) {
     if (m.steps !== undefined) {
       out.set(m.id, m.steps);
-    }
-  }
-  for (const s of c.streams) {
-    if (s.done && s.message !== null && s.steps.length > 0 && !out.has(s.message)) {
-      out.set(s.message, s.steps);
     }
   }
   return out;
@@ -63,7 +58,13 @@ export function useFeed(o: FeedOptions) {
   const conversation: ComputedRef<Conversation> = computed(() => own(agent.value.conversations, o.chat()) ?? emptyConversation(o.chat()));
   const draft: ComputedRef<StreamDraft | null> = computed(() => liveStream(conversation.value));
   const sends: ComputedRef<PendingSend[]> = computed(() => pendingOf(agent.value, o.chat()).filter(p => p.status !== 'sent'));
-  const messages = computed(() => conversation.value.messages);
+  // a message sent during a turn is no part of the list until it has its place: it is drawn under the work
+  // spec: brief/client-app.md#порядок-ленты (main repository)
+  const apart = computed(() => new Set(conversation.value.held.map(h => h.id)));
+  const messages = computed(() => (apart.value.size === 0 ? conversation.value.messages : conversation.value.messages.filter(m => !apart.value.has(m.id))));
+  /** the messages under the work; `waiting` — the agent has not read it */
+  const under = computed(() => conversation.value.messages.filter(m => apart.value.has(m.id)).map(message => ({ message, waiting: conversation.value.waiting.includes(message.id) })));
+  const tail = computed(() => conversation.value.tail);
   const list = ref<HTMLElement | null>(null);
   const atBottom = ref(true);
   /** where the list stood at its last scroll, and how high it was */
@@ -102,7 +103,7 @@ export function useFeed(o: FeedOptions) {
   };
   /** the steps of each finished turn, by the message its answer became */
   const stepsOf = computed(() => stepsByMessage(conversation.value));
-  const byId = computed(() => new Map(messages.value.map(m => [m.id, m] as const)));
+  const byId = computed(() => new Map(conversation.value.messages.map(m => [m.id, m] as const)));
 
   const remember = (el: HTMLElement): void => {
     stood = el.scrollTop;
@@ -206,6 +207,10 @@ export function useFeed(o: FeedOptions) {
 
   /** Shows a message; one outside the window is asked from the server, and the window moves to it. */
   async function scrollTo(id: string): Promise<void> {
+    if (apart.value.has(id)) {
+      toBottom();
+      return;
+    }
     let at = messages.value.findIndex(m => m.id === id);
     if (at === -1 && await o.session.around(o.chat(), id)) {
       atBottom.value = false;
@@ -223,7 +228,7 @@ export function useFeed(o: FeedOptions) {
     await nextTick();
     toBottom();
   });
-  watch(() => [messages.value.at(-1)?.id, draft.value?.text.length, draft.value?.steps.length, sends.value.length], async () => {
+  watch(() => [messages.value.at(-1)?.id, draft.value?.text.length, tail.value.at(-1)?.id, tail.value.at(-1)?.state, under.value.length, sends.value.length], async () => {
     if (atBottom.value) {
       await nextTick();
       toBottom();
@@ -267,7 +272,7 @@ export function useFeed(o: FeedOptions) {
     over(() => stop.abort());
   }, { immediate: true });
 
-  return { agent, conversation, draft, sends, messages, list, atBottom, loadingOlder, loadingNewer, away, missed, rows, before, after, measure, stepsOf, byId, loadOlder, loadNewer, toLatest, onScroll, scrollTo, toBottom };
+  return { agent, conversation, draft, tail, under, sends, messages, list, atBottom, loadingOlder, loadingNewer, away, missed, rows, before, after, measure, stepsOf, byId, loadOlder, loadNewer, toLatest, onScroll, scrollTo, toBottom };
 }
 
 /** The commands of the member after "/" in an input: those that start with what is typed, up to `max`. */

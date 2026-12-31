@@ -14,8 +14,8 @@ import './words.js';
 // owner of the agent) may stop it, stop a part or give a running part a word. With `switchable` the list has a switch
 // of the context — the panel of the console; without, it is the list of a project.
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
-const props = withDefaults(defineProps<{ session: Session; context: string; switchable?: boolean }>(), { switchable: false });
-const emit = defineEmits<{ context: [context: string] }>();
+const props = withDefaults(defineProps<{ session: Session; context: string; switchable?: boolean; /** the screen can open the run of a part */ opens?: boolean }>(), { switchable: false, opens: false });
+const emit = defineEmits<{ context: [context: string]; run: [part: { run: number; goal: string }] }>();
 
 const rows = ref<SubagentRow[]>([]);
 const loading = ref(true);
@@ -96,7 +96,9 @@ const PART_COLOR: Record<string, string> = { running: 'text-success', waiting: '
           <li v-for="p in row.parts" :key="p.position" class="flex min-w-0 flex-col gap-0.5" :data-subagent="row.id + ':' + p.position">
             <div class="flex min-w-0 items-center gap-1.5 text-xs">
               <UIcon :name="PART_ICON[p.state] ?? 'i-lucide-bot'" class="shrink-0" :class="PART_COLOR[p.state] ?? 'text-dimmed'" />
-              <span class="min-w-0 flex-1 truncate" :title="p.goal">{{ p.position }}. {{ p.goal }}</span>
+              <!-- spec: brief/client-app.md#ход-субагента (main repository) -->
+              <button v-if="opens && p.run !== null" type="button" class="min-w-0 flex-1 truncate text-start hover:underline" :title="p.goal" data-subagent-open @click="emit('run', { run: p.run, goal: p.goal })">{{ p.position }}. {{ p.goal }}</button>
+              <span v-else class="min-w-0 flex-1 truncate" :title="p.goal">{{ p.position }}. {{ p.goal }}</span>
               <span class="shrink-0 text-dimmed" :data-subagent-state="p.state">{{ p.state }}<template v-if="p.tokens > 0"> · {{ p.tokens }} {{ t('subagents.tokens') }}</template></span>
             </div>
             <p v-if="p.summary" class="line-clamp-3 text-xs text-muted">{{ t('subagents.report') }}: {{ p.summary }}</p>

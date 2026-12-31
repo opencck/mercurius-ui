@@ -1,49 +1,50 @@
 <script setup lang="ts">
-import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed } from 'vue';
-import { namedOf, outcomeOf, summaryOf } from '../console/steps.js';
+import MessageText from '../components/MessageText.js';
+import { partsOfSteps, type OpenPart, type StepPart } from '../console/steps.js';
+import { t } from '../i18n.js';
 import type { Step } from '../state/index.js';
-import '../viewer/words.js';
+import ChatStepsPart from './ChatStepsPart.vue';
 import { fill } from './words.js';
 
-// The steps of a turn in the chat view: one line that counts them, and a card for each that changed something, went out,
-// failed or was allowed by somebody. What is behind them opens in the viewer panel: a card reads nothing by itself and
-// never changes its height.
-// spec: brief/client-app.md#карточки-шагов-в-чате (main repository)
-const props = defineProps<{ steps: Step[]; live?: boolean }>();
-/** null — the steps of the turn, else the step to open */
-const emit = defineEmits<{ open: [step: string | null] }>();
+// The way to an answer in the chat view: each thought of the agent with the actions it led to under it. Of a long way
+// the last parts are seen and the earlier ones are one line that opens in place. What is opened lives in the feed, so a
+// message scrolled away comes back as it was.
+// spec: brief/client-app.md#мысли-агента (main repository)
+const props = defineProps<{
+  steps: Step[]; live?: boolean; opened: ReadonlySet<string>;
+  openLink: (url: string) => void; resolveImage: (src: string) => string | null;
+}>();
+/** `open` — null: the steps of the turn, else the step to open */
+const emit = defineEmits<{ open: [step: string | null]; toggle: [key: string]; part: [part: OpenPart] }>();
 
-const CARDS = 5;
-const ICONS: Readonly<Record<string, string>> = {
-  read: 'i-lucide-file-text', search: 'i-lucide-search', edit: 'i-lucide-file-pen-line', command: 'i-lucide-square-terminal', send: 'i-lucide-send', delegate: 'i-lucide-users',
-};
-const failed = computed(() => props.steps.filter(s => s.state === 'failed').length);
-const running = computed(() => (props.live === true ? props.steps.findLast(s => s.state === 'running') ?? null : null));
-const text = (s: Step): string => {
-  const call = namedOf(s);
-  return call === null ? s.title : call.target === '' ? call.name : `${call.name}(${call.target})`;
-};
-const summary = computed(() => (running.value === null ? summaryOf(props.steps) : `${text(running.value)} · ${fill('steps', { n: props.steps.length })}`));
-const told = computed(() => props.steps.filter(s => s.info !== undefined && s.state !== 'running' && (!s.info.fold || s.state === 'failed')));
+/** parts seen without a press */
+const SHOWN = 3;
+/** a thought longer than this shows its beginning: the lines, and the letters of about as many */
+const LINES = 6;
+const LETTERS = 480;
+
+const parts = computed(() => partsOfSteps(props.steps));
+const earlier = computed(() => (parts.value.length > SHOWN ? parts.value.slice(0, -SHOWN) : []));
+const key = computed(() => 'earlier:' + (props.steps[0]?.id ?? ''));
+const all = computed(() => earlier.value.length === 0 || props.opened.has(key.value));
+const shown = computed(() => (all.value ? parts.value : parts.value.slice(-SHOWN)));
+const words = (p: StepPart): string => p.thought?.info?.text ?? '';
+const long = (p: StepPart): boolean => words(p).length > LETTERS || words(p).split('\n').length > LINES;
+const whole = (p: StepPart): boolean => !long(p) || props.opened.has('thought:' + p.id);
 </script>
 
 <template>
-  <div class="mb-2 space-y-1 text-xs" data-chat-steps>
-    <button type="button" class="flex max-w-full items-center gap-1.5 rounded text-muted hover:text-highlighted" data-chat-steps-summary @click="emit('open', null)">
-      <UIcon :name="running !== null ? 'i-lucide-loader-circle' : 'i-lucide-list-checks'" class="shrink-0" :class="running !== null ? 'animate-spin' : ''" />
-      <span class="truncate">{{ summary }}</span>
-      <span v-if="failed > 0" class="shrink-0 text-error" data-chat-steps-failed>· {{ fill('chat.failed', { n: failed }) }}</span>
-      <UIcon name="i-lucide-chevron-right" class="shrink-0" />
+  <div class="mb-2 space-y-2" data-chat-way>
+    <button v-if="earlier.length > 0" type="button" class="text-xs text-muted hover:text-highlighted" :aria-expanded="all" data-chat-earlier @click="emit('toggle', key)">
+      {{ all ? '▾' : '▸' }} {{ fill('chat.earlier', { t: earlier.filter(p => p.thought !== null).length, n: earlier.reduce((n, p) => n + p.actions.length, 0) }) }}
     </button>
-    <button
-      v-for="s in told.slice(0, CARDS)" :key="s.id" type="button" class="flex w-full min-w-0 items-center gap-1.5 rounded border border-default bg-default px-2 py-1 text-start hover:border-accented hover:bg-accented"
-      :title="text(s)" :data-chat-step="s.id" :data-state="s.state" @click="emit('open', s.id)"
-    >
-      <UIcon :name="s.state === 'failed' ? 'i-lucide-circle-x' : ICONS[s.info!.kind] ?? 'i-lucide-wrench'" class="shrink-0" :class="s.state === 'failed' ? 'text-error' : 'text-muted'" />
-      <span class="min-w-0 truncate font-mono">{{ text(s) }}</span>
-      <span v-if="outcomeOf(s) !== ''" class="ms-auto max-w-[50%] shrink-0 truncate" :class="s.state === 'failed' ? 'text-error' : 'text-muted'">{{ outcomeOf(s) }}</span>
-    </button>
-    <button v-if="told.length > CARDS" type="button" class="text-muted hover:text-highlighted" data-chat-steps-more @click="emit('open', null)">{{ fill('chat.moreSteps', { n: told.length - CARDS }) }}</button>
+    <div v-for="p in shown" :key="p.id" class="space-y-1" data-chat-part>
+      <div v-if="words(p) !== ''" class="text-sm text-muted" data-chat-thought>
+        <div :class="whole(p) ? '' : 'line-clamp-6'"><MessageText :text="words(p)" :open-link="openLink" :resolve-image="resolveImage" /></div>
+        <button v-if="long(p)" type="button" class="text-xs hover:text-highlighted" :aria-expanded="whole(p)" data-chat-thought-more @click="emit('toggle', 'thought:' + p.id)">{{ t(whole(p) ? 'console.less' : 'chat.thoughtMore') }}</button>
+      </div>
+      <ChatStepsPart v-if="p.actions.length > 0" :steps="p.actions" :live="live" @open="emit('open', $event)" @part="emit('part', $event)" />
+    </div>
   </div>
 </template>

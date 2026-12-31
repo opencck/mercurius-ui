@@ -19,13 +19,13 @@ import type { Images } from '../app/images.js';
 import ContextSelect from '../chat/ContextSelect.vue';
 import ModelMenu from '../chat/ModelMenu.vue';
 import type { Session } from '../app/session.js';
-import type { Viewer } from '../app/viewer.js';
+import { partTarget, stepsTarget, type Viewer } from '../app/viewer.js';
 import { projectName } from '../app/sidebar.js';
 import MessageText from '../components/MessageText.js';
 import { copyText } from '../app/copy.js';
 import { t } from '../i18n.js';
 import type { ChatMessage, FileRef } from '../protocol/index.js';
-import { own, turnGoing, turnStatus } from '../state/index.js';
+import { isThought, own, turnGoing, turnStatus, type Step } from '../state/index.js';
 import { fill } from '../chat/words.js';
 import ConsoleMessage from './ConsoleMessage.vue';
 import ConversationBar from '../chat/ConversationBar.vue';
@@ -37,7 +37,7 @@ import { useRecall } from '../app/recall.js';
 import { canCapture } from '../app/camera.js';
 import { canRecord, createRecorder, type Recording } from '../app/recorder.js';
 import { conversationOptions, useSettings, type ConsoleAction } from '../settings/index.js';
-import { shortCount, spentOf, stepRows } from './steps.js';
+import { partsGoing, shortCount, spentOf, stepRows, type OpenPart } from './steps.js';
 import './words.js';
 
 // One chat as a terminal session in the manner of Claude Code: the feed of messages (ConsoleMessage) on black, the
@@ -76,7 +76,7 @@ const emit = defineEmits<{ zoom: [] }>();
 const GUESS = 64;
 
 const feed = useFeed({ session: props.session, chat: () => props.chat, guess: GUESS });
-const { agent, conversation, draft, sends, messages, list, away, missed, rows, before, after, measure, stepsOf, byId, toLatest, onScroll } = feed;
+const { agent, conversation, draft, tail, under, sends, messages, list, away, missed, rows, before, after, measure, stepsOf, byId, toLatest, onScroll } = feed;
 const me = computed(() => agent.value.member?.id ?? null);
 const online = computed(() => agent.value.connection === 'online');
 const status = computed(() => turnStatus(conversation.value));
@@ -153,8 +153,8 @@ onUnmounted(() => drop.stop());
 // what is opened in each message (folded steps, long text, files), kept here: a line scrolled away comes back as it was
 const opened = ref<Record<string, ReadonlySet<string>>>({});
 const NONE: ReadonlySet<string> = new Set();
-/** the place of the steps of the turn that goes on */
-const live = computed(() => 'live:' + (draft.value?.id ?? ''));
+/** what is opened of the steps: one set, so a step that moves from the tail to its message stays as it was */
+const STEPS = 'steps';
 const detailOf = (step: number) => props.session.stepDetail(props.chat, step);
 // the turn that goes on: its time and its step, and for who sees the spend what the models wrote and what it took
 // spec: brief/client-app.md#токены-хода (main repository)
@@ -166,7 +166,7 @@ onUnmounted(() => clearInterval(clock));
 const exact = (n: number): string => n.toLocaleString('en').replaceAll(',', ' ');
 const turn = computed(() => {
   const told = info.value?.turn ?? null;
-  const step = told?.steps ?? draft.value?.steps.length ?? 0;
+  const step = told?.steps ?? tail.value.filter(s => !isThought(s)).length;
   return [
     ...(conversation.value.since === null ? [] : [spentOf(now.value - conversation.value.since)]),
     ...(step === 0 ? [] : [fill('console.turnStep', { n: step })]),
@@ -180,7 +180,8 @@ const turnHint = computed(() => {
   return told?.written === undefined || told.tokens === 0 ? undefined : fill('console.turnHint', { written: exact(told.written), spent: exact(told.tokens) });
 });
 const openedOf = (id: string): ReadonlySet<string> => (Object.hasOwn(opened.value, id) ? opened.value[id]! : NONE);
-const openSteps = (message: string | null, stream: string | null, focus: string): void => props.viewer?.open({ kind: 'steps', chat: props.chat, message, stream, focus });
+const openSteps = (message: string | null, steps: Step[], focus: string): void => props.viewer?.open(stepsTarget(props.session, props.chat, message, steps, focus));
+const openPart = (part: OpenPart): void => props.viewer?.open(partTarget(props.chat, part));
 const walker = historyWalker(() => props.history.of(props.chat));
 const { suggestions, chosen, choose, key: suggestKey, enter: suggestEnter } = useCommands(props.session, text);
 // spec: brief/client-app.md#подсказка-следующего-сообщения (main repository)
@@ -224,22 +225,27 @@ function toggle(id: string, key: string): void {
   opened.value = { ...opened.value, [id]: next };
 }
 
-/** Opens or folds the last folded steps of the feed, as Ctrl+O does in a terminal agent. */
+/** Opens the subagent that works, when it is one; else opens or folds the last folded steps of the feed, as Ctrl+O does in a terminal agent. */
 function toggleLast(): void {
-  const fold = (id: string, steps: Parameters<typeof stepRows>[0], live: boolean): boolean => {
+  const parts = partsGoing([...[...stepsOf.value.values()].flat(), ...tail.value]);
+  if (parts.length === 1 && props.viewer !== undefined) {
+    openPart(parts[0]!);
+    return;
+  }
+  const fold = (steps: Step[], live: boolean): boolean => {
     const last = stepRows(steps, live).filter(r => r.kind === 'fold').at(-1);
     if (last?.kind === 'fold') {
-      toggle(id, last.id);
+      toggle(STEPS, last.id);
       return true;
     }
     return false;
   };
-  if (draft.value !== null && fold(live.value, draft.value.steps, true)) {
+  if (fold(tail.value, going.value === 'working')) {
     return;
   }
   for (const m of [...messages.value].reverse()) {
     const steps = stepsOf.value.get(m.id);
-    if (steps !== undefined && fold(m.id, steps, false)) {
+    if (steps !== undefined && fold(steps, false)) {
       return;
     }
   }
@@ -405,7 +411,7 @@ defineExpose({ focus: () => {
 
 // the right button on a line: copy the message, quote the selection (or the message) into the input
 useMenu(root, (target) => {
-  const m = target.message === null ? undefined : messages.value.find(x => x.id === target.message!.id);
+  const m = target.message === null ? undefined : byId.value.get(target.message.id);
   if (m === undefined) {
     return [];
   }
@@ -489,27 +495,37 @@ function onKey(e: KeyboardEvent): void {
     <div v-if="drop.dragging.value" class="pointer-events-none absolute inset-1 z-30 flex items-center justify-center rounded border-2 border-dashed border-primary bg-default/80 text-sm" data-drop-zone>{{ t('dropHere') }}</div>
     <div ref="list" class="min-h-0 flex-1 overflow-y-auto px-3 py-2" data-console-feed @scroll.passive="onScroll" @click="onFeedClick">
       <p v-if="typeof conversation.older === 'number'" class="mb-2 text-dimmed">…</p>
-      <p v-if="conversation.older !== undefined && messages.length === 0 && draft === null" class="text-dimmed">{{ t('noMessages') }}</p>
+      <p v-if="conversation.older !== undefined && messages.length === 0 && draft === null && tail.length === 0 && under.length === 0" class="text-dimmed">{{ t('noMessages') }}</p>
       <div :style="{ height: before + 'px' }" aria-hidden="true" />
       <div v-for="row in rows" :key="String(row.key)" :ref="measure" :data-index="row.index" class="pb-[1lh]" :data-message-id="messages[row.index]!.id" data-console-line>
         <template v-for="m in [messages[row.index]!]" :key="m.id">
           <ConsoleMessage
             :message="m" :chat="chat" :mine="mine(m)" :group="group" :steps="stepsOf.get(m.id) ?? []" :replied="m.replyTo === null ? null : byId.get(m.replyTo) ?? null"
             :follows="m.replyTo !== null && messages[row.index - 1]?.id === m.replyTo"
-            :detail-of="detailOf" :cards="buttons" :can-press="online" :picked="m.id === messages.at(-1)!.id ? picked : null" :opened="openedOf(m.id)"
+            :detail-of="detailOf" :cards="buttons" :can-press="online" :picked="m.id === messages.at(-1)!.id ? picked : null" :opened="openedOf(m.id)" :opened-steps="openedOf(STEPS)"
             :images="images" :open-link="openLink" :resolve-image="resolveImage" :download="download"
-            @toggle="toggle(m.id, $event)" @press="session.press(chat, m.id, $event)" @view="viewer?.open({ kind: 'file', chat, file: $event })" @whole="openSteps(m.id, null, $event)"
+            @toggle="toggle(m.id, $event)" @toggle-step="toggle(STEPS, $event)" @press="session.press(chat, m.id, $event)" @view="viewer?.open({ kind: 'file', chat, file: $event })" @whole="openSteps(m.id, stepsOf.get(m.id) ?? [], $event)" @part="openPart"
           />
         </template>
       </div>
       <div :style="{ height: after + 'px' }" aria-hidden="true" />
       <!-- a turn with no step and no text yet takes no room: the line of the turn below says it runs -->
-      <div v-if="draft !== null && !away && (draft.steps.length > 0 || draft.text !== '')" class="space-y-1 pb-[1lh]" data-console-draft>
-        <ConsoleSteps v-if="draft.steps.length > 0" :steps="draft.steps" live :detail-of="detailOf" :opened="openedOf(live)" @toggle="toggle(live, $event)" @whole="openSteps(null, draft.id, $event)" />
-        <div v-if="draft.text !== ''" class="m-line">
+      <div v-if="!away && (tail.length > 0 || (draft !== null && draft.text !== ''))" class="space-y-1 pb-[1lh]" data-console-draft>
+        <ConsoleSteps v-if="tail.length > 0" :steps="tail" :live="going === 'working'" :detail-of="detailOf" :opened="openedOf(STEPS)" :open-link="openLink" :resolve-image="resolveImage" @toggle="toggle(STEPS, $event)" @whole="openSteps(null, tail, $event)" @part="openPart" />
+        <div v-if="draft !== null && draft.text !== ''" class="m-line">
           <span class="m-dot">●</span><MessageText :text="draft.text" streaming :open-link="openLink" :resolve-image="resolveImage" class="min-w-0" />
         </div>
       </div>
+      <!-- spec: brief/client-app.md#порядок-ленты (main repository) — sent during the turn: under the work until the agent reads it -->
+      <template v-if="!away">
+        <div
+          v-for="u in under" :key="u.message.id" class="m-request mb-[1lh] flex gap-2 px-1 opacity-60" :class="mine(u.message) ? '' : 'm-request-other'"
+          :data-message-id="u.message.id" :data-waiting="u.waiting || undefined" data-console-held
+        >
+          <span class="shrink-0 select-none"><span v-if="u.waiting" :title="t('waiting.hint')" :aria-label="t('waiting.hint')" role="img" data-waiting-mark>◷ </span><span v-if="!mine(u.message)" class="m-strong mr-[1ch]">{{ u.message.name }}</span>›</span>
+          <span class="min-w-0">{{ u.message.text }}<span v-if="u.message.files.length > 0" class="m-quiet"> ▤ {{ u.message.files.length }}</span></span>
+        </div>
+      </template>
       <div v-for="p in sends" :key="p.clientId" class="m-request mb-[1lh] flex gap-2 px-1" :class="p.status === 'sending' ? 'opacity-60' : ''" data-console-pending>
         <span class="shrink-0 select-none">›</span>
         <span class="min-w-0">{{ p.text }}<span v-if="(p.files?.length ?? 0) > 0" class="m-quiet"> ▤ {{ p.files!.length }}</span>

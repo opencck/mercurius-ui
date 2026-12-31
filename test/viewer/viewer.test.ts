@@ -24,7 +24,7 @@ function panel(o: { detail?: StepDetail | null; text?: string | Uint8Array; mode
   const view = mount(ViewerPanel, { props: { viewer, session, images, mode: o.mode ?? 'side', download }, global, attachTo: document.body });
   return { session, viewer, view, download };
 }
-const ofSteps = (focus: string | null = null) => ({ kind: 'steps', chat: 'ws:c1', message: 'm1', stream: null, focus }) as const;
+const ofSteps = (focus: string | null = null) => ({ kind: 'steps', chat: 'ws:c1', message: 'm1', focus }) as const;
 const key = (k: string): KeyboardEvent => new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true });
 
 afterEach(() => {

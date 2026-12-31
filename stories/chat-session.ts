@@ -83,8 +83,8 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     daemonAct: () => Promise.resolve({ ok: true, text: 'The daemon «replies» stopped.' }),
     subagents: (context: string) => Promise.resolve({ context, items: [
       { id: 12, status: 'running' as const, stopping: false, secondsLeft: 840, report: '', actions: ['stop' as const], parts: [
-        { position: 1, goal: 'Find new vacancies on hh.ru', state: 'running', summary: '', tokens: 0, actions: ['stop_part' as const, 'steer' as const] },
-        { position: 2, goal: 'Draft the cover letters', state: 'done', summary: 'Three letters drafted.', tokens: 5400, actions: [] },
+        { position: 1, goal: 'Find new vacancies on hh.ru', state: 'running', summary: '', tokens: 0, actions: ['stop_part' as const, 'steer' as const], run: 8 },
+        { position: 2, goal: 'Draft the cover letters', state: 'done', summary: 'Three letters drafted.', tokens: 5400, actions: [], run: 9 },
       ] },
     ] }),
     browserTabs: (context: string) => Promise.resolve({ context, note: '', items: [

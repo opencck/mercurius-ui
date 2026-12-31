@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import ChatFeed from '../src/chat/ChatFeed.vue';
+import ChatSteps from '../src/chat/ChatSteps.vue';
 import ConsoleMessage from '../src/console/ConsoleMessage.vue';
 import ConsoleSteps from '../src/console/ConsoleSteps.vue';
 import { createImages } from '../src/app/images.js';
@@ -97,13 +98,33 @@ export const Feed: StoryObj = {
     setup,
     template: `<div class="m-console min-h-screen space-y-5 p-4">
       <ConsoleMessage v-for="m in messages" :key="m.id" :message="m" chat="c" :mine="m.member === 1" group :steps="stepsOf.get(m.id) ?? []" :replied="byId.get(m.replyTo) ?? null"
-        :detail-of="detailOf" :follows="false" cards can-press :picked="m.id === 'm5' ? 1 : null" :opened="none" :images="images" :open-link="open" :resolve-image="resolve" :download="nothing" />
+        :detail-of="detailOf" :follows="false" cards can-press :picked="m.id === 'm5' ? 1 : null" :opened="none" :opened-steps="none" :images="images" :open-link="open" :resolve-image="resolve" :download="nothing" />
       <ConsoleSteps :steps="steps" :detail-of="detailOf" live :opened="none" />
       <p class="m-line m-status"><span class="m-star">✻</span><span>The agent is working… <span class="m-quiet">(Esc — stop)</span></span></p>
     </div>`,
   }),
 };
 export const FeedInLightTheme: StoryObj = { ...Feed, globals: { theme: 'light' } };
+
+// spec: brief/client-app.md#мысли-агента, brief/client-app.md#ход-субагента (main repository)
+const thought = (id: string, text: string): Step => ({ id, title: 'thought', state: 'done', info: { tool: 'thought', kind: 'thought', target: '', note: '', reason: '', group: '', fold: false, approved: false, detail: null, text } });
+const way: Step[] = [
+  thought('t1', 'First I look where the size is kept.'), ...steps.slice(0, 2), thought('t2', 'It is in `layout.ts`. I give the reading of the docs away and change the size meanwhile.'),
+  step('d1', 'delegate_task(docs)', 'running', { kind: 'delegate', target: '', fold: false, parts: [{ run: 8, goal: 'Read the docs of dockview about sizes', state: 'running' }, { run: null, goal: 'Sum up what was found', state: 'waiting' }, { run: 9, goal: 'Find the old issues', state: 'done' }] }),
+  ...steps.slice(2, 4),
+];
+/** A turn that goes on: thoughts between the actions, the parts of a delegation. */
+export const Way: StoryObj = {
+  render: () => ({
+    components: { ChatSteps, ConsoleSteps },
+    setup: () => ({ ...setup(), way }),
+    template: `<div class="grid grid-cols-2 gap-6 p-4">
+      <div class="m-console p-3"><ConsoleSteps :steps="way" :detail-of="detailOf" live :opened="none" :open-link="open" :resolve-image="resolve" /></div>
+      <ChatSteps :steps="way" live :opened="none" :open-link="open" :resolve-image="resolve" />
+    </div>`,
+  }),
+};
+export const WayInLightTheme: StoryObj = { ...Way, globals: { theme: 'light' } };
 
 /** The same messages in the chat: code and diffs lie on black, the rest is of the theme. */
 export const SameInChat: StoryObj = {
@@ -121,7 +142,7 @@ export const ViewerAtTheSide: StoryObj = {
     components: { ChatFeed, ViewerPanel },
     setup: () => {
       const all = setup();
-      all.viewer.open({ kind: 'steps', chat: 'ws:p1', message: 'm2', stream: null, focus: null });
+      all.viewer.open({ kind: 'steps', chat: 'ws:p1', message: 'm2', focus: null });
       return all;
     },
     template: `<div class="flex h-screen"><div class="flex min-w-0 flex-1 flex-col"><ChatFeed :session="session" :viewer="viewer" chat="ws:p1" group can-write buttons :images="images" :open-link="open" :download="nothing" /></div>

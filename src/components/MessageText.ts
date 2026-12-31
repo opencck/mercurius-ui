@@ -30,9 +30,9 @@ export default defineComponent({
     /** the answer is still coming: its last block may change, so it is not cached */
     streaming: { type: Boolean, default: false },
     /** overrides the handler given by provideRender */
-    openLink: { type: Function as PropType<(url: string) => void>, default: undefined },
+    openLink: { type: Function as PropType<((url: string) => void) | undefined>, default: undefined },
     /** overrides the resolver given by provideRender */
-    resolveImage: { type: Function as PropType<(src: string) => string | null>, default: undefined },
+    resolveImage: { type: Function as PropType<((src: string) => string | null) | undefined>, default: undefined },
   },
   setup(props) {
     const given = inject(RENDER_CONTEXT, {});

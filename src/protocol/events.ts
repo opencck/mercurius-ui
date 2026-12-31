@@ -64,9 +64,17 @@ export type StepState = 'running' | 'done' | 'failed';
  */
 export type StepInfo = {
   tool: string; kind: string; target: string; note: string; reason: string; group: string; fold: boolean; approved: boolean; detail: number | null;
+  /** what the model wrote before its actions, in a step of the kind `thought` (spec: brief/client-app.md#мысли-агента); what a subagent answered, in `report` */
+  text?: string;
+  /** the run the step belongs to; absent — an older agent */
+  run?: number;
+  /** the parts of the work given to subagents (spec: brief/client-app.md#ход-субагента) */
+  parts?: WorkPart[];
 };
+/** A part of a delegation: the run it is opened by (null — not begun), what it is about ('' — not told here), how it goes. */
+export type WorkPart = { run: number | null; goal: string; state: string };
 /** A step of a turn; without `info` it came from a server that tells the title alone. */
-export type Step = { id: string; title: string; state: StepState; info?: StepInfo };
+export type Step = { id: string; title: string; state: StepState; info?: StepInfo; /** the number links name the step by, in the steps of a run */ row?: number };
 
 export type ChatPayload =
   | { type: 'message'; message: ChatMessage }
@@ -77,6 +85,7 @@ export type ChatPayload =
   /** `from` — the seq of its first part: the server joins deltas it has not sent yet, numbered by the last (`seq`) */
   | { type: 'stream.delta'; stream: string; text: string; from: number }
   | { type: 'stream.step'; stream: string; step: string; title: string; state: StepState; info?: StepInfo }
+  | { type: 'step.parts'; step: string; parts: WorkPart[] }
   | { type: 'stream.stop'; stream: string; text: string; message: string | null }
   /** `since` — when the turn began, ISO time; absent — not told */
   | { type: 'status'; status: string; since?: string }
@@ -86,7 +95,9 @@ export type ChatPayload =
   /** the words of a voice of a person's message, recognized by the agent */
   | { type: 'transcript'; message: string; file: string; text: string }
   /** a message sent during a turn waits for the model, or the model has it (spec: brief/client-app.md#отзыв-сообщения) */
-  | { type: 'note'; message: string; state: 'waiting' | 'taken' }
+  /** `moved` — the model took it: it stands after all that was done by then, else where it was sent */
+  | { type: 'note'; message: string; state: 'waiting'; moved?: undefined }
+  | { type: 'note'; message: string; state: 'taken'; moved: boolean }
   | { type: 'typing' };
 
 /** An event of a chat; `seq` — its number in the chat, null for those that carry none (ack, answer, typing). */
@@ -204,7 +215,14 @@ export function decodeMessage(p: Obj, agentName = ''): ChatMessage | null {
 
 const STEP_STATES: ReadonlySet<string> = new Set(['running', 'done', 'failed']);
 
-const MAX_STEPS_OF = 500;
+const MAX_STEPS_OF = 1000;
+const MAX_THOUGHT = 20_000;
+
+const MAX_PARTS = 32;
+
+function workParts(v: unknown): WorkPart[] {
+  return (Array.isArray(v) ? v.slice(0, MAX_PARTS) as unknown[] : []).flatMap(p => (isObj(p) ? [{ run: int(p.run, 1), goal: str(p.goal, 1000) ?? '', state: str(p.state, 20) ?? '' }] : []));
+}
 
 function decodeInfo(p: Obj): StepInfo | null {
   const tool = str(p.tool, 200);
@@ -213,9 +231,12 @@ function decodeInfo(p: Obj): StepInfo | null {
     return null;
   }
   const text = (v: unknown, max: number): string => str(v, max) ?? '';
+  const words = kind === 'thought' || kind === 'report' ? text(p.text, MAX_THOUGHT) : '';
+  const run = int(p.run, 1);
   return {
     tool, kind, target: text(p.target, 1000), note: text(p.note, 200), reason: text(p.reason, 1000), group: text(p.group, 200),
-    fold: p.fold === true, approved: p.approved === true, detail: int(p.detail, 1),
+    fold: p.fold === true, approved: p.approved === true, detail: int(p.detail, 1), ...(words === '' ? {} : { text: words }), ...(run === null ? {} : { run }),
+    ...(p.parts === undefined ? {} : { parts: workParts(p.parts) }),
   };
 }
 
@@ -225,11 +246,12 @@ export function steps(v: unknown): { steps?: Step[] } {
     return {};
   }
   const out: Step[] = [];
-  for (const s of v.slice(0, MAX_STEPS_OF) as unknown[]) {
+  for (const s of v.slice(-MAX_STEPS_OF) as unknown[]) {
     const info = isObj(s) ? decodeInfo(s) : null;
     const step = isObj(s) ? id(s.step) : null;
+    const row = isObj(s) ? int(s.row, 1) : null;
     if (isObj(s) && info !== null && step !== null && typeof s.state === 'string' && STEP_STATES.has(s.state)) {
-      out.push({ id: step, title: info.target === '' ? info.tool : `${info.tool}(${info.target})`, state: s.state as StepState, info });
+      out.push({ id: step, title: info.target === '' ? info.tool : `${info.tool}(${info.target})`, state: s.state as StepState, info, ...(row === null ? {} : { row }) });
     }
   }
   return out.length === 0 ? {} : { steps: out };
@@ -286,6 +308,10 @@ function decodePayload(type: string, p: Obj, seq: number | null): ChatPayload | 
       const info = decodeInfo(p);
       return stream === null || step === null || title === null || state === null ? null : { type, stream, step, title, state, ...(info === null ? {} : { info }) };
     }
+    case 'step.parts': {
+      const step = id(p.step);
+      return step === null || !Array.isArray(p.parts) ? null : { type, step, parts: workParts(p.parts) };
+    }
     case 'stream.stop': {
       const stream = id(p.stream);
       const text = p.text === undefined ? '' : str(p.text, MAX_MESSAGE_TEXT);
@@ -331,7 +357,7 @@ function decodePayload(type: string, p: Obj, seq: number | null): ChatPayload | 
     case 'note': {
       const message = id(p.message);
       const state = p.state === 'waiting' || p.state === 'taken' ? p.state : null;
-      return message === null || state === null ? null : { type, message, state };
+      return message === null || state === null ? null : state === 'waiting' ? { type, message, state } : { type, message, state, moved: p.moved === true };
     }
     case 'typing':
       return { type };

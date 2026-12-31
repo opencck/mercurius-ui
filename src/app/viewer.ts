@@ -7,12 +7,13 @@
 import { shallowRef, type ShallowRef } from 'vue';
 import type { FileRef } from '../protocol/index.js';
 import type { DiffFile } from '../render/diff.js';
+import type { Step } from '../state/index.js';
 
 export type ViewTarget =
-  /** the steps of the turn behind a message, or of the stream that goes on; `focus` — the step to open */
-  | { kind: 'steps'; chat: string; message: string | null; stream: string | null; focus: string | null }
-  /** a run by its number, from a link; it belongs to no chat on the screen */
-  | { kind: 'run'; chat: ''; run: number; focus: number | null }
+  /** the steps over a message, or (null) after the last one; `focus` — the step to open. Of an agent that names no runs */
+  | { kind: 'steps'; chat: string; message: string | null; focus: string | null }
+  /** a run by its number: of a chat, or ('') from a link, which belongs to no chat on the screen; `focus` — the id of a step, or the number a link names it by */
+  | { kind: 'run'; chat: string; run: number; focus: string | number | null; /** what the run is about: a part given to a subagent */ title?: string }
   /** a skill of the agent (no project) or of a project: its text and its files; it belongs to no chat */
   | { kind: 'skill'; chat: ''; project: number | null; name: string }
   /** the files of a context: the tree and the files opened from it; `wanted` — the file to open. It belongs to no chat */
@@ -31,12 +32,21 @@ export interface Viewer {
 }
 
 const same = (a: ViewTarget, b: ViewTarget): boolean => a.kind === b.kind && a.chat === b.chat && (
-  a.kind === 'steps' ? b.kind === 'steps' && a.message === b.message && a.stream === b.stream && a.focus === b.focus
+  a.kind === 'steps' ? b.kind === 'steps' && a.message === b.message && a.focus === b.focus
     : a.kind === 'run' ? b.kind === 'run' && a.run === b.run && a.focus === b.focus
     : a.kind === 'skill' ? b.kind === 'skill' && a.project === b.project && a.name === b.name
     : a.kind === 'explorer' ? b.kind === 'explorer' && a.context === b.context && b.wanted === undefined
     : a.kind === 'code' ? b.kind === 'code' && a.text === b.text
       : b.kind === a.kind && 'file' in b && a.file === b.file);
+
+/** What shows these steps whole: their run, all of it, when the agent names it and reads runs; else they alone. */
+export function stepsTarget(session: { has: (feature: string) => boolean }, chat: string, message: string | null, steps: Step[], focus: string | null): ViewTarget {
+  const run = (steps.find(s => s.id === focus) ?? steps.findLast(s => s.info?.run !== undefined))?.info?.run;
+  return run !== undefined && session.has('runs') ? { kind: 'run', chat, run, focus } : { kind: 'steps', chat, message, focus };
+}
+
+/** The run of a part given to a subagent. spec: brief/client-app.md#ход-субагента (main repository) */
+export const partTarget = (chat: string, part: { run: number; goal: string }): ViewTarget => ({ kind: 'run', chat, run: part.run, focus: null, ...(part.goal === '' ? {} : { title: part.goal }) });
 
 /** A run a link named: the app opens it once it is on line. */
 export type StartRun = { run: number; step: number | null };

@@ -238,9 +238,9 @@ export const unreadBumped = (s: ClientState, id: string, chat: string): ClientSt
     return c === undefined || c.unread >= 99 ? a : { ...a, chats: put(a.chats, chat, { ...c, unread: c.unread + 1 }) };
   });
 
-/** A page of the history: the newest one (`older` false) replaces what the chat showed. */
-export const pageReceived = (s: ClientState, id: string, chat: string, page: HistoryPage, older: boolean): ClientState =>
-  withAgent(s, id, a => settle(withConversation(a, chat, c => pageLoaded(c, page, older)), chat));
+/** A page of the history: the newest one (`older` false) replaces what the chat showed; `asked` — the steps of its tail when it was asked for. */
+export const pageReceived = (s: ClientState, id: string, chat: string, page: HistoryPage, older: boolean, asked?: ReadonlySet<string>): ClientState =>
+  withAgent(s, id, a => settle(withConversation(a, chat, c => pageLoaded(c, page, older, asked)), chat));
 
 /** The page after the row `after` of a chat whose window is away from the end. */
 export const newerReceived = (s: ClientState, id: string, chat: string, page: HistoryPage, after: number): ClientState =>
@@ -252,7 +252,7 @@ export const aroundReceived = (s: ClientState, id: string, chat: string, page: H
 
 /** An event of a chat, once (AppClient numbers them). */
 export const eventReceived = (s: ClientState, id: string, event: ChatEvent, agentName = ''): ClientState =>
-  withAgent(s, id, a => settle(withConversation(a, event.chat, c => eventApplied(c, event, agentName)), event.chat));
+  withAgent(s, id, a => settle(withConversation(a, event.chat, c => eventApplied(c, event, agentName, (own(a.chats, event.chat)?.kind ?? 'private') !== 'private')), event.chat));
 
 /** Messages were asked back: `gone` left the chat, the others wait no more. */
 export const messagesWithdrawn = (s: ClientState, id: string, chat: string, asked: string[], gone: string[]): ClientState =>

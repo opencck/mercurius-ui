@@ -12,6 +12,7 @@ import type { ChatMessage, FileRef, StepDetail } from '../protocol/index.js';
 import type { Step } from '../state/index.js';
 import ConsoleAttachment from './ConsoleAttachment.vue';
 import ConsoleSteps from './ConsoleSteps.vue';
+import type { OpenPart } from './steps.js';
 import './words.js';
 
 // One message as lines of the console: what a person typed on a grey bar after `›` (the name before it when it is not
@@ -37,12 +38,14 @@ const props = defineProps<{
   /** the number typed for a choice, not confirmed yet */
   picked: number | null;
   opened: ReadonlySet<string>;
+  /** what is opened of the steps, one set for the whole pane: a step moves from the tail to its message */
+  openedSteps: ReadonlySet<string>;
   images?: Images | undefined;
   openLink: (url: string) => void;
   resolveImage: (src: string) => string | null;
   download?: ((chat: string, file: FileRef) => void) | null | undefined;
 }>();
-const emit = defineEmits<{ toggle: [key: string]; press: [data: string]; view: [file: FileRef]; whole: [step: string] }>();
+const emit = defineEmits<{ toggle: [key: string]; toggleStep: [key: string]; press: [data: string]; view: [file: FileRef]; whole: [step: string]; part: [part: OpenPart] }>();
 
 /** lines of an answer beyond this fold */
 const LINES_SHOWN = 60;
@@ -64,7 +67,7 @@ const number = (rows: { text: string }[][], r: number, j: number): number => row
 
 <template>
   <div class="space-y-1">
-    <ConsoleSteps v-if="steps.length > 0" :steps="steps" :opened="opened" :detail-of="detailOf" @toggle="emit('toggle', $event)" @whole="emit('whole', $event)" />
+    <ConsoleSteps v-if="steps.length > 0" :steps="steps" :opened="openedSteps" :detail-of="detailOf" :open-link="openLink" :resolve-image="resolveImage" @toggle="emit('toggleStep', $event)" @whole="emit('whole', $event)" @part="emit('part', $event)" />
     <template v-for="(p, i) in parts" :key="i">
       <p v-if="p.kind === 'reply' && (!follows || p.quote !== null)" class="m-line m-quiet" data-console-reply><span>↳</span><span class="truncate">{{ short(p.quote ?? replied?.text ?? '…') }}</span></p>
       <p v-else-if="p.kind === 'text' && person" class="m-request flex gap-2 px-1" :class="mine ? '' : 'm-request-other'" data-console-request>
