@@ -42,7 +42,7 @@ import '../machines/words.js';
 import '../daemons/words.js';
 import PanelMenu from '../panes/PanelMenu.vue';
 import PanelView from '../panes/PanelView.vue';
-import { PANEL_TITLE, filePaneOf, isOwnPane, movedPane, paneKindOf, paneOf, type PaneKind } from '../panes/panes.js';
+import { PANEL_NEEDS, PANEL_TITLE, filePaneOf, isOwnPane, movedPane, paneKindOf, paneOf, type PaneKind } from '../panes/panes.js';
 import ConsoleTab from './ConsoleTab.vue';
 import ProjectMenu from './ProjectMenu.vue';
 import { CONSOLE_COMPONENT, fromDockview, keepActive, paneId, preset, readEnvelope, sameTiling, takes, toDockview, withPane, withZooms, withoutChats, zoomStep, type Envelope, type Preset } from './layout.js';
@@ -814,18 +814,12 @@ const panelsOffered = computed<PaneKind[]>(() => {
   if (agent.value.member === null) {
     return [];
   }
-  const inProject = projectId.value !== null;
-  return [
-    ...(agent.value.features.includes('explorer') ? ['files' as const] : []),
-    ...(agent.value.features.includes('explorer.history') ? ['commits' as const] : []),
-    ...(agent.value.features.includes('jobs') ? ['jobs' as const] : []),
-    ...(agent.value.features.includes('daemons') ? ['daemons' as const] : []),
-    ...(agent.value.features.includes('subagents') ? ['subagents' as const] : []),
-    ...(agent.value.features.includes('machines') ? ['machines' as const] : []),
-    ...(agent.value.features.includes('browser.tabs') ? ['browser' as const] : []),
-    ...(inProject || agent.value.manage.includes('skills') ? ['skills' as const] : []),
-    ...(inProject || agent.value.manage.includes('mcp') ? ['mcp' as const] : []),
-  ];
+  const order: PaneKind[] = ['files', 'commits', 'jobs', 'daemons', 'subagents', 'machines', 'browser', 'skills', 'mcp'];
+  return order.filter((kind) => {
+    const needs = PANEL_NEEDS[kind];
+    // skills and MCP: the server reads them, of a project too, for who has the section
+    return needs === null ? agent.value.manage.includes(kind as 'skills' | 'mcp') : agent.value.features.includes(needs);
+  });
 });
 const menuKinds = computed(() => panelsOffered.value);
 /** the kinds of panel open in this project now */

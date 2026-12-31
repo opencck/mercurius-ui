@@ -83,8 +83,9 @@ const places = computed<Place[]>(() => {
   const p = projectId.value;
   return p === null ? [] : [
     { key: 'p.project', label: t('manage.projectPart'), icon: 'i-lucide-sliders-horizontal', group: 'project', read: { kind: 'project', project: p } },
-    { key: 'p.skills', label: t('manage.skills'), icon: ICONS.skills!, group: 'project', read: { kind: 'skills', project: p } },
-    { key: 'p.mcp', label: t('manage.mcp'), icon: ICONS.mcp!, group: 'project', read: { kind: 'mcp', project: p } },
+    // the server reads them for who has the section of the agent
+    ...(agent.value.manage.includes('skills') ? [{ key: 'p.skills', label: t('manage.skills'), icon: ICONS.skills!, group: 'project' as const, read: { kind: 'skills' as const, project: p } }] : []),
+    ...(agent.value.manage.includes('mcp') ? [{ key: 'p.mcp', label: t('manage.mcp'), icon: ICONS.mcp!, group: 'project' as const, read: { kind: 'mcp' as const, project: p } }] : []),
   ];
 });
 const listsMachines = computed(() => agent.value.features.includes('machines') && agent.value.member !== null);

@@ -3,9 +3,10 @@ import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import DaemonsList from '../../src/daemons/DaemonsList.vue';
 import { useLang } from '../../src/i18n.js';
+import PanelView from '../../src/panes/PanelView.vue';
 import { isPanel, paneContextOf, paneKindOf, paneOf } from '../../src/panes/panes.js';
 import { decodeDaemons, decodeNotice, type DaemonRow } from '../../src/protocol/index.js';
-import { noticeReceived } from '../../src/state/index.js';
+import { helloReceived, noticeReceived } from '../../src/state/index.js';
 import { fakeSession } from '../chat/fake-session.js';
 
 const global = { plugins: [ui] };
@@ -36,6 +37,21 @@ describe('the daemons of the app', () => {
     expect(paneKindOf('ws:p5')).toBeNull();
     expect(isPanel('mcp:evil')).toBe(false);
     expect(paneContextOf(paneOf('daemons', 'project:3'))).toBe('project:3');
+  });
+
+  // spec: brief/client-app.md#группы-возможностей (main repository)
+  it('says that the service is off, and shows the list when it is back', async () => {
+    expect(decodeNotice('agent.changed', {})).toEqual({ type: 'agent.changed' });
+    const session = fakeSession({ chats: [], features: ['jobs'] });
+    const view = mount(PanelView, { props: { session, chat: 'daemons:project:3' }, global, attachTo: document.body });
+    await flushPromises();
+    expect(view.find('[data-panel-off]').exists()).toBe(true);
+    expect(session.calls.daemons).not.toHaveBeenCalled();
+    const a = session.agent.value;
+    session.state.value = helloReceived(session.state.value, session.state.value.current!, { protocol: 1, epoch: 'e', member: a.member!, messengers: [], limits: a.limits!, rights: a.rights, features: ['daemons'], manage: [] });
+    await flushPromises();
+    expect(view.find('[data-panel-off]').exists()).toBe(false);
+    expect(session.calls.daemons).toHaveBeenCalled();
   });
 
   // spec: brief/client-app.md#события-панелей (main repository)

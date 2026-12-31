@@ -13,6 +13,13 @@ export type PaneKind = (typeof PANE_KINDS)[number];
 export const PANEL_TITLE: Record<PaneKind, string> = { jobs: 'jobs.title', daemons: 'daemons.title', skills: 'panes.skills', mcp: 'panes.mcp', subagents: 'subagents.title', browser: 'browserTabs.title', machines: 'machines.title', files: 'files.title', commits: 'commits.title' };
 export const PANEL_ICON: Record<PaneKind, string> = { jobs: 'i-lucide-calendar-clock', daemons: 'i-lucide-cog', skills: 'i-lucide-book-open', mcp: 'i-lucide-plug', subagents: 'i-lucide-git-fork', browser: 'i-lucide-app-window', machines: 'i-lucide-monitor', files: 'i-lucide-folder-tree', commits: 'i-lucide-git-commit-horizontal' };
 
+/**
+ * What the server has to offer for a panel to be of use; without it the panel is not in the menu, and an open one says
+ * that the service is off. Skills and MCP are of the core, their right is in the sections of management.
+ * spec: brief/client-app.md#группы-возможностей (main repository)
+ */
+export const PANEL_NEEDS: Record<PaneKind, string | null> = { jobs: 'jobs', daemons: 'daemons', skills: null, mcp: null, subagents: 'subagents', browser: 'browser.tabs', machines: 'machines', files: 'explorer', commits: 'explorer.history' };
+
 const PANE = /^(jobs|daemons|skills|mcp|subagents|browser|machines|files|commits):(member:\d{1,10}|global|project:\d{1,10})$/;
 
 /** The kind of a panel, or null — the pane is a chat. */

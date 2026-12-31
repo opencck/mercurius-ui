@@ -366,6 +366,12 @@ export function createSession(options: SessionOptions): Session {
     error.value = messageOf(e);
   };
   const has = (feature: string): boolean => agent.value.features.includes(feature);
+  async function refreshFeatures(): Promise<void> {
+    const hello = await client.refreshHello().catch(() => null);
+    if (hello !== null) {
+      apply(s => helloReceived(s, AGENT, hello));
+    }
+  }
   /** when the page of each chat was read last; forgotten when the link is down, since events were missed then */
   const loadedAt = new Map<string, number>();
   /** the header of each chat read a moment ago, and a reading going now: asked again, it is not asked twice */
@@ -421,6 +427,9 @@ export function createSession(options: SessionOptions): Session {
         apply(s => noticeReceived(s, AGENT, notice));
         if (notice.type === 'chats.changed') {
           void refreshChats();
+        }
+        if (notice.type === 'agent.changed') {
+          void refreshFeatures();
         }
         if (notice.type === 'projects.changed') {
           void refreshProjects();
@@ -1103,12 +1112,7 @@ export function createSession(options: SessionOptions): Session {
         return client.speechText(ticket.file, model);
       });
     },
-    async refreshFeatures() {
-      const hello = await client.refreshHello().catch(() => null);
-      if (hello !== null) {
-        apply(s => helloReceived(s, AGENT, hello));
-      }
-    },
+    refreshFeatures,
     async dictationModels() {
       if (!has('dictation.models')) {
         return null;

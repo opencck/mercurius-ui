@@ -276,7 +276,7 @@ export const noticeReceived = (s: ClientState, id: string, notice: Notice): Clie
       const key = notice.kind + ':' + notice.context;
       return { ...a, panels: { ...a.panels, [key]: (a.panels[key] ?? 0) + 1 } };
     }
-    if (notice.type === 'projects.changed') {
+    if (notice.type === 'projects.changed' || notice.type === 'agent.changed') {
       // the session reads the list again: nothing here to keep
       return a;
     }

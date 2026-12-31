@@ -14,7 +14,7 @@ import type { FileRef } from '../protocol/index.js';
 import SubagentsList from '../subagents/SubagentsList.vue';
 import ManagePanel from './ManagePanel.vue';
 import PanelFrame from './PanelFrame.vue';
-import { PANEL_TITLE, filePaneOf, isPanel, paneContextOf, paneKindOf } from './panes.js';
+import { PANEL_NEEDS, PANEL_TITLE, filePaneOf, isPanel, paneContextOf, paneKindOf } from './panes.js';
 import '../browser/words.js';
 import '../daemons/words.js';
 import '../machines/words.js';
@@ -40,6 +40,11 @@ const file = computed(() => filePaneOf(props.chat));
 
 const kind = computed(() => paneKindOf(props.chat) ?? 'jobs');
 const context = computed(() => paneContextOf(props.chat));
+// the pane stays where it is: a service that came back shows its list again
+const off = computed(() => {
+  const needs = PANEL_NEEDS[kind.value];
+  return needs !== null && props.session.agent.value.member !== null && !props.session.agent.value.features.includes(needs);
+});
 </script>
 
 <template>
@@ -47,7 +52,8 @@ const context = computed(() => paneContextOf(props.chat));
     <FilePaneView v-if="file !== null" class="m-console min-h-0 flex-1" :session="session" :file="file" :images="images" :download="download" :focus="focus === true" :current="current" :beside="beside === true" @open="(pane, how) => emit('file', pane, how)" />
     <p v-else-if="!isPanel(chat)" class="p-4 text-sm text-muted" data-pane-later>{{ t('files.later') }}</p>
     <PanelFrame v-else class="min-h-0 flex-1" :session="session" :kind="kind" :context="context" :title="t(PANEL_TITLE[kind])" @context="emit('context', $event)">
-      <FilesPanel v-if="kind === 'files'" :session="session" :context="context" :current="current" :download="download" :beside="beside === true" @drag="(pane, e) => emit('drag', pane, e)" @open="(pane, how) => emit('file', pane, how)" />
+      <p v-if="off" class="p-4 text-sm text-muted" role="status" data-panel-off>{{ t('panes.off') }}</p>
+      <FilesPanel v-else-if="kind === 'files'" :session="session" :context="context" :current="current" :download="download" :beside="beside === true" @drag="(pane, e) => emit('drag', pane, e)" @open="(pane, how) => emit('file', pane, how)" />
       <HistoryPanel v-else-if="kind === 'commits'" :session="session" :context="context" :current="current" :beside="beside === true" @open="(pane, how) => emit('file', pane, how)" />
       <JobsList v-else-if="kind === 'jobs'" :session="session" :context="context" />
       <BrowserTabsList v-else-if="kind === 'browser'" :session="session" :context="context" />

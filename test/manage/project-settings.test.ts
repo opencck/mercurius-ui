@@ -121,7 +121,7 @@ describe('the management screen', () => {
     const session = fakeSession({ chats: [], projects: [{ id: 3, name: 'Site', goal: '', status: 'active', access: 'own' }, { id: 4, name: 'Shop', goal: '', status: 'active', access: 'own' }], manage: ['members'] });
     const view = mount(ManageScreen, { props: { session, openLink: () => undefined, placeStore: place }, global, attachTo: document.body });
     await flushPromises();
-    expect(view.findAll('[data-manage-place]').map(b => b.attributes('data-manage-place'))).toEqual(['p.project', 'p.skills', 'p.mcp', 'a.members']);
+    expect(view.findAll('[data-manage-place]').map(b => b.attributes('data-manage-place'))).toEqual(['p.project', 'a.members']);
     expect(session.calls.projectPage).toHaveBeenCalledWith(3);
     expect(view.find('[data-project-settings]').exists()).toBe(true);
     view.findAllComponents(PickButton).find(p => (p.props() as { name?: string }).name === 'manage-project-wide')!.vm.$emit('choose', '4');

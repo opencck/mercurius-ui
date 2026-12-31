@@ -105,6 +105,8 @@ export type ChatEvent = ChatPayload & { chat: string; seq: number | null };
 
 export type Notice =
   | { type: 'chats.changed' }
+  /** a service of the agent came up or fell: ask the hello again (spec: brief/client-app.md#группы-возможностей) */
+  | { type: 'agent.changed' }
   /** the projects the member sees changed: one created, deleted, renamed, given or taken away */
   | { type: 'projects.changed' }
   /** the model or the effort chosen for a chat changed, here or anywhere: read its header again */
@@ -396,6 +398,9 @@ const PANEL_EVENTS: Record<string, 'daemons' | 'subagents' | 'browser' | 'skills
 };
 
 export function decodeNotice(method: string, params: unknown): Notice | null {
+  if (method === 'agent.changed') {
+    return { type: 'agent.changed' };
+  }
   if (method === 'chats.changed') {
     return { type: 'chats.changed' };
   }
