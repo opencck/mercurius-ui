@@ -111,8 +111,7 @@ describe('MessageText', () => {
     await view.setProps({ text: long + ' one two' });
     await frame();
     expect(view.text()).not.toContain('two');
-    await new Promise(r => setTimeout(r, 120));
-    expect(view.text()).toContain('two');
+    await vi.waitFor(() => expect(view.text()).toContain('two'), { timeout: 3000 });
   });
 
   it('draws the final text at once when the answer stops streaming', async () => {

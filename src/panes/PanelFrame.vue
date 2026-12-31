@@ -16,7 +16,7 @@ const only = (id: string): boolean => (props.kind === 'skills' ? !id.startsWith(
 <template>
   <div class="flex h-full min-h-0 flex-col bg-default" :data-panel-frame="kind">
     <!-- the tree of files and the list of commits scroll by themselves -->
-    <div class="min-h-0 flex-1 overflow-x-hidden" :class="kind === 'files' || kind === 'commits' ? 'm-console' : 'overflow-y-auto p-2'">
+    <div class="min-h-0 flex-1 overflow-x-hidden" :class="kind === 'files' || kind === 'commits' ? 'm-console' : 'overflow-y-auto p-2' + (kind === 'browser' ? ' [container-type:size]' : '')">
       <slot />
     </div>
     <div class="m-pane-foot border-t border-default" data-panel-status>

@@ -162,7 +162,8 @@ async function act(row: BrowserTabRow, action: BrowserTabAction): Promise<void> 
           <TabPicture :session="session" :context="context" :tab="row" :stamp="readAt" />
         </button>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p class="truncate text-sm font-medium" :title="row.title">{{ titleOf(row) }}</p>
+          <button v-if="row.watch" type="button" tabindex="-1" class="w-fit max-w-full cursor-pointer truncate text-start text-sm font-medium hover:text-primary" :title="row.title" data-browser-open-title @click="watched = row.id">{{ titleOf(row) }}</button>
+          <p v-else class="truncate text-sm font-medium" :title="row.title">{{ titleOf(row) }}</p>
           <a v-if="siteOf(row)" :data-href="row.url" class="truncate font-mono text-xs text-dimmed" :title="row.url">{{ siteOf(row) }}</a>
           <p v-if="running(row)" class="flex min-w-0 items-center gap-1 text-xs text-primary" data-browser-tab-working>
             <UIcon name="i-lucide-loader-circle" class="shrink-0 animate-spin" /><span class="truncate">{{ opName(running(row)!.op) }}</span>

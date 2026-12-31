@@ -45,6 +45,16 @@ afterEach(() => {
 
 // spec: brief/internet.md#управление-вкладкой (main repository)
 describe('a tab a person acts in', () => {
+  it('opens by its name too, and is shown whole in the pane', async () => {
+    const { w } = await opened(live());
+    expect(w.get('[data-tab-view]').attributes('style')).toContain('100cqh');
+    await w.get('[data-browser-back]').trigger('click');
+    expect(w.find('[data-tab-view]').exists()).toBe(false);
+    await w.get('[data-browser-open-title]').trigger('click');
+    await flushPromises();
+    expect(w.find('[data-tab-live]').exists()).toBe(true);
+  });
+
   it('is watched without control till a press, which goes to the page', async () => {
     const { session, w, sent } = await opened(live());
     expect(session.calls.browserFrame.mock.calls[0]!.slice(0, 3)).toEqual([AT, expect.stringMatching(/^[a-z0-9]+$/), false]);

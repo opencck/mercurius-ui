@@ -398,6 +398,8 @@ function save(): void {
     props.download?.(chatOfTab(at), { name: file.value.name, size: file.value.size, mime: null, file: file.value.guid });
   }
 }
+// the whole page is seen at once: its height is that of the pane (of the window where no pane is) without the lines around it
+const fits = computed(() => (filled.value ? 'calc((100vh - 7rem) * 1280 / 900)' : 'max(28rem, calc((100cqh - 11rem) * 1280 / 900))'));
 const canFill = typeof document !== 'undefined' && document.fullscreenEnabled === true;
 const filled = ref(false);
 const onFill = (): void => { filled.value = document.fullscreenElement === root.value; };
@@ -460,8 +462,8 @@ onUnmounted(() => {
     </form>
     <div
       ref="view" tabindex="0" role="application" :aria-label="t('browserTabs.page') + (state?.title ? ': ' + state.title : '')" data-tab-view
-      class="relative w-full overflow-hidden rounded border bg-elevated outline-none focus-visible:ring-2 focus-visible:ring-primary" :class="[control ? 'touch-none border-primary' : 'border-default', filled ? 'm-auto max-h-full' : '']"
-      style="aspect-ratio: 1280 / 900" :style="{ cursor: control ? state?.cursor : 'pointer', maxWidth: filled ? 'calc((100vh - 7rem) * 1280 / 900)' : undefined }"
+      class="relative w-full overflow-hidden rounded border bg-elevated outline-none focus-visible:ring-2 focus-visible:ring-primary" :class="[control ? 'touch-none border-primary' : 'border-default', filled ? 'm-auto max-h-full' : 'mx-auto']"
+      style="aspect-ratio: 1280 / 900" :style="{ cursor: control ? state?.cursor : 'pointer', maxWidth: fits }"
       @mousedown="onDown" @mousemove="onMove" @contextmenu.prevent.stop @keydown.enter.self.prevent="take(true)"
     >
       <div ref="sheet" class="absolute inset-0 origin-top-left" :style="{ transform: `translate(${String(zoom.x)}px, ${String(zoom.y)}px) scale(${String(zoom.scale)})` }">
