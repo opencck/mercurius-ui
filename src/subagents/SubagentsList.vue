@@ -5,12 +5,14 @@ import UInput from '@nuxt/ui/components/Input.vue';
 import { onMounted, ref, watch } from 'vue';
 import type { Session } from '../app/session.js';
 import { t } from '../i18n.js';
+import { partState } from '../console/steps.js';
 import PaneContext from '../panes/PaneContext.vue';
 import type { SubagentAction, SubagentRow } from '../protocol/index.js';
 import './words.js';
 
-// The subagents of one context: the background delegations of its conversations — those running and those of the
-// last week — each with its parts (the goal, the state, the summary of the report). Who started a delegation (or an
+// The subagents of one context, those running and those of the last week: the background delegations of its
+// conversations and the parts a turn waited for, told apart by a mark. Each has its parts (the goal, the state, the
+// summary of the report). Who started a delegation (or an
 // owner of the agent) may stop it, stop a part or give a running part a word. With `switchable` the list has a switch
 // of the context — the panel of the console; without, it is the list of a project.
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
@@ -64,9 +66,9 @@ async function act(id: number, action: SubagentAction, position = 0): Promise<vo
   await load();
 }
 
-const minutes = (s: number): string => (s >= 60 ? String(Math.round(s / 60)) + ' min' : String(s) + ' s');
-const PART_ICON: Record<string, string> = { running: 'i-lucide-loader', waiting: 'i-lucide-hourglass', done: 'i-lucide-circle-check', failed: 'i-lucide-circle-alert', stopped: 'i-lucide-circle-stop' };
-const PART_COLOR: Record<string, string> = { running: 'text-success', waiting: 'text-dimmed', done: 'text-success', failed: 'text-error', stopped: 'text-dimmed' };
+const minutes = (s: number): string => (s >= 60 ? String(Math.round(s / 60)) + ' ' + t('subagents.min') : String(s) + ' ' + t('subagents.sec'));
+const PART_ICON: Record<string, string> = { running: 'i-lucide-loader', waiting: 'i-lucide-hourglass', done: 'i-lucide-circle-check', failed: 'i-lucide-circle-alert', limit: 'i-lucide-circle-alert', stopped: 'i-lucide-circle-stop' };
+const PART_COLOR: Record<string, string> = { running: 'text-success', waiting: 'text-dimmed', done: 'text-success', failed: 'text-error', limit: 'text-warning', stopped: 'text-dimmed' };
 </script>
 
 <template>
@@ -80,10 +82,12 @@ const PART_COLOR: Record<string, string> = { running: 'text-success', waiting: '
     <p v-else-if="rows.length === 0" class="text-sm text-dimmed" data-subagents-empty>{{ t('subagents.none') }}</p>
     <p v-if="answer" class="text-xs" :class="answer.ok ? 'text-success' : 'text-error'" role="status" data-subagents-answer>{{ answer.text }}</p>
     <ul class="flex flex-col gap-2">
-      <li v-for="row in rows" :key="row.id" class="flex min-w-0 flex-col gap-1 rounded border border-default px-2 py-1.5" :data-delegation="row.id">
+      <li v-for="row in rows" :key="row.key" class="flex min-w-0 flex-col gap-1 rounded border border-default border-s-2 px-2 py-1.5" :class="row.turn ? 'border-s-primary' : 'border-s-violet-500'" :data-delegation="row.key" :data-delegation-kind="row.turn ? 'turn' : 'background'">
         <div class="flex min-w-0 items-center gap-2">
-          <UIcon name="i-lucide-git-fork" class="shrink-0" :class="row.status === 'running' ? 'text-success' : 'text-dimmed'" />
-          <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ t('subagents.delegation') }} #{{ row.id }}</span>
+          <span class="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium" :title="t(row.turn ? 'subagents.turnHint' : 'subagents.backgroundHint')">
+            <UIcon :name="row.turn ? 'i-lucide-messages-square' : 'i-lucide-git-fork'" class="shrink-0" :class="row.turn ? 'text-primary' : 'text-violet-500'" />
+            <span class="truncate">{{ t(row.turn ? 'subagents.turn' : 'subagents.background') }}<span v-if="!row.turn" class="font-normal text-dimmed"> #{{ row.id }}</span></span>
+          </span>
           <span class="shrink-0 text-xs text-dimmed" :data-delegation-status="row.status">
             {{ row.stopping && row.status === 'running' ? t('subagents.stopping') : t('subagents.status.' + row.status) }}<template v-if="row.status === 'running' && row.secondsLeft > 0"> · {{ t('subagents.left') }} {{ minutes(row.secondsLeft) }}</template>
           </span>
@@ -93,13 +97,13 @@ const PART_COLOR: Record<string, string> = { running: 'text-success', waiting: '
           />
         </div>
         <ul class="flex flex-col gap-1 border-s border-default ps-2">
-          <li v-for="p in row.parts" :key="p.position" class="flex min-w-0 flex-col gap-0.5" :data-subagent="row.id + ':' + p.position">
+          <li v-for="p in row.parts" :key="p.position" class="flex min-w-0 flex-col gap-0.5" :data-subagent="row.key + ':' + p.position">
             <div class="flex min-w-0 items-center gap-1.5 text-xs">
-              <UIcon :name="PART_ICON[p.state] ?? 'i-lucide-bot'" class="shrink-0" :class="PART_COLOR[p.state] ?? 'text-dimmed'" />
+              <UIcon :name="PART_ICON[p.state] ?? 'i-lucide-bot'" class="shrink-0" :class="[PART_COLOR[p.state] ?? 'text-dimmed', p.state === 'running' ? 'animate-spin' : '']" />
               <!-- spec: brief/client-app.md#ход-субагента (main repository) -->
               <button v-if="opens && p.run !== null" type="button" class="min-w-0 flex-1 truncate text-start hover:underline" :title="p.goal" data-subagent-open @click="emit('run', { run: p.run, goal: p.goal })">{{ p.position }}. {{ p.goal }}</button>
               <span v-else class="min-w-0 flex-1 truncate" :title="p.goal">{{ p.position }}. {{ p.goal }}</span>
-              <span class="shrink-0 text-dimmed" :data-subagent-state="p.state">{{ p.state }}<template v-if="p.tokens > 0"> · {{ p.tokens }} {{ t('subagents.tokens') }}</template></span>
+              <span class="shrink-0 text-dimmed" :data-subagent-state="p.state">{{ partState(p) }}<template v-if="p.tokens > 0"> · {{ p.tokens }} {{ t('subagents.tokens') }}</template></span>
             </div>
             <p v-if="p.summary" class="line-clamp-3 text-xs text-muted">{{ t('subagents.report') }}: {{ p.summary }}</p>
             <div v-if="p.actions.length > 0" class="flex flex-wrap items-center gap-1">
@@ -114,7 +118,8 @@ const PART_COLOR: Record<string, string> = { running: 'text-success', waiting: '
             </form>
           </li>
         </ul>
-        <p v-if="row.report" class="line-clamp-3 text-xs text-muted">{{ t('subagents.report') }}: {{ row.report }}</p>
+        <!-- the parts say the same when they have their summaries -->
+        <p v-if="row.report && !row.parts.some(p => p.summary !== '')" class="line-clamp-3 text-xs text-muted">{{ t('subagents.report') }}: {{ row.report }}</p>
       </li>
     </ul>
   </div>

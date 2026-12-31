@@ -1,7 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import DaemonsList from '../../src/daemons/DaemonsList.vue';
+import { useLang } from '../../src/i18n.js';
 import { isPanel, paneContextOf, paneKindOf, paneOf } from '../../src/panes/panes.js';
 import { decodeDaemons, decodeNotice, type DaemonRow } from '../../src/protocol/index.js';
 import { noticeReceived } from '../../src/state/index.js';
@@ -92,7 +93,7 @@ describe('the subagents of the app', () => {
     expect(decodeSubagents({ context: 'evil', items: [] })).toBeNull();
     const session = fakeSession({ chats: [] });
     session.calls.subagents.mockResolvedValue({ context: 'project:3', items: [{
-      id: 12, status: 'running', stopping: false, secondsLeft: 840, report: '', actions: ['stop'],
+      key: '12', turn: false, id: 12, status: 'running', stopping: false, secondsLeft: 840, report: '', actions: ['stop'],
       parts: [{ position: 1, goal: 'Найти вакансии', state: 'running', summary: '', tokens: 0, actions: ['stop_part', 'steer'], run: 8 }],
     }] });
     const w = mount(SubagentsList, { props: { session, context: 'project:3', opens: true }, global, attachTo: document.body });
@@ -112,6 +113,29 @@ describe('the subagents of the app', () => {
     expect(session.calls.subagentAct).toHaveBeenCalledWith(12, 'stop', 0, '');
     w.unmount();
   });
+  it('tells the subagents a turn waits for from the background ones, in the language of the app', async () => {
+    useLang('ru');
+    const { default: SubagentsList } = await import('../../src/subagents/SubagentsList.vue');
+    const { decodeSubagents } = await import('../../src/protocol/index.js');
+    const part = (state: string): object => ({ position: 1, goal: 'x', state, summary: '', tokens: 0, actions: [], run: 8 });
+    const row = { status: 'running', stopping: false, secondsLeft: 0, report: '', actions: [] };
+    const got = decodeSubagents({ context: 'member:1', items: [
+      { ...row, id: 0, key: 'k1', parts: [part('running'), { ...part('waiting'), position: 2 }] }, { ...row, id: 0, key: 'k2', status: 'done', parts: [part('limit')] },
+      { ...row, id: 12, secondsLeft: 840, parts: [part('running')] }, { ...row, id: 0, parts: [] },
+    ] })!;
+    expect(got.items.map(i => i.key)).toEqual(['k1', 'k2', '12']);
+    const session = fakeSession({ chats: [] });
+    session.calls.subagents.mockResolvedValue(got);
+    const w = mount(SubagentsList, { props: { session, context: 'member:1', opens: true }, global, attachTo: document.body });
+    await flushPromises();
+    expect(w.findAll('[data-delegation-kind]').map(d => d.attributes('data-delegation-kind'))).toEqual(['turn', 'turn', 'background']);
+    expect(w.get('[data-delegation="k1"]').text()).not.toContain('#');
+    for (const word of ['running', 'waiting', 'limit', ' min']) {
+      expect(w.text()).not.toContain(word);
+    }
+    w.unmount();
+    useLang('en');
+  });
 });
 
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
@@ -122,7 +146,7 @@ describe('the browser tabs of the app', () => {
     expect(decodeBrowserTabs({ context: 'x', items: [] })).toBeNull();
     const session = fakeSession({ chats: [] });
     session.calls.browserTabs.mockResolvedValue({ context: 'project:3', note: '', items: [
-      { id: 't2', name: 'login', holder: 'job:15', handoff: true, idleMinutes: 40, url: 'https://hh.ru/account/login', title: 'Вход', actions: ['close', 'release'] },
+      { who: '', profile: 'main', watch: false, steps: [], id: 't2', name: 'login', holder: 'job:15', handoff: true, idleMinutes: 40, url: 'https://hh.ru/account/login', title: 'Вход', actions: ['close', 'release'] },
     ] });
     const w = mount(BrowserTabsList, { props: { session, context: 'project:3' }, global, attachTo: document.body });
     await flushPromises();
@@ -130,6 +154,41 @@ describe('the browser tabs of the app', () => {
     await w.get('[data-browser-tab="t2"] [data-browser-tab-act="close"]').trigger('click');
     await flushPromises();
     expect(session.calls.browserTabAct).toHaveBeenCalledWith('project:3', 't2', 'close');
+    expect(session.calls.browserShot).not.toHaveBeenCalled();
     w.unmount();
+  });
+  // spec: brief/internet.md#просмотр-вкладки (main repository)
+  it('shows how a tab looks and watches it live till one goes back', async () => {
+    vi.useFakeTimers();
+    const { default: BrowserTabsList } = await import('../../src/browser/BrowserTabsList.vue');
+    const { decodeBrowserShot, decodeBrowserTabs } = await import('../../src/protocol/index.js');
+    expect([decodeBrowserShot({ jpeg: '"><script>', url: 'x' }), decodeBrowserShot(null)]).toEqual([{ jpeg: null, url: 'x' }, null]);
+    const got = decodeBrowserTabs({ context: 'member:1', note: '', items: [{
+      id: 'a1', name: 'main', profile: 'shop', holder: 'chat:7', who: 'Билеты', watch: true, handoff: false, idleMinutes: 0, url: 'https://ya.ru/x', title: '', actions: ['close'],
+      steps: [{ op: 'navigate', ago: 9, host: 'ya.ru', state: 'done' }, { op: 'click', ago: 1, host: 'ya.ru', state: 'running' }, { op: 'BAD' }],
+    }] })!;
+    expect(got.items[0]!.steps).toHaveLength(2);
+    const session = fakeSession({ chats: [] });
+    session.calls.browserTabs.mockResolvedValue(got);
+    const w = mount(BrowserTabsList, { props: { session, context: 'member:1' }, global, attachTo: document.body });
+    await flushPromises();
+    expect(session.calls.browserShot).toHaveBeenLastCalledWith('member:1', 'shop', 'a1', true);
+    expect(w.get('[data-browser-tab-working]').text()).toBe('Click');
+    expect(w.text()).toContain('«Билеты»');
+    await w.get('[data-browser-open]').trigger('click');
+    await flushPromises();
+    expect(session.calls.browserShot).toHaveBeenLastCalledWith('member:1', 'shop', 'a1', false);
+    expect(w.get('[data-tab-live] img').attributes('src')).toBe('data:image/jpeg;base64,/9j/4AAQ');
+    expect(w.findAll('[data-browser-steps] li')).toHaveLength(2);
+    const asked = session.calls.browserShot.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(session.calls.browserShot.mock.calls.length).toBe(asked + 2);
+    await w.get('[data-browser-back]').trigger('click');
+    await vi.advanceTimersByTimeAsync(100);
+    const after = session.calls.browserShot.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(session.calls.browserShot.mock.calls.length).toBe(after);
+    w.unmount();
+    vi.useRealTimers();
   });
 });

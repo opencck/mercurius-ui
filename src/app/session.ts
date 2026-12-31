@@ -249,6 +249,7 @@ export interface Session {
   machineWatcherForget(id: number, member: number, kind: 'screen' | 'audio'): Promise<{ ok: true } | { error: string }>;
   machineAct(context: string, id: number, action: MachineAction): Promise<{ ok: true } | { error: string }>;
   browserTabs(context: string): Promise<{ context: string; items: BrowserTabRow[]; note: string } | { error: string }>;
+  browserShot(context: string, profile: string, id: string, small: boolean): Promise<{ jpeg: string | null; url: string } | { error: string }>;
   browserTabAct(context: string, id: string, action: BrowserTabAction): Promise<{ ok: boolean; text: string } | { error: string }>;
   subagentAct(id: number, action: SubagentAction, position?: number, text?: string): Promise<{ ok: boolean; text: string } | { error: string }>;
   /** The models of the agent for the section «Модели» (`manage.models`). */
@@ -1055,6 +1056,7 @@ export function createSession(options: SessionOptions): Session {
     gitAuthor: set => client.gitAuthor(set).catch(sourceError),
     machines: context => client.machines(context).catch((e: unknown) => ({ error: messageOf(e) })),
     browserTabs: context => client.browserTabs(context).catch((e: unknown) => ({ error: messageOf(e) })),
+    browserShot: (context, profile, id, small) => client.browserShot(context, profile, id, small).catch((e: unknown) => ({ error: messageOf(e) })),
     browserTabAct: (context, id, action) => client.browserTabAct(context, id, action).catch((e: unknown) => ({ error: messageOf(e) })),
     subagentAct: (id, action, position, text) => client.subagentAct(id, action, position, text).catch((e: unknown) => ({ error: messageOf(e) })),
     modelCatalog: (category, query) => client.manageCatalog(category, query).catch(() => []),

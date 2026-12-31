@@ -8,7 +8,7 @@
 //      live frames parked while the replay is asked, both dispatched only past the watermark, a changed epoch or a
 //      window the server cannot give is a snapshot; here the replay is asked per followed chat after `app.hello`
 import { decodeJobAct, decodeJobContexts, decodeJobRuns, decodeJobs, type JobAction, type JobContext, type JobRow, type JobRunRow } from './jobs.js';
-import { decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
+import { decodeBrowserShot, decodeBrowserTabAct, decodeBrowserTabs, type BrowserTabAction, type BrowserTabRow } from './browser.js';
 import { decodeSubagentAct, decodeSubagents, type SubagentAction, type SubagentRow } from './subagents.js';
 import { decodeAccesses, decodeActed, decodeAuthor, decodeBlame, decodeBranches, decodeCommit, decodeCompare, decodeGitDeed, decodeGitDiff, decodeLog, decodeOldFile, decodeRemotes, decodeRepos, decodeStatus, type GitAccesses, type GitActed, type GitAuthor, type GitBlame, type GitBranches, type GitCompare, type GitOp, type GitRemotes, type GitCommit, type GitDeed, type GitDiff, type GitLog, type GitLogWish, type GitOldFile, type GitRepos, type GitStatus } from './git.js';
 import { decodeEdited, decodeFolders, decodeFound, decodeSourceFile, decodeSources, goesInOne, partsOf, type SourceEdited, type SourceFile, type SourceFolder, type SourceFound, type SourceRow } from './explorer.js';
@@ -516,6 +516,11 @@ export class AppClient {
   /** The tabs of the browser profile of a context. */
   async browserTabs(context: string): Promise<{ context: string; items: BrowserTabRow[]; note: string }> {
     return this.typed('browser.tabs', { context }, decodeBrowserTabs);
+  }
+
+  /** How a tab looks now; `small` — for a line of the list. */
+  async browserShot(context: string, profile: string, id: string, small: boolean): Promise<{ jpeg: string | null; url: string }> {
+    return this.typed('browser.shot', { context, profile, id, small }, decodeBrowserShot);
   }
 
   async browserTabAct(context: string, id: string, action: BrowserTabAction): Promise<{ ok: boolean; text: string }> {

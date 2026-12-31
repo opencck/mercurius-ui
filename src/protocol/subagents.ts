@@ -5,7 +5,8 @@ import { int, isObj } from './guard.js';
 
 export type SubagentAction = 'stop' | 'stop_part' | 'steer';
 export type SubagentPart = { position: number; goal: string; state: string; summary: string; tokens: number; actions: SubagentAction[]; /** the run it is opened by; null — not begun, or an older agent */ run: number | null };
-export type SubagentRow = { id: number; status: 'running' | 'done' | 'stopped'; stopping: boolean; secondsLeft: number; report: string; parts: SubagentPart[]; actions: SubagentAction[] };
+/** `turn` — the turn that gave the work waits for it: it has no number and stops with the turn */
+export type SubagentRow = { key: string; turn: boolean; id: number; status: 'running' | 'done' | 'stopped'; stopping: boolean; secondsLeft: number; report: string; parts: SubagentPart[]; actions: SubagentAction[] };
 
 const ACTIONS: readonly string[] = ['stop', 'stop_part', 'steer'];
 const STATUSES: readonly string[] = ['running', 'done', 'stopped'];
@@ -23,12 +24,13 @@ function decodePart(i: unknown): SubagentPart | null {
 }
 
 function decodeRow(i: unknown): SubagentRow | null {
-  const id = isObj(i) ? int(i.id, 1) : null;
-  if (!isObj(i) || id === null || typeof i.status !== 'string' || !STATUSES.includes(i.status)) {
+  const id = isObj(i) ? int(i.id, 0) : null;
+  const key = isObj(i) ? text(i.key, 40) : '';
+  if (!isObj(i) || id === null || (id === 0 && key === '') || typeof i.status !== 'string' || !STATUSES.includes(i.status)) {
     return null;
   }
   return {
-    id, status: i.status as SubagentRow['status'], stopping: i.stopping === true, secondsLeft: int(i.secondsLeft, 0) ?? 0, report: text(i.report, 600),
+    key: id === 0 ? key : String(id), turn: id === 0, id, status: i.status as SubagentRow['status'], stopping: i.stopping === true, secondsLeft: int(i.secondsLeft, 0) ?? 0, report: text(i.report, 600),
     parts: Array.isArray(i.parts) ? i.parts.slice(0, 16).flatMap((p: unknown) => { const d = decodePart(p); return d === null ? [] : [d]; }) : [],
     actions: actions(i.actions),
   };

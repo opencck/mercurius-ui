@@ -118,6 +118,7 @@ function makeCalls() {
     daemonAct: vi.fn((_id: number, _a: string) => Promise.resolve<{ ok: boolean; text: string } | { error: string }>({ ok: true, text: 'done' })),
     daemonLog: vi.fn((_id: number) => Promise.resolve<string | { error: string }>('')),
     browserTabs: vi.fn((context: string) => Promise.resolve<{ context: string; items: import('../../src/protocol/index.js').BrowserTabRow[]; note: string } | { error: string }>({ context, items: [], note: '' })),
+    browserShot: vi.fn((_c: string, _p: string, _id: string, _s: boolean) => Promise.resolve<{ jpeg: string | null; url: string } | { error: string }>({ jpeg: '/9j/4AAQ', url: '' })),
     browserTabAct: vi.fn((_c: string, _id: string, _a: string) => Promise.resolve<{ ok: boolean; text: string } | { error: string }>({ ok: true, text: 'done' })),
     subagents: vi.fn((context: string) => Promise.resolve<{ context: string; items: import('../../src/protocol/index.js').SubagentRow[] } | { error: string }>({ context, items: [] })),
     machineDisplays: vi.fn(() => Promise.resolve<{ displays: import('../../src/protocol/index.js').MachineDisplay[] } | { error: string }>({ displays: [] })),

@@ -82,15 +82,22 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     ] }),
     daemonAct: () => Promise.resolve({ ok: true, text: 'The daemon «replies» stopped.' }),
     subagents: (context: string) => Promise.resolve({ context, items: [
-      { id: 12, status: 'running' as const, stopping: false, secondsLeft: 840, report: '', actions: ['stop' as const], parts: [
+      { key: 'k1', turn: true, id: 0, status: 'running' as const, stopping: false, secondsLeft: 0, report: '', actions: [], parts: [
+        { position: 1, goal: 'Read the reviews of the park', state: 'running', summary: '', tokens: 0, actions: [], run: 18 },
+        { position: 2, goal: 'Compare the prices', state: 'waiting', summary: '', tokens: 0, actions: [], run: null },
+      ] },
+      { key: '12', turn: false, id: 12, status: 'running' as const, stopping: false, secondsLeft: 840, report: '', actions: ['stop' as const], parts: [
         { position: 1, goal: 'Find new vacancies on hh.ru', state: 'running', summary: '', tokens: 0, actions: ['stop_part' as const, 'steer' as const], run: 8 },
         { position: 2, goal: 'Draft the cover letters', state: 'done', summary: 'Three letters drafted.', tokens: 5400, actions: [], run: 9 },
       ] },
     ] }),
     browserTabs: (context: string) => Promise.resolve({ context, note: '', items: [
-      { id: 't1', name: 'main', holder: 'chat:41', handoff: false, idleMinutes: 3, url: 'https://hh.ru/search/vacancy', title: 'Vacancies', actions: ['close' as const, 'release' as const] },
-      { id: 't2', name: 'login', holder: 'job:15', handoff: true, idleMinutes: 40, url: 'https://hh.ru/account/login', title: 'Sign in', actions: ['close' as const, 'release' as const] },
+      { who: 'Vacancies', profile: 'main', watch: true, steps: [
+        { op: 'navigate', ago: 40, host: 'hh.ru', state: 'done' as const }, { op: 'type', ago: 12, host: 'hh.ru', state: 'done' as const }, { op: 'click', ago: 1, host: 'hh.ru', state: 'running' as const },
+      ], id: 't1', name: 'main', holder: 'chat:41', handoff: false, idleMinutes: 3, url: 'https://hh.ru/search/vacancy', title: 'Vacancies', actions: ['close' as const, 'release' as const] },
+      { who: 'Replies', profile: 'work', watch: false, steps: [{ op: 'navigate', ago: 2400, host: 'hh.ru', state: 'failed' as const }], id: 't2', name: 'login', holder: 'job:15', handoff: true, idleMinutes: 40, url: 'https://hh.ru/account/login', title: 'Sign in', actions: ['close' as const, 'release' as const] },
     ] }),
+    browserShot: () => Promise.resolve({ jpeg: null, url: '' }),
     browserTabAct: () => Promise.resolve({ ok: true, text: 'The tab closed.' }),
     machineAct: () => Promise.resolve({ ok: true as const }),
     machineDisplays: () => Promise.resolve({ displays: [{ n: 1, w: 1920, h: 1080, primary: true }, { n: 2, w: 1280, h: 1024, primary: false }] }),
