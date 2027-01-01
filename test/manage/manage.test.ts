@@ -80,7 +80,7 @@ describe('the management screen', () => {
     const session = fakeSession({ chats: [], manage: ['skills', 'members'] });
     const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global });
     await flushPromises();
-    expect(view.findAll('[data-manage-place]').map(b => b.attributes('data-manage-place'))).toEqual(['a.skills', 'a.members']);
+    expect(view.findAll('[data-manage-place]').map(b => b.attributes('data-manage-place'))).toEqual(['a.skills', 'a.members', 'd.hotkeys']);
     expect(session.calls.manage).toHaveBeenCalledWith({ kind: 'skills', project: null });
     expect(view.text()).toContain('deploy');
   });
@@ -90,7 +90,7 @@ describe('the management screen', () => {
     const session = fakeSession({ chats: [], manage: ['models', 'spend'], features: ['manage', 'manage.models'] });
     const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global });
     await flushPromises();
-    expect(view.findAll('[data-manage-place]').map(b => b.text())).toEqual(['Models', 'Spending']);
+    expect(view.findAll('[data-manage-place]').map(b => b.text())).toEqual(['Models', 'Spending', 'Hotkeys']);
     expect(view.find('[data-models-board]').exists()).toBe(true);
     expect(session.calls.manage).not.toHaveBeenCalled();
     await view.get('[data-manage-place="a.spend"]').trigger('click');
@@ -103,7 +103,7 @@ describe('the management screen', () => {
     const session = fakeSession({ chats: [], manage: [] });
     const view = mount(ManageScreen, { props: { session, openLink: () => undefined }, global });
     await flushPromises();
-    expect(view.findAll('[data-manage-place]')).toHaveLength(0);
+    expect(view.findAll('[data-manage-place]').map(b => b.attributes('data-manage-place')), 'only what is of the device').toEqual(['d.hotkeys']);
     expect(session.calls.manage).not.toHaveBeenCalled();
   });
 

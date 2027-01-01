@@ -13,6 +13,7 @@ import { createDrafts, type Drafts } from '../app/drafts.js';
 import { createInputHistory, type InputHistory } from '../app/history.js';
 import type { Images } from '../app/images.js';
 import { createPlace, type PlaceStore } from '../app/place.js';
+import { useHotkeys } from '../app/hotkeys.js';
 import type { Session } from '../app/session.js';
 import { MARK_ICONS, chatsOfProject, markOf, type ChatMark } from '../app/sidebar.js';
 import ChatAsk from '../chat/ChatAsk.vue';
@@ -53,9 +54,9 @@ import './words.js';
 // The console view: the chats of one project as consoles tiled with dockview — split, resized, dragged, grouped in
 // tabs, one filling the window. The layout lives on the server per member and project: read on opening, written a
 // second after the last change, taken again when another device of the member changed it. Below `sm` there is no
-// tiling: the consoles of the project are tabs, one on screen, and the layout on the server stays as it is. Keys:
-// Ctrl+Alt+arrows — the next pane, Ctrl+Alt+\ and Ctrl+Alt+- — a new console right or below, Ctrl+Alt+W — close the
-// pane, Ctrl+K — the palette.
+// tiling: the consoles of the project are tabs, one on screen, and the layout on the server stays as it is. The keys
+// of the view (the next pane, a new console right or below, close the pane, the palette, the size) are those of the
+// device: the management shows and changes them.
 // spec: brief/client-app.md#раскладка-панелей (main repository)
 // spec: brief/client-app.md#вид-консоль (main repository) — вид «консоль»
 // ref: references/hermes-agent/apps/desktop/src/components/pane-shell/tree/store.ts@e96221fa:L58-L79 — раскладка читается, проверяется, иначе раскладка по умолчанию; отступление: хранится на сервере, а не на устройстве
@@ -1031,45 +1032,44 @@ const paletteItems = computed(() => {
   return [...openers, ...actions.value.map(a => ({ ...a, hint: '' }))].filter(i => matchesParts(query.value, `${i.label} ${i.hint}`)).slice(0, 30);
 });
 
+function openPalette(): void {
+  query.value = '';
+  paletteOpen.value = true;
+}
+
+// spec: brief/client-app.md#горячие-клавиши (main repository) — the keys are those of the device
+const hotkeys = useHotkeys();
+const paletteTitle = computed(() => t('console.palette') + (hotkeys.label('palette') === '' ? '' : ` (${hotkeys.label('palette')})`));
+
 function onKey(e: KeyboardEvent): void {
-  // AltGr comes as Ctrl+Alt on Windows: it types characters, it is not a shortcut
-  if (e.defaultPrevented || e.getModifierState('AltGraph')) {
+  if (e.defaultPrevented) {
     return;
   }
-  // Ctrl with +, − and 0 sizes the console on screen and leaves the page as it is; without a console the keys are the
-  // browser's
-  const size = (e.ctrlKey || e.metaKey) && !e.altKey
-    ? ({ Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 } as Record<string, 1 | -1 | 0 | undefined>)[e.code]
-    : undefined;
-  if (size !== undefined && activeChat.value !== null) {
-    e.preventDefault();
-    zoomBy(activeChat.value, size);
+  const action = hotkeys.match(e, 'console');
+  if (action === null) {
     return;
   }
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyK') {
-    e.preventDefault();
-    query.value = '';
-    paletteOpen.value = true;
+  if (action === 'zoom.in' || action === 'zoom.out' || action === 'zoom.reset') {
+    // the keys size the console on screen and leave the page as it is; without a console they are the browser's
+    if (activeChat.value !== null) {
+      e.preventDefault();
+      zoomBy(activeChat.value, action === 'zoom.in' ? 1 : action === 'zoom.out' ? -1 : 0);
+    }
     return;
   }
-  if (!e.ctrlKey || !e.altKey || e.metaKey) {
-    return;
-  }
+  e.preventDefault();
   const dock = api.value;
-  if (e.code === 'ArrowRight' || e.code === 'ArrowDown') {
-    e.preventDefault();
+  if (action === 'palette') {
+    openPalette();
+  } else if (action === 'pane.next') {
     dock?.moveToNext({ includePanel: true });
-  } else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') {
-    e.preventDefault();
+  } else if (action === 'pane.prev') {
     dock?.moveToPrevious({ includePanel: true });
-  } else if (e.code === 'Backslash') {
-    e.preventDefault();
+  } else if (action === 'pane.splitRight') {
     void newConsole('right');
-  } else if (e.code === 'Minus') {
-    e.preventDefault();
+  } else if (action === 'pane.splitBelow') {
     void newConsole('below');
-  } else if (e.code === 'KeyW') {
-    e.preventDefault();
+  } else if (action === 'pane.close') {
     closeActive();
   }
 }
@@ -1151,16 +1151,17 @@ const presetItems = computed(() => [[
 
 <template>
   <div ref="screen" class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-clip" data-console-screen>
-    <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default px-3 py-1.5">
+    <div class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default px-3 py-1.5" data-console-bar>
       <ProjectMenu :session="session" :project="projectId" :fixed="bound" @pick="projectId = $event" />
-      <ChatMenu :session="session" :project="projectId" :opened="opened" @pick="openChat($event)" />
       <UButton size="sm" icon="i-lucide-square-terminal" data-console-new @click="newConsole('right')">{{ t('console.new') }}</UButton>
+      <ChatMenu :session="session" :project="projectId" :opened="opened" @pick="openChat($event)" />
       <PanelMenu :kinds="menuKinds" :opened="openedKinds" @pick="newPanel($event)" />
-      <UDropdownMenu :items="presetItems">
-        <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-layout-dashboard" data-console-layouts>{{ t('console.layouts') }}</UButton>
-      </UDropdownMenu>
-      <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-command" :aria-label="t('console.palette')" :title="t('console.palette')" data-console-palette @click="query = ''; paletteOpen = true" />
-      <span class="ms-auto hidden truncate text-xs text-dimmed xl:inline">{{ t('console.keys') }}</span>
+      <div class="ms-auto flex items-center gap-2" data-console-bar-end>
+        <UDropdownMenu :items="presetItems">
+          <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-layout-dashboard" data-console-layouts>{{ t('console.layouts') }}</UButton>
+        </UDropdownMenu>
+        <UButton size="sm" color="neutral" variant="ghost" icon="i-lucide-command" :title="paletteTitle" data-console-palette @click="openPalette">{{ t('console.palette') }}</UButton>
+      </div>
     </div>
     <p v-if="dropped" class="shrink-0 bg-warning/10 px-3 py-1 text-xs text-warning">{{ t('console.dropped') }}</p>
 

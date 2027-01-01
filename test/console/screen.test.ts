@@ -1,3 +1,4 @@
+import { forgetHotkeys } from '../../src/app/hotkeys.js';
 import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -433,6 +434,43 @@ describe('the console view on a narrow screen', () => {
     await flushPromises();
     expect(document.body.querySelector('[data-console-panel-open="jobs"]'), 'an open kind is marked in the menu').not.toBeNull();
     view.unmount();
+  });
+
+  it('orders its bar: the project, a new console, the chats, the panels — the layout and the commands at the far edge', async () => {
+    const view = screen(fakeSession({ chats: [chat('ws:c1')] }));
+    await flushPromises();
+    const bar = view.get('[data-console-bar]');
+    const order = ['[data-console-project]', '[data-console-new]', '[data-console-chats]', '[data-console-panels]', '[data-console-layouts]', '[data-console-palette]']
+      .map(sel => bar.findAll('*').findIndex(n => n.element.matches(sel)));
+    expect(order.every(i => i >= 0), JSON.stringify(order)).toBe(true);
+    expect([...order].sort((x, y) => x - y)).toEqual(order);
+    expect(bar.get('[data-console-bar-end]').find('[data-console-layouts]').exists()).toBe(true);
+    expect(bar.get('[data-console-bar-end]').find('[data-console-palette]').exists()).toBe(true);
+    expect(bar.text(), 'the keys are in the management, not in the bar').not.toContain('Ctrl+Alt');
+    expect(bar.get('[data-console-palette]').attributes('title')).toContain('Ctrl+K');
+    view.unmount();
+  });
+
+  it('does what a key of the device says: a changed key works and the old one is free', async () => {
+    const session = fakeSession({ chats: [chat('ws:c1')] });
+    globalThis.localStorage.setItem('mercurius.hotkeys', JSON.stringify({ palette: ['Ctrl+Shift+KeyP'] }));
+    forgetHotkeys();
+    const view = screen(session);
+    await flushPromises();
+    const key = (code: string, init: KeyboardEventInit): KeyboardEvent => {
+      const e = new KeyboardEvent('keydown', { code, cancelable: true, ...init });
+      Object.defineProperty(e, 'getModifierState', { value: () => false });
+      window.dispatchEvent(e);
+      return e;
+    };
+    expect(key('KeyK', { ctrlKey: true }).defaultPrevented, 'the old key is the browser\'s again').toBe(false);
+    expect(key('KeyP', { ctrlKey: true, shiftKey: true }).defaultPrevented).toBe(true);
+    await flushPromises();
+    expect(document.body.querySelector('[data-console-palette-list]'), 'the palette is open').not.toBeNull();
+    expect(view.get('[data-console-palette]').attributes('title')).toContain('Ctrl+Shift+P');
+    view.unmount();
+    globalThis.localStorage.removeItem('mercurius.hotkeys');
+    forgetHotkeys();
   });
 
   it('gives a new console a number no chat of the project has, also one in the archive', async () => {

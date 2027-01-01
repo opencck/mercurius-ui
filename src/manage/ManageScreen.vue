@@ -3,6 +3,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import UModal from '@nuxt/ui/components/Modal.vue';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { useHotkeys } from '../app/hotkeys.js';
 import { useMedia } from '../app/media.js';
 import { createPlace, type PlaceStore } from '../app/place.js';
 import { personalChat, type Session } from '../app/session.js';
@@ -17,6 +18,7 @@ import { settingsView, type AgentSection, type ManageRead, type ManageView, type
 import { defaultStorage } from '../settings/index.js';
 import { own } from '../state/index.js';
 import ManageSection from './ManageSection.vue';
+import HotkeysSection from './HotkeysSection.vue';
 import ModelsBoard from './ModelsBoard.vue';
 import ProjectSettings from './ProjectSettings.vue';
 import DaemonsList from '../daemons/DaemonsList.vue';
@@ -26,12 +28,13 @@ import ViewerPanel from '../viewer/ViewerPanel.vue';
 import '../subagents/words.js';
 import '../machines/words.js';
 import '../daemons/words.js';
+import './hotkeys-words.js';
 import './words.js';
 
 // Management from the client app, in two groups: the project — chosen in the head of its group, the same project as
 // the chat view and the console view show (one place on the device) — with its settings, skills and MCP; then the
 // sections of the agent this member may open (the server names them in `app.hello`). The section open is kept on the
-// device too. A search over the sections, the projects and the settings of the agent opens what was found (Ctrl+K).
+// device too. A search over the sections, the projects and the settings of the agent opens what was found (a key of the device).
 // A change is made in place where the server takes it (`project.edit`), else it is a command the server made, sent
 // to the member's own chat: the same code, rights, cards and journal as in a messenger; the answer of the agent shows
 // over the section with the buttons of its card, and the section is read again.
@@ -45,7 +48,7 @@ const props = defineProps<{
   placeStore?: PlaceStore;
 }>();
 
-type Place = { key: string; label: string; icon: string; group: 'project' | 'agent'; read: ManageRead | 'settings' | 'daemons' | 'subagents' | 'machines' };
+type Place = { key: string; label: string; icon: string; group: 'project' | 'agent' | 'device'; read: ManageRead | 'settings' | 'daemons' | 'subagents' | 'machines' | 'hotkeys' };
 
 const SECTION_KEY = 'mercurius.manage';
 const storage = defaultStorage();
@@ -129,7 +132,10 @@ watch(() => agent.value.member?.id, (id) => {
     daemonsContext.value = 'member:' + String(id);
   }
 }, { immediate: true });
-const all = computed(() => [...places.value, ...agentPlaces.value, ...daemonsPlace.value, ...subagentsPlace.value, ...machinesPlace.value]);
+// spec: brief/client-app.md#горячие-клавиши (main repository) — what is of this device, not of the agent
+const devicePlaces = computed<Place[]>(() => [{ key: 'd.hotkeys', label: t('hotkeys.title'), icon: 'i-lucide-keyboard', group: 'device', read: 'hotkeys' }]);
+const GROUP_NAMES = { project: 'manage.group.projectNav', agent: 'manage.group.agentNav', device: 'manage.group.deviceNav' } as const;
+const all = computed(() => [...places.value, ...agentPlaces.value, ...daemonsPlace.value, ...subagentsPlace.value, ...machinesPlace.value, ...devicePlaces.value]);
 const chosen = ref<string | null>(storage.get(SECTION_KEY));
 watch(chosen, (key) => {
   if (key !== null) {
@@ -139,11 +145,11 @@ watch(chosen, (key) => {
 const place = computed(() => all.value.find(p => p.key === chosen.value) ?? all.value[0] ?? null);
 /** the section of the machines: their list stands above the devices of the app */
 const withMachines = computed(() => typeof place.value?.read === 'object' && place.value.read.kind === 'agent' && place.value.read.devices === true);
-const sectionItems = computed(() => all.value.map(p => ({ id: p.key, label: p.label, icon: p.icon, detail: t(p.group === 'project' ? 'manage.group.projectNav' : 'manage.group.agentNav') })));
+const sectionItems = computed(() => all.value.map(p => ({ id: p.key, label: p.label, icon: p.icon, detail: t(GROUP_NAMES[p.group]) })));
 /** what the search of a section starts with: what was found by the search of the management */
 const focus = ref('');
 
-// --- the search of the management (Ctrl+K)
+// --- the search of the management (a key of the device opens it)
 const searching = ref(false);
 const settingNames = ref<string[]>([]);
 async function openSearch(): Promise<void> {
@@ -156,6 +162,7 @@ async function openSearch(): Promise<void> {
 const searchSections = computed<PickSection[]>(() => [
   { title: t('manage.group.projectNav'), items: [...places.value.map(p => ({ id: p.key, label: p.label, icon: p.icon })), ...projectItems.value.map(p => ({ ...p, id: 'project:' + p.id, detail: t('manage.chooseProject') }))] },
   { title: t('manage.group.agentNav'), items: agentPlaces.value.map(p => ({ id: p.key, label: p.label, icon: p.icon })) },
+  { title: t('manage.group.deviceNav'), items: devicePlaces.value.map(p => ({ id: p.key, label: p.label, icon: p.icon })) },
   { title: t('manage.settings'), items: settingNames.value.map(k => ({ id: 'setting:' + k, label: k, icon: 'i-lucide-sliders-horizontal' })) },
 ]);
 function found(id: string): void {
@@ -171,8 +178,9 @@ function found(id: string): void {
     chosen.value = id;
   }
 }
+const hotkeys = useHotkeys();
 function keys(e: KeyboardEvent): void {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+  if (!e.defaultPrevented && hotkeys.match(e, 'manage') === 'manage.search') {
     e.preventDefault();
     void openSearch();
   }
@@ -223,7 +231,7 @@ async function load(): Promise<void> {
     return;
   }
   page.value = null;
-  if (p.read === 'daemons' || p.read === 'subagents' || p.read === 'machines') {
+  if (p.read === 'daemons' || p.read === 'subagents' || p.read === 'machines' || p.read === 'hotkeys') {
     loading.value = false;
     view.value = null;
     return;
@@ -320,7 +328,7 @@ watch(answer, (a) => {
       >
         <UIcon name="i-lucide-search" class="shrink-0" />
         <span class="min-w-0 flex-1 truncate">{{ t('manage.search') }}</span>
-        <kbd class="hidden rounded border border-default px-1 text-xs sm:inline">Ctrl K</kbd>
+        <kbd v-if="hotkeys.label('manage.search') !== ''" class="hidden rounded border border-default px-1 text-xs sm:inline">{{ hotkeys.label('manage.search') }}</kbd>
       </button>
       <!-- a narrow screen: the project and the section as two choices in one line -->
       <div class="flex gap-2 sm:hidden">
@@ -352,6 +360,15 @@ watch(answer, (a) => {
           <UIcon :name="p.icon" class="shrink-0" /><span class="truncate">{{ p.label }}</span>
         </button>
       </section>
+      <section class="hidden flex-col gap-0.5 sm:flex" :aria-label="t('manage.group.deviceNav')" data-manage-group="device">
+        <p class="px-2 pt-2 text-xs text-dimmed uppercase">{{ t('manage.group.deviceNav') }}</p>
+        <button
+          v-for="p in devicePlaces" :key="p.key" type="button" class="flex items-center gap-2 rounded px-2 py-1 text-start text-sm"
+          :class="place?.key === p.key ? 'bg-elevated font-medium' : 'text-muted hover:bg-elevated'" :data-manage-place="p.key" @click="chosen = p.key; focus = ''"
+        >
+          <UIcon :name="p.icon" class="shrink-0" /><span class="truncate">{{ p.label }}</span>
+        </button>
+      </section>
     </nav>
     <UModal v-model:open="searching" :title="t('manage.search')" :description="t('manage.searchHint')" :ui="{ content: 'max-w-md', body: 'p-0 sm:p-0' }">
       <template #body>
@@ -360,7 +377,11 @@ watch(answer, (a) => {
     </UModal>
 
     <main ref="pane" class="min-h-0 min-w-0 flex-1 overflow-y-auto p-4">
-      <p v-if="!offered" class="text-sm text-muted" data-manage-old>{{ t('manage.old') }}</p>
+      <template v-if="place?.read === 'hotkeys'">
+        <h2 class="mb-3 truncate text-base font-semibold text-highlighted">{{ place.label }}</h2>
+        <HotkeysSection />
+      </template>
+      <p v-else-if="!offered" class="text-sm text-muted" data-manage-old>{{ t('manage.old') }}</p>
       <template v-else-if="place !== null">
         <div class="mb-3 flex items-center gap-2">
           <h2 class="min-w-0 flex-1 truncate text-base font-semibold text-highlighted">{{ view?.title || place.label }}</h2>
