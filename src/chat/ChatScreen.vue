@@ -14,7 +14,7 @@ import type { AppWindow } from '../app/windows.js';
 import { t } from '../i18n.js';
 import { isOwnPane } from '../panes/panes.js';
 import type { FileRef } from '../protocol/index.js';
-import { own, personalChat } from '../state/index.js';
+import { chatWord, own, personalChat } from '../state/index.js';
 import ChatMembers from './ChatMembers.vue';
 import ChatPane from './ChatPane.vue';
 import ChatSidebar from './ChatSidebar.vue';
@@ -165,7 +165,10 @@ function onDrop(e: DragEvent): void {
   props.win!.took(got.chat, got.from);
   pick({ kind: 'chat', id: got.chat });
 }
-const titleOfChat = (chat: string): string => (chat === personal.value ? t('privateChat') : own(agent.value.chats, chat)?.title ?? chat);
+const titleOfChat = (chat: string): string => {
+  const name = chatWord(agent.value, chat);
+  return chat === personal.value ? t('privateChat') : 'title' in name ? name.title : t(name.word);
+};
 
 /** The chat a run went in; on a narrow window the panel over it goes. */
 function openFromRun(id: string): void {

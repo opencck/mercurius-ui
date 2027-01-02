@@ -6,6 +6,7 @@ import { computed } from 'vue';
 import { useChatInfo } from '../app/feed.js';
 import type { Session } from '../app/session.js';
 import { markOf, projectName } from '../app/sidebar.js';
+import { spendText } from '../console/steps.js';
 import { t } from '../i18n.js';
 import type { ChatItem } from '../protocol/index.js';
 import { emptyConversation, own, turnGoing, turnStatus } from '../state/index.js';
@@ -35,7 +36,8 @@ const effort = computed(() => info.value?.effort ?? null);
 const autoModel = computed(() => info.value?.choice?.model === null);
 const autoEffort = computed(() => info.value?.choice?.effort === null);
 const details = computed(() => [
-  info.value?.usage === null || info.value?.usage === undefined ? null : `${t('usage')}: ${info.value.usage}`,
+  info.value?.spend !== undefined ? (info.value.spend !== null && spendText(info.value.spend.usd) !== '' ? `${t('spend')}: ${spendText(info.value.spend.usd)}` : null)
+    : info.value?.usage === null || info.value?.usage === undefined ? null : `${t('usage')}: ${info.value.usage}`,
 ].filter((x): x is string => x !== null));
 
 </script>

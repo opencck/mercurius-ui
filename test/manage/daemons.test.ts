@@ -146,6 +146,10 @@ describe('the subagents of the app', () => {
     await flushPromises();
     expect(w.findAll('[data-delegation-kind]').map(d => d.attributes('data-delegation-kind'))).toEqual(['turn', 'turn', 'background']);
     expect(w.get('[data-delegation="k1"]').text()).not.toContain('#');
+    expect(w.get('[data-delegation="k1"]').text()).toContain('Внутри ответа');
+    for (const d of w.findAll('[data-delegation-status]')) {
+      expect(d.find('[data-delegation-icon]').classes().includes('animate-spin'), 'what moves still works').toBe(d.attributes('data-delegation-status') === 'running');
+    }
     for (const word of ['running', 'waiting', 'limit', ' min']) {
       expect(w.text()).not.toContain(word);
     }

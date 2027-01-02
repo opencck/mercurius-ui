@@ -3,6 +3,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import UIcon from '@nuxt/ui/components/Icon.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import type { Session } from '../app/session.js';
+import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
 import ContextButton from '../chat/ContextButton.vue';
 import type { ChatContextItem, JobAction, JobContext, JobRow, JobRunRow } from '../protocol/index.js';
@@ -144,12 +145,16 @@ const when = (iso: string | null, zone: string): string => {
         </div>
         <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-dimmed">
           <span>{{ row.schedule }}</span>
+          <span v-if="row.mode === 'report'" :title="t('jobs.mode.reportHint')" data-job-mode>{{ t('jobs.mode.report') }}</span>
+          <span v-if="row.onChange" data-job-on-change>{{ t('jobs.onChange') }}</span>
           <span v-if="row.next">{{ t('jobs.next') }}: {{ when(row.next, row.zone) }}</span>
           <span>{{ t('jobs.runs') }}: {{ row.runs }}</span>
           <span v-if="row.place">{{ t('jobs.place') }} {{ row.place }}</span>
           <span v-if="row.tokens">{{ t('jobs.tokens') }}: {{ row.tokens }}</span>
           <span v-if="row.filter">{{ t('jobs.filter') }} {{ row.filter }}</span>
         </div>
+        <p v-if="row.day !== null && row.day.runs > 0" class="text-xs text-dimmed" data-job-day>{{ fill('jobs.day', { runs: row.day.runs, model: row.day.model, tokens: row.day.tokens }) }}<template v-if="row.day.share !== null"> · {{ fill('jobs.dayShare', { share: row.day.share }) }}</template></p>
+        <p v-if="row.held !== null" class="text-xs text-warning" data-job-held>{{ fill('jobs.held', { n: row.held.count }) }}<template v-if="row.held.reason !== null"> — {{ t('jobs.held.' + row.held.reason) }}</template></p>
         <p v-if="row.check" class="truncate font-mono text-xs text-dimmed">{{ t('jobs.check') }}: {{ row.check }}</p>
         <p v-if="row.question" class="text-xs text-warning" data-job-question>
           {{ t('jobs.question') }} #{{ row.question.id }}: {{ row.question.text }}<template v-if="row.question.until"> · {{ t('jobs.until') }} {{ when(row.question.until, row.zone) }}</template>
@@ -174,6 +179,7 @@ const when = (iso: string | null, zone: string): string => {
             <li v-for="r in (runsOf[row.id] as JobRunRow[])" :key="r.number" class="flex min-w-0 flex-col text-xs" :data-job-run="r.number">
               <span class="text-dimmed">№{{ r.number }} · {{ when(r.at, row.zone) }} · <span :data-job-run-outcome="r.outcome">{{ t('jobs.run.' + r.outcome) }}</span><template v-if="r.tokens > 0"> · {{ r.tokens }} {{ t('jobs.tokensShort') }}</template></span>
               <span v-if="r.result" class="line-clamp-2 text-muted">{{ r.result }}</span>
+              <span v-if="r.actions" class="text-muted" data-job-run-actions>{{ t('jobs.run.actions') }}: {{ r.actions }}</span>
             </li>
           </ul>
         </template>

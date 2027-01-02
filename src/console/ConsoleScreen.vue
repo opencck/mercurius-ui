@@ -21,7 +21,7 @@ import ChatMembers from '../chat/ChatMembers.vue';
 import { matchesParts } from '../chat/model-filter.js';
 import { t } from '../i18n.js';
 import type { FileRef } from '../protocol/index.js';
-import { layoutKey, own, personalChat } from '../state/index.js';
+import { chatWord, layoutKey, own, personalChat } from '../state/index.js';
 import { useBack } from '../app/guards.js';
 import { copyText } from '../app/copy.js';
 import CloseAsk from '../files/CloseAsk.vue';
@@ -188,7 +188,8 @@ const titleOf = (chat: string): string => {
     return titleOfFile(file);
   }
   const personal = agent.value.member !== null && chat === personalChat(agent.value.member.id);
-  return personal ? t('privateChat') : own(agent.value.chats, chat)?.title ?? chat;
+  const name = chatWord(agent.value, chat);
+  return personal ? t('privateChat') : 'title' in name ? name.title : t(name.word);
 };
 const paneProps = (chat: string) => {
   const item = own(agent.value.chats, chat) ?? null;
@@ -1203,7 +1204,6 @@ const presetItems = computed(() => [[
           :download="download"
           :drafts="drafts"
           :history="history"
-          @zoom="setZoom(p.chat, 100)"
         />
       </template>
       <p v-if="(env?.panes.length ?? 0) === 0" class="p-4 text-sm text-muted">{{ t('console.empty') }}</p>
@@ -1226,7 +1226,6 @@ const presetItems = computed(() => [[
           :download="download"
           :drafts="drafts"
           :history="history"
-          @zoom="setZoom(params.chat, 100)"
         />
       </template>
       <template #defaultTab="{ api: pane, params }">

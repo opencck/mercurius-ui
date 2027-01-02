@@ -14,8 +14,8 @@ const msg = (id: string, over: Partial<ChatMessage>): ChatMessage => ({
 
 /** The jobs of a context as the server shows them: one that runs, one that waits for an answer. */
 const sampleJobs: import('../src/protocol/index.js').JobRow[] = [
-  { id: 15, title: 'Replies on hh', schedule: 'every 30 min', state: 'waiting', next: null, zone: 'Europe/Moscow', runs: 42, result: 'Sent 2 replies, a captcha stopped the third.', place: '', check: 'node scripts/new-replies.js', tokens: 100000, filter: null, question: { id: 3, text: 'What is on the picture of the captcha?', until: '2026-12-21T19:00:00+03:00' }, actions: ['pause', 'unask', 'cancel'] },
-  { id: 16, title: 'Evening report', schedule: 'every day at 21:00', state: 'active', next: '2026-12-21T21:00:00+03:00', zone: 'Europe/Moscow', runs: 3, result: 'Replies today: 5.', place: '', check: null, tokens: null, filter: null, question: null, actions: ['pause', 'run_now', 'cancel'] },
+  { id: 15, title: 'Replies on hh', schedule: 'every 30 min', state: 'waiting', next: null, zone: 'Europe/Moscow', runs: 42, result: 'Sent 2 replies, a captcha stopped the third.', place: '', check: 'node scripts/new-replies.js', tokens: 100000, filter: null, question: { id: 3, text: 'What is on the picture of the captcha?', until: '2026-12-21T19:00:00+03:00' }, actions: ['pause', 'unask', 'cancel'], mode: 'model', onChange: false, day: { runs: 42, model: 6, tokens: 812000, share: 12 }, held: { count: 2, reason: 'quiet' } },
+  { id: 16, title: 'Evening report', schedule: 'every day at 21:00', state: 'active', next: '2026-12-21T21:00:00+03:00', zone: 'Europe/Moscow', runs: 3, result: 'Replies today: 5.', place: '', check: null, tokens: null, filter: null, question: null, actions: ['pause', 'run_now', 'cancel'], mode: 'report', onChange: true, day: null, held: null },
 ];
 
 export function storySession(o: { working?: boolean; offline?: boolean; empty?: boolean; long?: boolean; items?: ChatMessage[] } = {}): Session {
@@ -141,8 +141,8 @@ export function storySession(o: { working?: boolean; offline?: boolean; empty?: 
     subagentAct: () => Promise.resolve({ ok: true, text: 'The delegation stopped.' }),
     daemonLog: () => Promise.resolve('2026-12-21 16:20 replied to 2 vacancies\n2026-12-21 16:40 nothing new\n'),
     jobRuns: () => Promise.resolve([
-      { number: 42, at: '2026-12-21T18:30:00+03:00', outcome: 'done', tokens: 182000, result: 'Sent 2 replies, a captcha stopped the third.' },
-      { number: 41, at: '2026-12-21T18:00:00+03:00', outcome: 'skipped', tokens: 0, result: '' },
+      { number: 42, at: '2026-12-21T18:30:00+03:00', outcome: 'done', tokens: 182000, result: 'Sent 2 replies, a captcha stopped the third.', actions: 'http_request ×2' },
+      { number: 41, at: '2026-12-21T18:00:00+03:00', outcome: 'skipped', tokens: 0, result: '', actions: '' },
     ]), modelCatalog: () => Promise.resolve([{ id: 'openrouter:google/gemini-flash', detail: '1000K · $0.1/$0.4' }]), settings: () => Promise.resolve(sampleSettings), machineCode: () => Promise.resolve({ error: 'stories' }),
     members: () => Promise.resolve([{ id: 1, name: 'Ann', creator: true }, { id: 2, name: 'Bob', creator: false }]),
     project: (id) => Promise.resolve({ id, name: 'Site', goal: 'Build and run the company site', status: 'active', access: 'own', owner: { id: 1, name: 'Ann' }, members: [{ id: 2, name: 'Bob', level: 'write' }, { id: 3, name: 'Eve', level: 'read' }] }),

@@ -12,7 +12,7 @@ import { createViewer, partTarget } from '../app/viewer.js';
 import MessageText from '../components/MessageText.js';
 import PickList from '../components/PickList.vue';
 import type { PickSection } from '../components/pick.js';
-import { t } from '../i18n.js';
+import { currentLang, t } from '../i18n.js';
 import PickButton from '../kit/PickButton.vue';
 import { settingsView, type AgentSection, type ManageRead, type ManageView, type ModelsBoard as ModelsBoardData, type ProjectPage } from '../protocol/index.js';
 import { defaultStorage } from '../settings/index.js';
@@ -273,7 +273,7 @@ watch(() => `${place.value?.key ?? ''}|${projectId.value ?? ''}`, () => {
 });
 
 // a string: a new state of the agent with the same section and project reads nothing again
-watch(() => `${place.value?.key ?? ''}|${projectId.value ?? ''}`, () => void load());
+watch(() => `${place.value?.key ?? ''}|${projectId.value ?? ''}|${currentLang()}`, () => void load());
 onMounted(() => {
   void load();
   if (personal.value !== null) {

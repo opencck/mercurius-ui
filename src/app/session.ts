@@ -3,6 +3,7 @@
 // reducers return new objects only where something changed.
 // spec: brief/client-app.md#протокол-клиентского-приложения (main repository)
 // spec: brief/client-app.md#досылка-и-квитанции — sends keep their clientId; a retry reuses it
+import { currentLang } from '../i18n.js';
 import { decodeModels, MODEL_REF, type DictationModelList } from './dictation-models.js';
 import { computed, ref, shallowRef, type ComputedRef, type Ref, type ShallowRef } from 'vue';
 import {
@@ -16,7 +17,7 @@ import '../files/words.js';
 import { fill } from '../chat/words.js';
 import { offlineWriter, QUEUE_FRESH, readOffline, type OfflineStore } from './offline.js';
 import {
-  agentAdded, chatMarked, chatsLoaded, layoutLoaded, sidebarLoaded, windowKept, windowRemoved, windowsLoaded, connectionChanged, emptyState, messagesWithdrawn, eventReceived, helloReceived, newAgent, noticeReceived,
+  agentAdded, chatMarked, chatsLoaded, listRead, layoutLoaded, sidebarLoaded, windowKept, windowRemoved, windowsLoaded, connectionChanged, emptyState, messagesWithdrawn, eventReceived, helloReceived, newAgent, noticeReceived,
   aroundReceived, newerReceived, offlineRestored, own, pageReceived, personalChat, projectNews, projectSeen, projectsLoaded, sendAcknowledged, sendDropped, sendFailed, sendRetried, sendStarted,
   unreadBumped, type AgentState, type ClientState,
 } from '../state/index.js';
@@ -354,6 +355,7 @@ export function createSession(options: SessionOptions): Session {
   let listing: Promise<void> | null = null;
   let listAgain = false;
   let commandList: Promise<Command[]> | null = null;
+  let commandLang = currentLang();
   const clock = options.clock ?? systemLater;
   /** writes what changed to the device; null — nothing is kept (no store, not read back yet, or stopped) */
   let keep: ((a: AgentState) => Promise<void>) | null = null;
@@ -392,6 +394,7 @@ export function createSession(options: SessionOptions): Session {
 
   const client = new AppClient({
     dial: options.dial,
+    lang: currentLang,
     ...(options.clock === undefined ? {} : { clock: options.clock }),
     ...(options.newId === undefined ? {} : { newId: options.newId }),
     listener: {
@@ -544,7 +547,7 @@ export function createSession(options: SessionOptions): Session {
   async function readChats(): Promise<void> {
     try {
       const chats = await client.chats();
-      apply(s => chatsLoaded(s, AGENT, chats));
+      apply(s => listRead(chatsLoaded(s, AGENT, chats), AGENT, 'chats'));
       readSight(false);
     } catch (e) {
       fail(e);
@@ -554,7 +557,7 @@ export function createSession(options: SessionOptions): Session {
   async function refreshProjects(): Promise<void> {
     try {
       const projects = await client.projects();
-      apply(s => projectsLoaded(s, AGENT, projects));
+      apply(s => listRead(projectsLoaded(s, AGENT, projects), AGENT, 'projects'));
     } catch (e) {
       fail(e);
     }
@@ -1227,6 +1230,11 @@ export function createSession(options: SessionOptions): Session {
       return version;
     }),
     commands() {
+      if (commandLang !== currentLang()) {
+        // the descriptions come in the language of the interface
+        commandList = null;
+        commandLang = currentLang();
+      }
       commandList ??= client.commands().catch(() => {
         commandList = null;
         return [];

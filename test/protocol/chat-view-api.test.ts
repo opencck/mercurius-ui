@@ -46,6 +46,13 @@ describe('the answers the chat view reads', () => {
   it('reads the header of a chat, nothing hidden shown as null', () => {
     expect(decodeChatInfo({ project: 2, model: 'm', effort: 'high', usage: { day: 0.1234 } })).toEqual({ project: 2, model: 'm', effort: 'high', usage: '$0.12', context: null, choice: null });
     expect(decodeChatInfo({ project: 2, model: 'm', effort: 'high', usage: { day: -1 } })).toBeNull();
+    // spec: brief/client-app.md#расход-беседы (main repository) — a wrong spend does not throw the header away
+    const spend = (of: unknown) => decodeChatInfo({ project: 2, model: 'm', effort: null, usage: { day: 0.1234, more: 1 }, spend: of });
+    expect(spend({ usd: 0.0385, unknown: 2 })).toMatchObject({ usage: '$0.12', spend: { usd: 0.0385, unknown: 2 } });
+    for (const bad of [null, 'x', [], { usd: -1, unknown: 0 }, { usd: 1 }]) {
+      expect(spend(bad)).toMatchObject({ model: 'm', usage: '$0.12', spend: null });
+    }
+    expect(decodeChatInfo({ project: null, model: null, effort: null, usage: null })).not.toHaveProperty('spend');
     expect(decodeChatInfo({ project: null, model: null, effort: null, usage: null })).toEqual({ project: null, model: null, effort: null, usage: null, context: null, choice: null });
     expect(decodeChatInfo({ project: null, model: 'm', effort: null, usage: null, context: { used: 120000, limit: 160000 } })?.context).toEqual({ used: 120000, limit: 160000 });
     expect(decodeChatInfo({ project: null, model: 'm', effort: null, usage: null, context: { used: -1, limit: 0 } })?.context).toBeNull();

@@ -18,6 +18,7 @@ import { MAIN_WINDOW, MAX_PANE, validWindowId, type AppWindowRecord, type Window
 import { defaultStorage, type SettingsStorage } from '../settings/index.js';
 import { createPlace, type PlaceStore } from './place.js';
 import type { Session } from './session.js';
+import { chatGone } from '../state/index.js';
 
 export type Point = { x: number; y: number };
 
@@ -497,6 +498,26 @@ export function createAppWindow(options: {
       }
     }
   }, { immediate: true });
+  // spec: brief/client-app.md#вкладки-удалённых-чатов (main repository) — a chat deleted elsewhere leaves the strip, and a window of
+  //       a project that is no more closes. Only by a list read from the agent over this link
+  // ref: references/hermes-agent/apps/desktop/src/app/session/hooks/use-session-actions/index.ts@e96221fa:L3149-L3159 — a tile
+  //      closes together with its deleted session
+  const stopGone = watch([() => session.agent.value.fresh, () => session.agent.value.chats, () => self.value.chats], () => {
+    const agent = session.agent.value;
+    if (!adopted || !agent.fresh.chats) {
+      return;
+    }
+    for (const chat of self.value.chats.filter(c => chatGone(agent, c))) {
+      leave(chat);
+    }
+  });
+  const stopLostProject = watch([() => session.agent.value.fresh, () => session.agent.value.projects], () => {
+    const agent = session.agent.value;
+    const project = self.value.project;
+    if (!main && adopted && agent.fresh.projects && project !== null && !Object.hasOwn(agent.projects, String(project))) {
+      void session.removeWindow(id).finally(() => host.close());
+    }
+  });
   // the first window switched the project: the windows of the one before close, kept; those of the new one open
   const stopProject = watch(() => self.value.project, (project) => {
     if (!main || !opened || project === shownProject) {
@@ -589,6 +610,8 @@ export function createAppWindow(options: {
       stop();
       stopTaken();
       stopStale();
+      stopGone();
+      stopLostProject();
       stopItems();
       stopOnline();
       stopMoved();

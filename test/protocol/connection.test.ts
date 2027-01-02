@@ -48,6 +48,21 @@ describe('Connection', () => {
     expect(h.timers.map(t => t.at)).toEqual([1000]);
   });
 
+  // spec: brief/connections.md#причина-потери-связи (main repository)
+  it('tells in a word why the link went', () => {
+    const h = harness();
+    h.connection.start('wss://a/connect/ws', '');
+    h.links[0]!.ev.closed();
+    expect(h.states.at(-1), 'it never opened').toEqual(['offline', 'network']);
+    h.timers.shift()!.fn();
+    h.links[1]!.ev.open();
+    h.links[1]!.ev.closed();
+    expect(h.states.at(-1), 'it worked').toEqual(['offline', 'closed']);
+    h.timers.shift()!.fn();
+    h.links[2]!.ev.closed(401);
+    expect(h.states.at(-1)).toEqual(['refused', '401']);
+  });
+
   it('never waits longer than a minute', () => {
     const h = harness();
     h.connection.start('wss://a/connect/ws', '');
@@ -116,7 +131,7 @@ describe('Connection', () => {
     h.links[0]!.ev.open();
     h.connection.restart();
     expect(h.links[0]!.closed).toBe(true);
-    expect(h.states.at(-1)).toEqual(['offline']);
+    expect(h.states.at(-1)).toEqual(['offline', 'silent']);
     h.links[0]!.ev.closed();
     expect(h.timers.map(t => t.at)).toEqual([1000]);
   });

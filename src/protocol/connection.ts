@@ -45,6 +45,10 @@ export const systemClock: Clock = {
   },
 };
 
+/** Why the own link of the app went. */
+export const LOSS = ['silent', 'network', 'closed'] as const;
+export type LossWord = (typeof LOSS)[number];
+
 export const FIRST_PAUSE = 1_000;
 export const MAX_PAUSE = 60_000;
 
@@ -113,7 +117,7 @@ export class Connection {
   restart(): void {
     const link = this.link;
     if (link !== null && this.target !== null) {
-      this.closed(this.generation, undefined);
+      this.closed(this.generation, undefined, 'silent');
       link.close();
     }
   }
@@ -151,12 +155,18 @@ export class Connection {
     });
   }
 
-  private closed(generation: number, refused: number | undefined): void {
+  /**
+   * Why the link went, in a word: the agent did not answer, it could not be reached, or it closed a link that worked.
+   *
+   * spec: brief/connections.md#причина-потери-связи (main repository)
+   */
+  private closed(generation: number, refused: number | undefined, why?: LossWord): void {
     if (generation !== this.generation) {
       return;
     }
     this.generation++;
     this.link = null;
+    const reason = why ?? (this.online || this.waiting ? 'closed' : 'network');
     this.online = false;
     if (this.waiting) {
       this.waiting = false;
@@ -167,7 +177,7 @@ export class Connection {
       this.listener.state('refused', String(refused));
       return;
     }
-    this.listener.state('offline');
+    this.listener.state('offline', reason);
     const pause = this.pause;
     this.pause = Math.min(this.pause * 2, MAX_PAUSE);
     this.cancelRetry = this.clock.later(pause, () => {

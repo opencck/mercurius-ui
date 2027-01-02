@@ -67,6 +67,9 @@ async function act(id: number, action: SubagentAction, position = 0): Promise<vo
 }
 
 const minutes = (s: number): string => (s >= 60 ? String(Math.round(s / 60)) + ' ' + t('subagents.min') : String(s) + ' ' + t('subagents.sec'));
+// ref: references/hermes-agent/apps/desktop/src/app/agents/index.tsx@e96221fa:L282-L299 (DelegationGroup) — what moves is what still works
+const ROW_ICON: Record<string, string> = { running: 'i-lucide-loader', done: 'i-lucide-circle-check', stopped: 'i-lucide-circle-stop' };
+const ROW_COLOR: Record<string, string> = { running: 'text-success', done: 'text-success', stopped: 'text-dimmed' };
 const PART_ICON: Record<string, string> = { running: 'i-lucide-loader', waiting: 'i-lucide-hourglass', done: 'i-lucide-circle-check', failed: 'i-lucide-circle-alert', limit: 'i-lucide-circle-alert', stopped: 'i-lucide-circle-stop' };
 const PART_COLOR: Record<string, string> = { running: 'text-success', waiting: 'text-dimmed', done: 'text-success', failed: 'text-error', limit: 'text-warning', stopped: 'text-dimmed' };
 </script>
@@ -88,8 +91,8 @@ const PART_COLOR: Record<string, string> = { running: 'text-success', waiting: '
             <UIcon :name="row.turn ? 'i-lucide-messages-square' : 'i-lucide-git-fork'" class="shrink-0" :class="row.turn ? 'text-primary' : 'text-violet-500'" />
             <span class="truncate">{{ t(row.turn ? 'subagents.turn' : 'subagents.background') }}<span v-if="!row.turn" class="font-normal text-dimmed"> #{{ row.id }}</span></span>
           </span>
-          <span class="shrink-0 text-xs text-dimmed" :data-delegation-status="row.status">
-            {{ row.stopping && row.status === 'running' ? t('subagents.stopping') : t('subagents.status.' + row.status) }}<template v-if="row.status === 'running' && row.secondsLeft > 0"> · {{ t('subagents.left') }} {{ minutes(row.secondsLeft) }}</template>
+          <span class="inline-flex shrink-0 items-center gap-1 text-xs" :class="ROW_COLOR[row.status] ?? 'text-dimmed'" :data-delegation-status="row.status">
+            <UIcon v-if="ROW_ICON[row.status]" :name="ROW_ICON[row.status]!" class="shrink-0" :class="row.status === 'running' ? 'animate-spin' : ''" aria-hidden="true" data-delegation-icon />{{ row.stopping && row.status === 'running' ? t('subagents.stopping') : t('subagents.status.' + row.status) }}<template v-if="row.status === 'running' && row.secondsLeft > 0"> · {{ t('subagents.left') }} {{ minutes(row.secondsLeft) }}</template>
           </span>
           <UButton
             v-for="a in row.actions" :key="a" size="xs" variant="ghost" color="error" icon="i-lucide-square" :loading="busy === row.id + ':0:' + a" :data-delegation-act="a"

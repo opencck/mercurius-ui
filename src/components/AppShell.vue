@@ -7,6 +7,7 @@ import UButton from '@nuxt/ui/components/Button.vue';
 import ConfirmDialog from '../chat/ConfirmDialog.vue';
 import { fill } from '../chat/words.js';
 import { t } from '../i18n.js';
+import { LOSS } from '../protocol/connection.js';
 import './agent-words.js';
 import { useSettings } from '../settings/index.js';
 import type { SettingsStore, ShellMode } from '../settings/index.js';
@@ -87,6 +88,8 @@ function leave(): void {
   emit('signOut');
 }
 
+// a word of the closed list only: whatever else stands in the detail is not shown
+const loss = computed(() => (props.state === 'offline' ? LOSS.find(w => w === props.session?.agent.value.detail) ?? null : null));
 const color = computed(() => (props.state === 'online' ? 'success' : props.state === 'refused' ? 'error' : props.state === 'pending' ? 'warning' : 'neutral'));
 </script>
 
@@ -100,7 +103,7 @@ const color = computed(() => (props.state === 'online' ? 'success' : props.state
         <slot name="agent">
           <span class="hidden min-w-0 truncate text-xs text-muted md:inline" :title="server" data-shell-server>{{ server }}</span>
         </slot>
-        <UBadge :color="color" variant="subtle" size="sm" class="shrink-0" data-shell-state>{{ t('state.' + state) }}</UBadge>
+        <UBadge :color="color" variant="subtle" size="sm" class="shrink-0" data-shell-state>{{ t('state.' + state) }}<template v-if="loss !== null"> · {{ t('loss.' + loss) }}</template></UBadge>
       </template>
       <div class="flex-1" />
       <!-- the carrier's own buttons of this device beside the dictation (the access of the agent to this computer) -->

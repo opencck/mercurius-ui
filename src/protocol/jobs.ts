@@ -22,7 +22,27 @@ export type JobRow = {
   filter: string | null;
   question: { id: number; text: string; until: string | null } | null;
   actions: JobAction[];
+  /** `report` — the output of the check is the result, no model is called */
+  mode: 'model' | 'report';
+  /** runs on only when the output of its check changed */
+  onChange: boolean;
+  /** the last 24 hours: runs, those with a model, tokens, and the percent of the agent's (null — not told) */
+  day: { runs: number; model: number; tokens: number; share: number | null } | null;
+  /** results that wait to be sent, and why */
+  held: { count: number; reason: 'quiet' | 'cap' | 'delivery' | null } | null;
 };
+const HELD: readonly string[] = ['quiet', 'cap', 'delivery'];
+
+function decodeDay(v: unknown): JobRow['day'] {
+  const [runs, model, tokens] = isObj(v) ? [int(v.runs, 0), int(v.model, 0), int(v.tokens, 0)] : [null, null, null];
+  const share = isObj(v) && typeof v.share === 'number' && Number.isFinite(v.share) && v.share >= 0 ? v.share : null;
+  return runs === null || model === null || tokens === null ? null : { runs, model, tokens, share };
+}
+
+function decodeHeld(v: unknown): JobRow['held'] {
+  const count = isObj(v) ? int(v.count, 1) : null;
+  return !isObj(v) || count === null ? null : { count, reason: typeof v.reason === 'string' && HELD.includes(v.reason) ? (v.reason as 'quiet') : null };
+}
 
 const STATES: readonly string[] = ['active', 'paused', 'waiting', 'done'];
 const ACTIONS: readonly string[] = ['pause', 'resume', 'run_now', 'unask', 'cancel'];
@@ -67,6 +87,10 @@ function decodeRow(i: unknown): JobRow | null {
     filter: text(i.filter, 300),
     question: isObj(q) && qid !== null ? { id: qid, text: text(q.text, 400) ?? '', until: text(q.until, 40) } : null,
     actions: Array.isArray(i.actions) ? i.actions.filter((a: unknown): a is JobAction => typeof a === 'string' && ACTIONS.includes(a)) : [],
+    mode: i.mode === 'report' ? 'report' : 'model',
+    onChange: i.onChange === true,
+    day: decodeDay(i.day),
+    held: decodeHeld(i.held),
   };
 }
 
@@ -82,7 +106,7 @@ export function decodeJobAct(v: unknown): { ok: boolean; text: string } | null {
 }
 
 /** One run of a job as its log keeps it. */
-export type JobRunRow = { number: number; at: string; outcome: string; tokens: number; result: string };
+export type JobRunRow = { number: number; at: string; outcome: string; tokens: number; result: string; actions: string };
 const OUTCOMES: readonly string[] = ['done', 'silent', 'skipped', 'unchanged', 'waits', 'approval', 'failed'];
 
 /** `jobs.runs` → the last runs of a job, newest first; a row of a wrong shape is left out. */
@@ -98,6 +122,6 @@ export function decodeJobRuns(v: unknown): JobRunRow[] | null {
     const tokens = int(i.tokens, 0);
     const at = str(i.at, 40);
     const outcome = typeof i.outcome === 'string' && OUTCOMES.includes(i.outcome) ? i.outcome : null;
-    return number === null || tokens === null || at === null || outcome === null ? [] : [{ number, at, outcome, tokens, result: text(i.result, 600) ?? '' }];
+    return number === null || tokens === null || at === null || outcome === null ? [] : [{ number, at, outcome, tokens, result: text(i.report, 600) ?? text(i.result, 600) ?? '', actions: typeof i.report === 'string' ? text(i.actions, 200) ?? '' : '' }];
   });
 }

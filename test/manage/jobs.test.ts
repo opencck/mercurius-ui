@@ -3,7 +3,7 @@ import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
 import JobsList from '../../src/jobs/JobsList.vue';
 import PanelFrame from '../../src/panes/PanelFrame.vue';
-import { decodeJobContexts, decodeJobs, decodeNotice, type JobRow } from '../../src/protocol/index.js';
+import { decodeJobContexts, decodeJobRuns, decodeJobs, decodeNotice, type JobRow } from '../../src/protocol/index.js';
 import { noticeReceived } from '../../src/state/index.js';
 import { fakeSession } from '../chat/fake-session.js';
 
@@ -15,7 +15,7 @@ afterEach(() => {
 
 const row = (over: Partial<JobRow> = {}): JobRow => ({
   id: 15, title: 'Отклики', schedule: 'каждые 30 мин', state: 'active', next: '2026-12-21T19:00:00+03:00', zone: 'Europe/Moscow', runs: 4,
-  result: 'Отправил 2 отклика.', place: '', check: 'ls new', tokens: null, filter: null, question: null, actions: ['pause', 'run_now', 'cancel'], ...over,
+  result: 'Отправил 2 отклика.', place: '', check: 'ls new', tokens: null, filter: null, question: null, actions: ['pause', 'run_now', 'cancel'], mode: 'model', onChange: false, day: null, held: null, ...over,
 });
 
 // spec: brief/client-app.md#задания-и-службы-в-приложении (main repository)
@@ -30,6 +30,31 @@ describe('the jobs of the app', () => {
     expect(decodeJobs({ context: 'evil', items: [] })).toBeNull();
     expect(decodeNotice('jobs.changed', { job: 15 })).toEqual({ type: 'jobs.changed', job: 15, project: null, ended: false });
     expect(decodeNotice('jobs.changed', { job: 15, project: 3, ended: true })).toEqual({ type: 'jobs.changed', job: 15, project: 3, ended: true });
+  });
+
+  it('reads the mode, the day, the waiting results and the actions; a wrong one is a default, not a lost row', () => {
+    const told = { mode: 'report', onChange: true, day: { runs: 5, model: 2, tokens: 900, share: 12 }, held: { count: 3, reason: 'quiet' } };
+    expect(decodeJobs({ context: 'global', items: [{ ...row(), ...told }] })!.items[0]).toMatchObject(told);
+    expect(decodeJobs({ context: 'global', items: [{ ...row(), mode: 'x', onChange: 1, day: 'x', held: { count: 1, reason: '<b>' } }] })!.items[0])
+      .toMatchObject({ mode: 'model', onChange: false, day: null, held: { count: 1, reason: null } });
+    const run = { number: 1, at: '2026-12-21T09:30:00+03:00', outcome: 'unchanged', tokens: 0, result: 'ok\nactions: a', actions: 'a' };
+    expect(decodeJobRuns({ items: [{ ...run, report: 'ok' }] })![0]).toMatchObject({ result: 'ok', actions: 'a' });
+    expect(decodeJobRuns({ items: [run] })![0], 'an older agent tells them only at the end of the result').toMatchObject({ result: 'ok\nactions: a', actions: '' });
+  });
+
+  it('shows a job without a model, its day and the results that wait', async () => {
+    const session = fakeSession({ chats: [] });
+    session.calls.jobs.mockResolvedValue({ context: 'global', items: [
+      row({ mode: 'report', onChange: true, day: { runs: 5, model: 0, tokens: 0, share: null }, held: { count: 2, reason: 'cap' } }), row({ id: 16, day: { runs: 1, model: 1, tokens: 50, share: 3 } }), row({ id: 17 }),
+    ] });
+    const w = mount(JobsList, { props: { session, context: 'global' }, global, attachTo: document.body });
+    await flushPromises();
+    const at = (id: number, of: string) => w.find(`[data-job="${String(id)}"] [${of}]`);
+    expect([at(15, 'data-job-mode').text(), at(15, 'data-job-on-change').text()]).toEqual(['no model', 'only on change']);
+    expect(at(15, 'data-job-day').text()).toBe('in 24 h: 5 runs, 0 with a model, 0 tokens');
+    expect(at(15, 'data-job-held').text()).toBe('results waiting: 2 — daily limit of messages');
+    expect(at(16, 'data-job-day').text()).toContain('3% of the agent');
+    expect([at(17, 'data-job-mode'), at(17, 'data-job-day'), at(17, 'data-job-held')].map(x => x.exists())).toEqual([false, false, false]);
   });
 
   it('shows the jobs with their state and acts by the rights the server gave', async () => {
@@ -99,8 +124,8 @@ describe('the jobs of the app', () => {
     const session = fakeSession({ chats: [], features: ['jobs', 'jobs.runs'] });
     session.calls.jobs.mockResolvedValue({ context: 'member:5', items: [row()] });
     session.calls.jobRuns.mockResolvedValue([
-      { number: 4, at: '2026-12-21T09:30:00+03:00', outcome: 'done', tokens: 1200, result: 'Отправил 2 отклика.' },
-      { number: 3, at: '2026-12-21T09:00:00+03:00', outcome: 'skipped', tokens: 0, result: '' },
+      { number: 4, at: '2026-12-21T09:30:00+03:00', outcome: 'done', tokens: 1200, result: 'Отправил 2 отклика.', actions: 'http_request ×2' },
+      { number: 3, at: '2026-12-21T09:00:00+03:00', outcome: 'skipped', tokens: 0, result: '', actions: '' },
     ]);
     const w = mount(JobsList, { props: { session, context: 'member:5' }, global, attachTo: document.body });
     await flushPromises();
@@ -110,6 +135,8 @@ describe('the jobs of the app', () => {
     expect(w.findAll('[data-job-run]')).toHaveLength(2);
     expect(w.get('[data-job-run="3"] [data-job-run-outcome]').attributes('data-job-run-outcome')).toBe('skipped');
     expect(w.get('[data-job-run="4"]').text()).toContain('Отправил 2 отклика.');
+    expect(w.get('[data-job-run="4"] [data-job-run-actions]').text()).toBe('actions: http_request ×2');
+    expect(w.find('[data-job-run="3"] [data-job-run-actions]').exists()).toBe(false);
     const without = mount(JobsList, { props: { session: fakeSession({ chats: [] }), context: 'member:5' }, global });
     await flushPromises();
     expect(without.find('[data-job-runs-toggle]').exists(), 'an older server keeps no log').toBe(false);

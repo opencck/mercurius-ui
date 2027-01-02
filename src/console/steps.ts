@@ -105,6 +105,11 @@ export function shortCount(n: number): string {
   return n < 1000 ? String(n) : n < 1_000_000 ? short(n / 1000, 'k') : short(n / 1_000_000, 'M');
 }
 
+/** Money of a conversation for the status line: nothing at zero, `<$0.01` below a cent. */
+export function spendText(usd: number): string {
+  return usd <= 0 ? '' : usd < 0.01 ? '<$0.01' : '$' + usd.toFixed(2);
+}
+
 /** A title written as `name(target)`: the name stands out; null — a title in words. */
 export function callOf(title: string): { name: string; target: string } | null {
   const m = /^([\w.:/-]{1,80})\((.*)\)$/s.exec(title);

@@ -1,3 +1,4 @@
+import { connectionChanged } from '../src/state/index.js';
 import { flushPromises, mount } from '@vue/test-utils';
 import ui from '@nuxt/ui/vue-plugin';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -51,6 +52,19 @@ describe('AppShell header', () => {
     expect(signOut.attributes('aria-label')).toBe('Выйти');
     expect(view.get('[data-shell-state]').text()).toBe("На связи");
     view.unmount();
+  });
+
+  // spec: brief/connections.md#причина-потери-связи (main repository)
+  it('names a reason of the list beside "no connection" and shows nothing else that stands there', () => {
+    const store = createSettings(memoryStorage());
+    const badge = (detail: string | null): string => {
+      const session = fakeSession({ chats: [] });
+      session.set(s => connectionChanged(s, 'main', 'offline', detail ?? undefined));
+      return mount(AppShell, { props: { state: 'offline', store, session }, global }).get('[data-shell-state]').text();
+    };
+    expect(badge('network')).toBe('No connection, trying again… · network');
+    expect(badge('connect ECONNREFUSED 10.0.0.1 <b>')).toBe('No connection, trying again…');
+    expect(badge(null)).toBe('No connection, trying again…');
   });
 
   it('keeps only the header with the settings on the sign-in screen', () => {

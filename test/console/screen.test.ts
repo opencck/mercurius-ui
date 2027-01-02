@@ -499,13 +499,12 @@ describe('the console view on a narrow screen', () => {
       return e;
     };
     expect(size(), 'the first console has its usual size').toBe('');
-    expect(view.find('[data-console-zoom]').exists()).toBe(false);
 
     expect(key('Equal').defaultPrevented, 'the page is not zoomed').toBe(true);
     key('NumpadAdd');
     await flushPromises();
     expect(size()).toBe('125');
-    expect(view.get('[data-console-zoom]').text()).toBe('125%');
+    expect(view.find('[data-console-zoom]').exists(), 'the status line has no percent of the size').toBe(false);
     const written = session.calls.putLayout.mock.calls.at(-1)?.[1] as { panes: { chat: string; zoom?: number }[] };
     expect(written.panes.map(p => [p.chat, p.zoom])).toEqual([['ws:c1', 125], ['ws:c2', 150]]);
 
@@ -514,7 +513,8 @@ describe('the console view on a narrow screen', () => {
     expect(size()).toBe('110');
     expect(key('Minus', { ctrlKey: true, altKey: true }).defaultPrevented, 'Ctrl+Alt+− is a new console below').toBe(true);
     expect(size()).toBe('110');
-    await view.get('[data-console-zoom]').trigger('click');
+    key('Digit0');
+    await flushPromises();
     expect(size()).toBe('');
 
     const wheel = (deltaY: number, timeStamp: number): WheelEvent => {

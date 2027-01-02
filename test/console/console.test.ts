@@ -1,4 +1,4 @@
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import UPopover from '@nuxt/ui/components/Popover.vue';
 import ui from '@nuxt/ui/vue-plugin';
 import ModelList from '../../src/chat/ModelList.vue';
@@ -162,9 +162,38 @@ describe('a console pane', () => {
     const view = pane();
     await flushPromises();
     expect(view.get('[data-console-model]').text()).toBe('model-x (high)');
-    expect(view.get('[data-console-context]').text()).toBe('▮▮▮▮▮▮▯▯▯▯ 60%');
+    const meter = view.get('[data-console-context]');
+    expect(meter.text()).toMatch(/^▮▮▮▮▮▮▯▯▯▯ 60% · /);
+    expect(meter.attributes('title')).toBe(meter.attributes('aria-label'));
+    expect(meter.attributes('title')).toContain('(60%)');
     expect(view.get('[data-console-context]').classes()).toContain('text-primary');
     expect(view.get('[data-console-state]').text()).toBe('● Idle');
+  });
+
+  // spec: brief/client-app.md#расход-беседы (main repository)
+  it('shows the spend of the conversation, nothing at zero, and the spend of the day of an older agent', async () => {
+    const base = { project: null, model: 'a:main', effort: null, usage: '$0.12', context: { used: 120_000, limit: 100_000 }, choice: null };
+    const shown = async (info: object): Promise<VueWrapper> => {
+      const session = fakeSession({ chats: [chat('ws:c1')], features: ['info'] });
+      session.calls.chatInfo.mockResolvedValue({ ...base, ...info });
+      const view = pane(session);
+      await flushPromises();
+      return view;
+    };
+    const usage = (view: VueWrapper) => view.get('[data-console-usage]');
+    const now = await shown({ spend: { usd: 0.0385, unknown: 2 } });
+    expect(usage(now).text()).toBe('$0.04');
+    expect(usage(now).attributes('title')).toContain('without a known price: 2');
+    expect(now.get('[data-console-context]').text()).toContain('▮▮▮▮▮▮▮▮▮▮ 100%');
+    expect(now.get('[data-console-context]').attributes('title'), 'the real percent past the threshold').toContain('120 000 tokens. The conversation is compacted at 100 000 (120%)');
+    expect(now.get('[data-console-context-numbers]').text()).toContain('120k/100k');
+    expect(usage(await shown({ spend: { usd: 0.004, unknown: 0 } })).text()).toBe('<$0.01');
+    for (const spend of [null, { usd: 0, unknown: 0 }]) {
+      expect((await shown({ spend })).find('[data-console-usage]').exists()).toBe(false);
+    }
+    const older = await shown({});
+    expect(usage(older).text()).toBe('$0.12');
+    expect(usage(older).attributes('title')).toBe('Spend of the whole agent today');
   });
 
   it('sends on Enter, keeps it in the history and brings it back on the arrow up', async () => {

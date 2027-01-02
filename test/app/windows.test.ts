@@ -4,7 +4,7 @@ import { nextTick } from 'vue';
 import { createAppWindow, webWindowHost, type AppWindow, type WindowChannel, type WindowHost } from '../../src/app/windows.js';
 import type { AppWindowRecord } from '../../src/protocol/windows.js';
 import { memoryStorage } from '../../src/settings/index.js';
-import { windowKept, windowRemoved, windowsLoaded } from '../../src/state/index.js';
+import { chatsLoaded, connectionChanged, listRead, projectsLoaded, windowKept, windowRemoved, windowsLoaded } from '../../src/state/index.js';
 import { chat, fakeSession } from '../chat/fake-session.js';
 
 type Signal = Parameters<WindowChannel['post']>[0];
@@ -122,6 +122,39 @@ describe('windows of the app', () => {
     await settle(1500);
     expect(taken).toHaveBeenCalledWith('ws:b');
     expect(main.self.value.chats).toEqual(['ws:a']);
+  });
+
+  // spec: brief/client-app.md#вкладки-удалённых-чатов (main repository)
+  it('drops the tabs of deleted chats by a list read from the agent, and by no other', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', ['ws:c1', 'ws:c2', 'ws:p1', 'telegram:-100:5', 'jobs:member:1'], { view: 'console' })]);
+    const main = createAppWindow({ session: s, host: host('main'), view: 'console', channel: bus()({}), storage: memoryStorage() });
+    made = [main];
+    const taken = vi.fn();
+    main.onTaken(taken);
+    s.state.value = chatsLoaded(s.state.value, 'main', [chat('ws:c1')]);
+    await settle(1500);
+    expect(main.self.value.chats, 'a list of the device or of a chat made here takes nothing away').toContain('ws:c2');
+    s.state.value = listRead(s.state.value, 'main', 'chats');
+    await settle(1500);
+    expect(main.self.value.chats).toEqual(['ws:c1', 'ws:p1', 'telegram:-100:5', 'jobs:member:1']);
+    expect(taken).toHaveBeenCalledExactlyOnceWith('ws:c2');
+    s.state.value = connectionChanged(s.state.value, 'main', 'offline', 'network');
+    expect(s.agent.value.fresh).toEqual({ chats: false, projects: false });
+  });
+
+  it('closes another window of a project that is no more, never the first one', async () => {
+    vi.useFakeTimers();
+    const s = session([rec('main', ['ws:a'], { project: 7 }), rec('w2', ['ws:b'], { project: 7 })]);
+    const hosts = [host('main'), host('w2')];
+    made = hosts.map(h => createAppWindow({ session: s, host: h, view: 'chat', channel: bus()({}), storage: memoryStorage() }));
+    await settle(100);
+    expect(hosts[1]!.close).not.toHaveBeenCalled();
+    s.state.value = listRead(projectsLoaded(s.state.value, 'main', []), 'main', 'projects');
+    await settle(100);
+    expect(s.spies.removeWindow).toHaveBeenCalledWith('w2');
+    expect(hosts[1]!.close).toHaveBeenCalled();
+    expect(hosts[0]!.close).not.toHaveBeenCalled();
   });
 
   it('opens a new window for a tab dragged out of every window, at the point it was let go', async () => {

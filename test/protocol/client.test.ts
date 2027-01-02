@@ -77,6 +77,35 @@ describe('AppClient', () => {
     expect(h.client.lastSeq('ws:c1')).toBe(2);
   });
 
+  // spec: brief/client-app.md#чтения-разделов-управления (main repository)
+  it('names the language of the interface in the reads of management and of the commands, and nowhere else', async () => {
+    const calls: Call[] = [];
+    const client = new AppClient({
+      lang: () => 'ru', newId: () => 'id1',
+      listener: { state: () => undefined, ready: () => undefined, event: () => undefined, snapshot: () => undefined, sent: () => undefined, refused: () => undefined },
+      dial: (_url, _key, ev) => {
+        setTimeout(() => ev.open(), 0);
+        return {
+          send: (text) => {
+            const call = JSON.parse(text) as Call;
+            calls.push(call);
+            setTimeout(() => ev.message(JSON.stringify({ jsonrpc: '2.0', id: call.id, result: call.method === 'app.hello' ? HELLO : {} })), 0);
+            return true;
+          },
+          close: () => undefined,
+        };
+      },
+    });
+    client.start('wss://a/connect/ws');
+    await flush();
+    await flush();
+    await Promise.allSettled([client.commands(), client.manage({ kind: 'agent', section: 'models' }, k => k), client.manage({ kind: 'skills', project: 3 }, k => k), client.devices(), client.chats()]);
+    const langOf = (method: string) => (calls.find(c => c.method === method)?.params as { lang?: string } | undefined)?.lang;
+    expect(['commands.list', 'manage.agent', 'manage.skills'].map(langOf)).toEqual(['ru', 'ru', 'ru']);
+    expect(['app.hello', 'devices.list', 'chats.list'].map(langOf)).toEqual([undefined, undefined, undefined]);
+    client.stop();
+  });
+
   it('replays what a broken link missed, without a duplicate of a live event that raced the replay', async () => {
     let link = 0;
     const h = harness(c => {

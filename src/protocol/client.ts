@@ -60,6 +60,8 @@ export interface AppClientListener {
 }
 
 export interface AppClientOptions {
+  /** the language of the interface, for the words of the sections of management */
+  lang?: () => string;
   dial: Dial;
   listener: AppClientListener;
   clock?: Clock;
@@ -85,6 +87,9 @@ const streamKey = (chat: string, stream: string): string => `${chat}\n${stream}`
 
 /** The text of an answer of speech, bounded. */
 const textOf = (v: unknown): string | null => (typeof v === 'object' && v !== null && typeof (v as { text?: unknown }).text === 'string' ? (v as { text: string }).text.slice(0, 8000) : null);
+
+/** Reads whose words the agent gives in the language of the interface. */
+const WORDED: ReadonlySet<string> = new Set(['commands.list', 'manage.settings', 'manage.project', 'manage.skills', 'manage.skill', 'manage.mcp', 'manage.agent', 'manage.catalog', 'manage.models']);
 
 export class AppClient {
   private readonly connection: Connection;
@@ -1223,7 +1228,9 @@ export class AppClient {
   }
 
   private async typed<T>(method: string, params: Record<string, unknown> | undefined, decode: (v: unknown) => T | null, timeout?: number): Promise<T> {
-    const value = decode(await this.rpc.call(method, params, timeout));
+    // spec: brief/client-app.md#чтения-разделов-управления (main repository) — an older agent answers in its own language
+    const worded = WORDED.has(method) && this.options.lang !== undefined ? { ...params, lang: this.options.lang() } : params;
+    const value = decode(await this.rpc.call(method, worded, timeout));
     if (value === null) {
       throw new BadAnswer(method);
     }

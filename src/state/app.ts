@@ -44,6 +44,8 @@ export type AgentState = {
   manage: AgentSection[];
   projects: Record<number, Project>;
   chats: Record<string, ChatItem>;
+  /** the lists were read from the agent over this link: a chat or a project that is not there is no more */
+  fresh: { chats: boolean; projects: boolean };
   conversations: Record<string, Conversation>;
   /** by project; the key `none` — chats without a project */
   layouts: Record<string, LayoutState>;
@@ -92,7 +94,7 @@ export const emptyState = (): ClientState => ({ agents: record(), current: null 
 
 export const newAgent = (id: string, server: string, title = ''): AgentState => ({
   id, title, server, connection: 'idle', detail: null, greeted: false, member: null, rights: { agentOwner: false }, limits: null, messengers: [], features: [], runLinks: [], tabLinks: [], manage: [],
-  projects: record(), chats: record(), conversations: record(), layouts: record(), pending: record(), chatsStale: false, choices: record(), sidebar: { version: 0, stale: false },
+  projects: record(), chats: record(), fresh: { chats: false, projects: false }, conversations: record(), layouts: record(), pending: record(), chatsStale: false, choices: record(), sidebar: { version: 0, stale: false },
   windows: { items: [], loaded: false, stale: 0 }, news: {}, jobs: 0, panels: {},
 });
 
@@ -142,7 +144,20 @@ export function agentRemoved(s: ClientState, id: string): ClientState {
 export const agentSelected = (s: ClientState, id: string): ClientState => (own(s.agents, id) === undefined ? s : { ...s, current: id });
 
 export const connectionChanged = (s: ClientState, id: string, connection: State, detail?: string): ClientState =>
-  withAgent(s, id, a => ({ ...a, connection, detail: detail ?? null, greeted: connection === 'online' && a.greeted }));
+  withAgent(s, id, a => ({ ...a, connection, detail: detail ?? null, greeted: connection === 'online' && a.greeted, fresh: connection === 'online' ? a.fresh : { chats: false, projects: false } }));
+
+/** A list came from the agent over this link, not from the device and not after a chat made here. */
+export const listRead = (s: ClientState, id: string, list: 'chats' | 'projects'): ClientState =>
+  withAgent(s, id, a => (a.fresh[list] ? a : { ...a, fresh: { ...a.fresh, [list]: true } }));
+
+/** A chat of the app that the fresh list does not name was deleted or is closed to the member. A place of a messenger may be read without being listed. */
+export const chatGone = (a: AgentState, chat: string): boolean => a.fresh.chats && /^ws:c\d+$/.test(chat) && !Object.hasOwn(a.chats, chat);
+
+/** The name of a chat: its title, a word when it is gone or not listed yet, never its number. */
+export const chatWord = (a: AgentState, chat: string): { title: string } | { word: 'chat.gone' | 'chat.unnamed' } => {
+  const title = own(a.chats, chat)?.title;
+  return title !== undefined ? { title } : { word: chatGone(a, chat) ? 'chat.gone' : 'chat.unnamed' };
+};
 
 export const helloReceived = (s: ClientState, id: string, hello: Hello): ClientState =>
   withAgent(s, id, a => ({ ...a, greeted: true, member: hello.member, rights: hello.rights, limits: hello.limits, messengers: hello.messengers, features: hello.features, runLinks: hello.runLinks ?? [], tabLinks: hello.tabLinks ?? [], manage: hello.manage }));

@@ -102,6 +102,8 @@ export type ChatInfo = {
   choice: { model: string | null; effort: string | null } | null;
   /** where the conversation of a private chat works; null or absent — the chat has no context of its own, or the server tells none */
   conversationContext?: ChatContextItem | null;
+  /** what the open conversation has spent, in USD, and how many of its calls have no known price; null — nothing to show; absent — an older agent */
+  spend?: { usd: number; unknown: number } | null;
   /**
    * the turn that goes on, for who sees the spend (null — no turn; absent — not told): the tokens it took so far, those
    * the models wrote and its steps (an older agent tells only the first)
@@ -602,6 +604,12 @@ export function decodeSuggestModels(v: unknown): string[] | null {
   return isObj(v) && Array.isArray(v.models) ? v.models.filter((m): m is string => typeof m === 'string' && /^[A-Za-z0-9._:/@-]{1,200}$/.test(m)).slice(0, 200) : null;
 }
 
+/** A wrong spend is no spend: the rest of the header is not thrown away for it. */
+function decodeSpend(v: unknown): { usd: number; unknown: number } | null {
+  const unknown = isObj(v) ? int(v.unknown, 0) : null;
+  return isObj(v) && typeof v.usd === 'number' && Number.isFinite(v.usd) && v.usd >= 0 && unknown !== null ? { usd: v.usd, unknown } : null;
+}
+
 export function decodeChatInfo(v: unknown): ChatInfo | null {
   if (!isObj(v)) {
     return null;
@@ -630,6 +638,7 @@ export function decodeChatInfo(v: unknown): ChatInfo | null {
     project, model, effort, usage, context,
     choice: chosen === undefined ? null : { model: chosen === '' ? null : chosen, effort: chosenEffort === '' ? null : chosenEffort },
     // an older server tells no context of the conversation: the field is not there
+    ...('spend' in v ? { spend: decodeSpend(v.spend) } : {}),
     ...('turn' in v ? { turn: decodeTurn(v.turn) } : {}),
     ...('conversationContext' in v ? { conversationContext: contextItem(v.conversationContext) } : {}),
   };

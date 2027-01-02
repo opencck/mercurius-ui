@@ -37,7 +37,7 @@ import { useRecall } from '../app/recall.js';
 import { canCapture } from '../app/camera.js';
 import { canRecord, createRecorder, type Recording } from '../app/recorder.js';
 import { conversationOptions, useSettings, type ConsoleAction } from '../settings/index.js';
-import { partsGoing, shortCount, spentOf, stepRows, type OpenPart } from './steps.js';
+import { partsGoing, shortCount, spendText, spentOf, stepRows, type OpenPart } from './steps.js';
 import './words.js';
 
 // One chat as a terminal session in the manner of Claude Code: the feed of messages (ConsoleMessage) on black, the
@@ -70,8 +70,6 @@ const props = defineProps<{
   /** the size of this console in percent, the member's own for the pane */
   zoom?: number;
 }>();
-/** `zoom` — back to the usual size */
-const emit = defineEmits<{ zoom: [] }>();
 
 const GUESS = 64;
 
@@ -91,6 +89,22 @@ const project = computed(() => item.value?.project ?? info.value?.project ?? nul
 const fillOf = computed(() => {
   const c = info.value?.context ?? null;
   return c === null ? null : Math.min(100, Math.round((c.used / c.limit) * 100));
+});
+// spec: brief/client-app.md#сведения-для-шапки-чата (main repository) — the base is the threshold of the compaction
+// ref: references/kimi-code/apps/kimi-code/src/tui/components/chrome/footer.ts@a6ac07d:L157-L163 (formatContextStatus) — the
+//      numbers beside the percent; there the base is the window of the model
+const fillHint = computed(() => {
+  const c = info.value?.context ?? null;
+  return c === null ? '' : fill('console.contextHint', { used: exact(c.used), limit: exact(c.limit), percent: Math.round((c.used / c.limit) * 100) });
+});
+/** the spend of the conversation; an older agent tells only the spend of the day */
+const spend = computed(() => {
+  const of = info.value?.spend;
+  if (of === undefined) {
+    return info.value?.usage ? { text: info.value.usage, hint: t('console.dayHint') } : null;
+  }
+  const text = of === null ? '' : spendText(of.usd);
+  return text === '' ? null : { text, hint: t('console.spendHint') + (of!.unknown > 0 ? ' ' + fill('console.spendUnknown', { n: of!.unknown }) : '') };
 });
 const fillColor = computed(() => (fillOf.value === null ? '' : fillOf.value >= 95 ? 'text-error' : fillOf.value >= 80 ? 'text-warning' : fillOf.value >= 50 ? 'text-primary' : 'text-success'));
 const fillBar = computed(() => {
@@ -596,9 +610,8 @@ function onKey(e: KeyboardEvent): void {
           <UIcon v-if="info.choice !== null && info.choice.model === null" name="i-lucide-sparkles" class="shrink-0" :aria-label="t('model.auto')" :title="t('model.auto')" data-auto /><span class="truncate">{{ info.model }}<template v-if="info.effort"> ({{ info.effort }})</template></span>
         </ModelMenu>
       </span>
-      <span v-if="fillOf !== null" :class="fillColor" :title="t('console.context')" data-console-context>{{ fillBar }} {{ fillOf }}%</span>
-      <span v-if="info?.usage" data-console-usage>{{ info.usage }}</span>
-      <button v-if="(zoom ?? 100) !== 100" type="button" class="hover:text-default" :title="t('console.zoomReset')" data-console-zoom @click="emit('zoom')">{{ zoom }}%</button>
+      <span v-if="fillOf !== null" :class="fillColor" :title="fillHint" :aria-label="fillHint" data-console-context>{{ fillBar }} {{ fillOf }}%<span class="m-foot-wide" data-console-context-numbers> · {{ shortCount(info!.context!.used) }}/{{ shortCount(info!.context!.limit) }}</span></span>
+      <span v-if="spend !== null" :title="spend.hint" data-console-usage>{{ spend.text }}</span>
       <span class="ms-auto" :class="status === 'working' ? 'm-status' : ''" data-console-state>● {{ t('status.' + (status === 'working' || status === 'waiting' ? status : 'idle')) }}</span>
     </div>
   </div>
